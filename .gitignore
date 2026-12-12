@@ -43,3 +43,6 @@ next-env.d.ts
 # base de datos local de desarrollo (PGlite)
 /.data
 !.env.example
+
+.vercel
+
