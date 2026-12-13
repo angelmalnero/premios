@@ -3,10 +3,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AwardImage } from "@/components/award-image";
 import { BrandMark } from "@/components/brand-mark";
-import { Countdown } from "@/components/countdown";
+import { BigCountdown, Countdown, type Phase } from "@/components/countdown";
 import { SubBand, VoteCounter } from "@/components/sub-band";
 import { requireUser } from "@/lib/auth";
-import { getSettings, getVotingOverview, isVotingClosed } from "@/lib/data";
+import {
+  getSettings,
+  getVotingOverview,
+  isVotingClosed,
+  isVotingNotOpen,
+} from "@/lib/data";
 import { formatDateTime, plural } from "@/lib/format";
 import { type CategoryCardView, imageUrl } from "@/lib/types";
 
@@ -21,6 +26,10 @@ export default async function VotePage() {
 
   const isAdmin = user.role === "admin";
   const closed = isVotingClosed(settings);
+  const notOpen = !closed && isVotingNotOpen(settings);
+  const phase: Phase = closed ? "closed" : notOpen ? "before" : "open";
+  const opensAt = settings.opensAt?.toISOString() ?? null;
+  const closesAt = settings.closesAt?.toISOString() ?? null;
   const voted = cats.filter((c) => c.votedNomineeId).length;
   const deadline = settings.closesAt
     ? `hasta el ${formatDateTime(settings.closesAt)}`
@@ -32,6 +41,9 @@ export default async function VotePage() {
     title = "Así lo ven los votantes";
     intro =
       "Tú no votas en esta edición. Para crear o cambiar categorías, ve a Creación.";
+  } else if (notOpen && settings.opensAt) {
+    title = "La votación abre pronto";
+    intro = `Ya puedes ver las categorías y sus nominados. Podrás votar a partir del ${formatDateTime(settings.opensAt)}.`;
   } else if (closed) {
     title = "Votación cerrada";
     intro = `Votaste en ${voted} de ${plural(cats.length, "categoría", "categorías")}. Los ganadores se descubren en la gala.`;
@@ -50,7 +62,7 @@ export default async function VotePage() {
           isAdmin ? (
             <span>Vista de votante</span>
           ) : (
-            <Countdown closesAt={settings.closesAt?.toISOString() ?? null} />
+            <Countdown opensAt={opensAt} closesAt={closesAt} />
           )
         }
         right={
@@ -63,13 +75,22 @@ export default async function VotePage() {
       />
 
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
-        <section className="max-w-[900px] pt-12 pb-10 md:pt-20 md:pb-14">
-          <h1 className="title-serif text-[clamp(40px,7vw,75px)] leading-[1.05]">
-            {title}
-          </h1>
-          <p className="mt-5 text-[18px] leading-snug text-fg md:text-[20px]">
-            {intro}
-          </p>
+        <section className="flex flex-wrap items-end justify-between gap-x-16 gap-y-10 pt-12 pb-10 md:pt-20 md:pb-14">
+          <div className="max-w-[760px]">
+            <h1 className="title-serif text-[clamp(40px,7vw,75px)] leading-[1.05]">
+              {title}
+            </h1>
+            <p className="mt-5 text-[18px] leading-snug text-fg md:text-[20px]">
+              {intro}
+            </p>
+          </div>
+          <BigCountdown
+            opensAt={opensAt}
+            closesAt={closesAt}
+            opensLabel={settings.opensAt ? formatDateTime(settings.opensAt) : null}
+            closesLabel={settings.closesAt ? formatDateTime(settings.closesAt) : null}
+            serverPhase={phase}
+          />
         </section>
       </div>
 
@@ -101,7 +122,13 @@ export default async function VotePage() {
         ) : (
           <ul className="grid grid-cols-2 gap-x-3 gap-y-10 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 lg:gap-x-10 lg:gap-y-14">
             {cats.map((c, i) => (
-              <CategoryCard key={c.id} category={c} closed={closed} eager={i < 4} />
+              <CategoryCard
+                key={c.id}
+                category={c}
+                closed={closed}
+                notOpen={notOpen && !isAdmin}
+                eager={i < 4}
+              />
             ))}
           </ul>
         )}
@@ -113,10 +140,12 @@ export default async function VotePage() {
 function CategoryCard({
   category: c,
   closed,
+  notOpen,
   eager,
 }: {
   category: CategoryCardView;
   closed: boolean;
+  notOpen: boolean;
   eager: boolean;
 }) {
   const votedFor = c.nominees.find((n) => n.id === c.votedNomineeId);
@@ -125,7 +154,9 @@ function CategoryCard({
     ? `${c.title}, ya votado`
     : closed
       ? `${c.title}, votación cerrada`
-      : `Votar en ${c.title}`;
+      : notOpen
+        ? `Ver los nominados de ${c.title}`
+        : `Votar en ${c.title}`;
 
   return (
     <li className="award-card" data-state={state}>
@@ -145,6 +176,8 @@ function CategoryCard({
             </>
           ) : closed ? (
             "Votación cerrada"
+          ) : notOpen ? (
+            "Ver nominados"
           ) : (
             "Votar"
           )}

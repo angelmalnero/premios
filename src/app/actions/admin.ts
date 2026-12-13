@@ -43,6 +43,9 @@ async function deleteUnusedImages(tx: Tx | Database, candidates: string[]) {
     where (${explicit} or i.created_at < now() - interval '1 day')
       and not exists (select 1 from categories c where c.thumbnail_id = i.id)
       and not exists (select 1 from nominees n where n.image_id = i.id)
+      and not exists (
+        select 1 from photos p where p.image_id = i.id or p.thumb_id = i.id
+      )
   `);
 }
 
@@ -259,6 +262,7 @@ const settingsSchema = z.object({
     .trim()
     .min(2, "Ponle nombre a los premios.")
     .max(60, "El nombre puede tener hasta 60 caracteres."),
+  opensAt: z.iso.datetime({ offset: true }).nullable(),
   closesAt: z.iso.datetime({ offset: true }).nullable(),
 });
 
@@ -275,13 +279,19 @@ export async function updateSettings(
     };
   }
 
+  const opensAt = parsed.data.opensAt ? new Date(parsed.data.opensAt) : null;
+  const closesAt = parsed.data.closesAt ? new Date(parsed.data.closesAt) : null;
+  if (opensAt && closesAt && opensAt >= closesAt) {
+    return {
+      ok: false,
+      error: "La apertura tiene que ser antes del cierre de la votación.",
+    };
+  }
+
   const db = await getDb();
   await db
     .update(settings)
-    .set({
-      eventName: parsed.data.eventName,
-      closesAt: parsed.data.closesAt ? new Date(parsed.data.closesAt) : null,
-    })
+    .set({ eventName: parsed.data.eventName, opensAt, closesAt })
     .where(eq(settings.id, 1));
 
   refreshAll();

@@ -1,15 +1,18 @@
 import "server-only";
-import { asc, count, eq, sql } from "drizzle-orm";
+import { asc, count, desc, eq, sql } from "drizzle-orm";
 import { cache } from "react";
 import { getDb, schema } from "./db";
 import {
+  type AlbumPerson,
+  type AlbumPhoto,
   type CategoryCardView,
   imageUrl,
   type NomineeView,
   type ShowData,
 } from "./types";
 
-const { categories, nominees, settings, users, votes } = schema;
+const { categories, nominees, photoPeople, photos, settings, users, votes } =
+  schema;
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,6 +33,11 @@ export const getSettings = cache(async () => {
 
 export function isVotingClosed(s: { closesAt: Date | null }) {
   return s.closesAt !== null && s.closesAt.getTime() <= Date.now();
+}
+
+/** La votación tiene fecha de apertura y todavía no ha llegado. */
+export function isVotingNotOpen(s: { opensAt: Date | null }) {
+  return s.opensAt !== null && s.opensAt.getTime() > Date.now();
 }
 
 export async function countVoters() {
@@ -200,7 +208,7 @@ export async function getAdminOverview() {
 
 export async function getPresentationData(): Promise<ShowData> {
   const db = await getDb();
-  const [s, cats, tallies, [voters]] = await Promise.all([
+  const [s, cats, tallies, [voters], wall] = await Promise.all([
     getSettings(),
     loadCategoriesWithNominees(),
     db
@@ -212,6 +220,11 @@ export async function getPresentationData(): Promise<ShowData> {
         n: sql<number>`count(distinct ${votes.userId})`.mapWith(Number),
       })
       .from(votes),
+    db
+      .select({ id: photos.thumbId })
+      .from(photos)
+      .orderBy(sql`random()`)
+      .limit(40),
   ]);
 
   const tally = new Map(tallies.map((t) => [t.nomineeId, t.n]));
@@ -219,6 +232,7 @@ export async function getPresentationData(): Promise<ShowData> {
   return {
     eventName: s.eventName,
     voterCount: voters?.n ?? 0,
+    photos: wall.map((p) => imageUrl(p.id)),
     categories: cats
       .filter((c) => c.nominees.length > 0)
       .map((c) => {
@@ -238,5 +252,50 @@ export async function getPresentationData(): Promise<ShowData> {
           totalVotes: withVotes.reduce((sum, n) => sum + n.votes, 0),
         };
       }),
+  };
+}
+
+export async function getAlbum(): Promise<{
+  photos: AlbumPhoto[];
+  people: AlbumPerson[];
+}> {
+  const db = await getDb();
+  const [rows, tags, people] = await Promise.all([
+    db
+      .select({
+        id: photos.id,
+        blobPath: photos.blobPath,
+        imageId: photos.imageId,
+        thumbId: photos.thumbId,
+        width: photos.width,
+        height: photos.height,
+        takenAt: photos.takenAt,
+        uploaderId: photos.userId,
+      })
+      .from(photos)
+      .orderBy(desc(photos.takenAt), desc(photos.createdAt)),
+    db.select().from(photoPeople),
+    db
+      .select({ id: users.id, displayName: users.displayName })
+      .from(users)
+      .orderBy(asc(users.displayName)),
+  ]);
+
+  const byPhoto = new Map<string, string[]>();
+  for (const tag of tags) {
+    const list = byPhoto.get(tag.photoId) ?? [];
+    list.push(tag.userId);
+    byPhoto.set(tag.photoId, list);
+  }
+
+  return {
+    photos: rows.map(({ blobPath, imageId, ...r }) => ({
+      ...r,
+      // Grande en Blob (producción) o en la base (desarrollo).
+      full: blobPath || !imageId ? `/api/album/${r.id}` : imageUrl(imageId),
+      takenAt: r.takenAt.toISOString(),
+      people: byPhoto.get(r.id) ?? [],
+    })),
+    people,
   };
 }

@@ -196,15 +196,63 @@ export function PresentationPanel({
   );
 }
 
+function DateField({
+  id,
+  label,
+  hint,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="label">
+        {label}
+      </label>
+      <div className="flex gap-2">
+        <input
+          id={id}
+          type="datetime-local"
+          className="field min-w-0 flex-1"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-describedby={`${id}-hint`}
+        />
+        {value && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm shrink-0"
+            onClick={() => onChange("")}
+            aria-label={`Quitar ${label.toLowerCase()}`}
+          >
+            Quitar
+          </button>
+        )}
+      </div>
+      <p id={`${id}-hint`} className="mt-1.5 text-[14px] text-fg-mute">
+        {hint}
+      </p>
+    </div>
+  );
+}
+
 export function SettingsPanel({
   eventName,
+  opensAt,
   closesAt,
 }: {
   eventName: string;
+  opensAt: string | null;
   closesAt: string | null;
 }) {
   const [pending, startTransition] = useTransition();
   const [name, setName] = useState(eventName);
+  const [opening, setOpening] = useState(toMadridInput(opensAt));
   const [deadline, setDeadline] = useState(toMadridInput(closesAt));
 
   function submit(event: React.FormEvent) {
@@ -212,6 +260,7 @@ export function SettingsPanel({
     startTransition(async () => {
       const result = await updateSettings({
         eventName: name,
+        opensAt: opening ? fromMadridInput(opening) : null,
         closesAt: deadline ? fromMadridInput(deadline) : null,
       });
       if (result.ok) toast.success("Ajustes guardados");
@@ -235,37 +284,23 @@ export function SettingsPanel({
             required
           />
         </div>
-        <div>
-          <label htmlFor="closes-at" className="label">
-            Cierre de la votación
-          </label>
-          <input
-            id="closes-at"
-            type="datetime-local"
-            className="field"
-            value={deadline}
-            onChange={(e) => setDeadline(e.target.value)}
-            aria-describedby="closes-at-hint"
-          />
-          <p id="closes-at-hint" className="mt-1.5 text-[14px] text-fg-mute">
-            Hora de España. Vacío: la votación sigue abierta hasta que pongas
-            una fecha.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <button type="submit" className="btn btn-secondary" disabled={pending}>
-            {pending ? "Guardando…" : "Guardar ajustes"}
-          </button>
-          {deadline && (
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => setDeadline("")}
-            >
-              Quitar fecha
-            </button>
-          )}
-        </div>
+        <DateField
+          id="opens-at"
+          label="Apertura de la votación"
+          hint="Hora de España. Hasta entonces se ven las categorías pero no se puede votar. Vacío: ya está abierta."
+          value={opening}
+          onChange={setOpening}
+        />
+        <DateField
+          id="closes-at"
+          label="Cierre de la votación"
+          hint="Hora de España. Vacío: sigue abierta hasta que pongas una fecha."
+          value={deadline}
+          onChange={setDeadline}
+        />
+        <button type="submit" className="btn btn-secondary" disabled={pending}>
+          {pending ? "Guardando…" : "Guardar ajustes"}
+        </button>
       </form>
     </Panel>
   );

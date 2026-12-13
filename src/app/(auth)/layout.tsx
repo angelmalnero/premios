@@ -1,7 +1,12 @@
 import { redirect } from "next/navigation";
 import { BrandMark } from "@/components/brand-mark";
 import { getCurrentUser } from "@/lib/auth";
-import { countVoters, getSettings, isVotingClosed } from "@/lib/data";
+import {
+  countVoters,
+  getSettings,
+  isVotingClosed,
+  isVotingNotOpen,
+} from "@/lib/data";
 import { formatDateTime } from "@/lib/format";
 import { MAX_USERS } from "@/lib/types";
 
@@ -35,11 +40,13 @@ export default async function AuthLayout({
             </p>
             <p className="mt-6 max-w-[44ch] text-[18px] leading-snug text-fg-mute md:text-[20px]">
               Un voto por categoría.{" "}
-              {settings.closesAt
-                ? closed
-                  ? "La votación ya se cerró."
-                  : `Puedes votar hasta el ${formatDateTime(settings.closesAt)}.`
-                : null}{" "}
+              {closed
+                ? "La votación ya se cerró."
+                : settings.opensAt && isVotingNotOpen(settings)
+                  ? `La votación abre el ${formatDateTime(settings.opensAt)}.`
+                  : settings.closesAt
+                    ? `Puedes votar hasta el ${formatDateTime(settings.closesAt)}.`
+                    : null}{" "}
               Los ganadores se descubren todos juntos en la gala.
             </p>
 

@@ -444,6 +444,168 @@
     var(--color-bg);
 }
 
+/* ───── Gala ───── */
+
+/* Finalistas: el borde naranja late mientras se decide. */
+.award-card[data-state="finalist"] .award-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 3px var(--color-primary);
+  pointer-events: none;
+  animation: finalist-pulse 800ms ease-in-out infinite alternate;
+}
+.award-card[data-state="finalist"] .award-bar {
+  color: var(--color-primary);
+}
+@keyframes finalist-pulse {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Brasas que suben por el escenario (solo transform y opacidad). */
+.ember {
+  position: absolute;
+  bottom: -12px;
+  border-radius: 9999px;
+  background: var(--color-primary);
+  box-shadow: 0 0 10px 2px rgb(242 163 102 / 0.55);
+  opacity: 0;
+  animation: ember-rise linear infinite;
+}
+@keyframes ember-rise {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  75% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate(var(--drift, 0px), -112vh);
+    opacity: 0;
+  }
+}
+
+/* Rayos de luz que giran despacio detrás del ganador. */
+.light-rays {
+  position: absolute;
+  width: 170vmin;
+  height: 170vmin;
+  margin: -85vmin 0 0 -85vmin;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgb(242 163 102 / 0.2) 0deg 5deg,
+    transparent 5deg 15deg
+  );
+  mask-image: radial-gradient(circle, #000 0%, transparent 62%);
+  pointer-events: none;
+  animation: rays-spin 70s linear infinite;
+}
+@keyframes rays-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Viñeta: se apagan las luces mientras se elimina. */
+.vignette {
+  background: radial-gradient(
+    ellipse 75% 70% at 50% 58%,
+    transparent 35%,
+    rgb(10 16 17 / 0.92)
+  );
+}
+
+/* Muro de fotos del álbum, inclinado y a la deriva. */
+.photo-wall {
+  position: absolute;
+  top: -30%;
+  left: -15%;
+  display: grid;
+  width: 130%;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 12px;
+  transform: rotate(-8deg);
+}
+.photo-wall-drift {
+  animation: wall-drift 46s ease-in-out infinite alternate;
+}
+@keyframes wall-drift {
+  to {
+    transform: rotate(-8deg) translate3d(-4%, -14%, 0);
+  }
+}
+.wall-shade {
+  background:
+    radial-gradient(ellipse 70% 65% at 40% 55%, rgb(10 16 17 / 0.55), rgb(10 16 17 / 0.94)),
+    linear-gradient(180deg, rgb(242 163 102 / 0.18), transparent 60%);
+}
+
+/* La portada del premio se acerca despacio al aparecer. */
+.kenburns img {
+  animation: kenburns 10s var(--ease-out) both;
+}
+@keyframes kenburns {
+  from {
+    transform: scale(1.14);
+  }
+}
+
+/* ───── Álbum ───── */
+
+/* Con un diálogo abierto, la página de detrás no se desplaza. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog::backdrop {
+  background: rgb(10 16 17 / 0.82);
+  backdrop-filter: blur(2px);
+}
+.sheet[open] {
+  animation: sheet-in 220ms var(--ease-out);
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+.lightbox[open] {
+  animation: fade-in 180ms ease-out;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.album-tile img {
+  transition: transform 300ms var(--ease-out);
+}
+.album-tile-tags {
+  background: linear-gradient(180deg, transparent, rgb(10 16 17 / 0.85));
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .album-tile:hover img {
+    transform: scale(1.04);
+  }
+  .album-tile:hover .album-tile-tags,
+  .album-tile:focus-visible .album-tile-tags {
+    opacity: 1;
+  }
+}
+
 /* Menú de móvil: baja un poco al abrirse. */
 .mobile-menu {
   transition:
@@ -487,6 +649,26 @@
     transform: none;
   }
   .mobile-menu {
+    transform: none;
+  }
+  .award-card[data-state="finalist"] .award-frame::after {
+    animation: none;
+    opacity: 1;
+  }
+  .ember,
+  .light-rays,
+  .photo-wall-drift,
+  .kenburns img {
+    animation: none;
+  }
+  .ember {
+    display: none;
+  }
+  .sheet[open],
+  .lightbox[open] {
+    animation-name: fade-in;
+  }
+  .album-tile:hover img {
     transform: none;
   }
 }

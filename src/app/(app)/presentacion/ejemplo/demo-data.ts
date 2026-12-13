@@ -47,6 +47,21 @@ function poster(i: number) {
   );
 }
 
+/** "Fotos del álbum" abstractas para el muro de la gala. */
+function snapshot(i: number) {
+  const { bg, fg } = PALETTE[(i * 3) % PALETTE.length];
+  const x = 80 + ((i * 97) % 140);
+  const y = 80 + ((i * 53) % 140);
+  return svgUrl(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">` +
+      `<rect width="300" height="300" fill="${bg}"/>` +
+      `<circle cx="${x}" cy="${y}" r="70" fill="${fg}" opacity=".22"/>` +
+      `<circle cx="${300 - x}" cy="${300 - y}" r="40" fill="${fg}" opacity=".35"/>` +
+      `<rect x="0" y="230" width="300" height="70" fill="${fg}" opacity=".12"/>` +
+      `</svg>`,
+  );
+}
+
 type Draft = {
   title: string;
   description: string;
@@ -54,6 +69,31 @@ type Draft = {
 };
 
 const DRAFTS: Draft[] = [
+  {
+    // Primero la de 17 nominados: así se ve que caben todos en pantalla.
+    title: "Tirado del año",
+    description:
+      "El que más sale, más bebe, más gasta y peor acaba. Todas. Las. Noches.",
+    nominees: [
+      ["Javi", "Cerró tres bares en una sola noche y abrió el cuarto.", 5],
+      ["Álvaro", "Dijo «una y a casa» y apareció el domingo.", 4],
+      ["Hugo", "Perdió el móvil, la cartera y la dignidad. En ese orden.", 3],
+      ["Paula", "Pagó una ronda a un bar entero que no conocía.", 2],
+      ["Diego", "Durmió en el portal equivocado. Dos veces.", 1],
+      ["Nico", "Bailó encima de una mesa que no aguantó.", 1],
+      ["Raúl", "Se pidió un taxi a su propia calle.", 1],
+      ["Lucía", "Karaoke hasta el cierre, todos los viernes.", 0],
+      ["Marcos", "Desayunó churros sin haberse acostado.", 0],
+      ["Ana", "Organizó la previa y no llegó a la fiesta.", 0],
+      ["Sara", "Confundió el tinto de verano con el agua.", 0],
+      ["Pablo", "Llegó tarde incluso a irse.", 0],
+      ["Irene", "Hizo amigos en cada bar de la ciudad.", 0],
+      ["Marta", "Se dejó el abrigo en tres sitios distintos.", 0],
+      ["Carla", "Su «última» duró cuatro horas.", 0],
+      ["Elena", "Bailó sin música en la parada del bus.", 0],
+      ["Noelia", "Juró que no salía y fue la última en irse.", 0],
+    ],
+  },
   {
     title: "Mejor momento del año",
     description: "El momento que más veces hemos vuelto a contar en la sobremesa.",
@@ -92,6 +132,7 @@ export function buildDemoData(eventName: string): ShowData {
   return {
     eventName,
     voterCount: 17,
+    photos: Array.from({ length: 24 }, (_, i) => snapshot(i)),
     categories: DRAFTS.map((d, ci) => {
       const nominees = d.nominees.map(([name, achievement, votes], ni) => ({
         id: `demo-${ci}-${ni}`,

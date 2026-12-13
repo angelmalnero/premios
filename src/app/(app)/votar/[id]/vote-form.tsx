@@ -18,6 +18,7 @@ export function VoteForm({
   nominees,
   savedNomineeId,
   closed,
+  opensLabel,
   isAdmin,
   nextId,
 }: {
@@ -25,6 +26,8 @@ export function VoteForm({
   nominees: NomineeView[];
   savedNomineeId: string | null;
   closed: boolean;
+  /** Si la votación aún no ha empezado, cuándo abre. */
+  opensLabel: string | null;
   isAdmin: boolean;
   nextId: string | null;
 }) {
@@ -32,7 +35,7 @@ export function VoteForm({
   const [picked, setPicked] = useState(savedNomineeId);
   const [sending, setSending] = useState<string | null>(null);
   const [, startTransition] = useTransition();
-  const locked = closed || isAdmin;
+  const locked = closed || isAdmin || opensLabel !== null;
 
   function vote(nominee: NomineeView) {
     if (locked || sending || nominee.id === picked) return;
@@ -72,6 +75,8 @@ export function VoteForm({
         </Link>
       </>
     );
+  } else if (opensLabel) {
+    hint = `Estos son los nominados. Podrás votar a partir del ${opensLabel}.`;
   } else if (closed) {
     const saved = nominees.find((n) => n.id === picked);
     hint = saved ? `Votaste a ${saved.name}.` : "No llegaste a votar en esta categoría.";
@@ -113,7 +118,7 @@ export function VoteForm({
             );
           } else if (closed) {
             bar = "Votación cerrada";
-          } else if (isAdmin) {
+          } else if (isAdmin || opensLabel) {
             bar = "Nominado";
           } else {
             bar = "Votar";

@@ -29,7 +29,12 @@ export default async function CreationPage() {
   return (
     <>
       <SubBand
-        left={<Countdown closesAt={settings.closesAt?.toISOString() ?? null} />}
+        left={
+          <Countdown
+            opensAt={settings.opensAt?.toISOString() ?? null}
+            closesAt={settings.closesAt?.toISOString() ?? null}
+          />
+        }
         right={<Counter label="Personas" done={voters} total={MAX_USERS} />}
       />
 
@@ -116,6 +121,7 @@ export default async function CreationPage() {
             />
             <SettingsPanel
               eventName={settings.eventName}
+              opensAt={settings.opensAt?.toISOString() ?? null}
               closesAt={settings.closesAt?.toISOString() ?? null}
             />
             <InviteCodePanel

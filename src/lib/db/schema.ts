@@ -37,6 +37,7 @@ export const users = pgTable("users", {
 export const settings = pgTable("settings", {
   id: integer("id").primaryKey(),
   eventName: text("event_name").notNull(),
+  opensAt: timestamp("opens_at", { withTimezone: true }),
   closesAt: timestamp("closes_at", { withTimezone: true }),
   presentationUnlocked: boolean("presentation_unlocked").notNull(),
   inviteCode: text("invite_code").notNull(),
@@ -71,4 +72,26 @@ export const votes = pgTable(
       .defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.categoryId] })],
+);
+
+export const photos = pgTable("photos", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  blobPath: text("blob_path"),
+  imageId: uuid("image_id"),
+  thumbId: uuid("thumb_id").notNull(),
+  userId: uuid("user_id"),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  bytes: integer("bytes").notNull().default(0),
+  takenAt: timestamp("taken_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
+export const photoPeople = pgTable(
+  "photo_people",
+  {
+    photoId: uuid("photo_id").notNull(),
+    userId: uuid("user_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.photoId, t.userId] })],
 );

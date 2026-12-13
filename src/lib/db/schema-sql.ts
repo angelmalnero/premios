@@ -33,6 +33,9 @@ INSERT INTO settings (id, invite_code)
 VALUES (1, upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6)))
 ON CONFLICT (id) DO NOTHING;
 
+-- Añadida después: cuándo empieza la votación (vacía = ya está abierta).
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS opens_at timestamptz;
+
 CREATE TABLE IF NOT EXISTS categories (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   title text NOT NULL,
@@ -65,4 +68,33 @@ CREATE TABLE IF NOT EXISTS votes (
 );
 
 CREATE INDEX IF NOT EXISTS votes_nominee_idx ON votes (nominee_id);
+
+-- Álbum compartido. La foto grande vive en Vercel Blob (blob_path); en
+-- desarrollo, sin Blob, se guarda en images (image_id). La miniatura, que es
+-- pequeña, siempre va en images para que la rejilla no gaste lecturas de Blob.
+-- Si se borra la cuenta de quien la subió, la foto se queda en el álbum.
+CREATE TABLE IF NOT EXISTS photos (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  blob_path text UNIQUE,
+  image_id uuid UNIQUE REFERENCES images(id) ON DELETE CASCADE,
+  thumb_id uuid NOT NULL UNIQUE REFERENCES images(id) ON DELETE CASCADE,
+  user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  width integer NOT NULL,
+  height integer NOT NULL,
+  bytes integer NOT NULL DEFAULT 0,
+  taken_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (blob_path IS NOT NULL OR image_id IS NOT NULL)
+);
+
+CREATE INDEX IF NOT EXISTS photos_taken_idx ON photos (taken_at DESC);
+
+-- Quién sale en cada foto (para clasificarlas por persona).
+CREATE TABLE IF NOT EXISTS photo_people (
+  photo_id uuid NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (photo_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS photo_people_user_idx ON photo_people (user_id);
 `;

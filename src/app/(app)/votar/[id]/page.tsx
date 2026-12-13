@@ -4,7 +4,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SubBand, VoteCounter } from "@/components/sub-band";
 import { requireUser } from "@/lib/auth";
-import { getCategoryForVoting, getSettings, isVotingClosed } from "@/lib/data";
+import {
+  getCategoryForVoting,
+  getSettings,
+  isVotingClosed,
+  isVotingNotOpen,
+} from "@/lib/data";
 import { formatDateTime } from "@/lib/format";
 import { VoteForm } from "./vote-form";
 
@@ -56,6 +61,10 @@ export default async function CategoryVotePage({
   const { category: c, position, total, prevId, nextInOrderId, nextId, votedCount } = data;
   const closed = isVotingClosed(settings);
   const isAdmin = user.role === "admin";
+  const opensLabel =
+    !closed && settings.opensAt && isVotingNotOpen(settings)
+      ? formatDateTime(settings.opensAt)
+      : null;
 
   return (
     <>
@@ -119,6 +128,11 @@ export default async function CategoryVotePage({
               {c.description}
             </p>
           )}
+          {opensLabel && (
+            <p className="chip mt-6 bg-surface-deep text-teal">
+              La votación abre el {opensLabel}
+            </p>
+          )}
           {closed && settings.closesAt && (
             <p className="chip mt-6 bg-surface-deep text-teal">
               La votación se cerró el {formatDateTime(settings.closesAt)}
@@ -132,6 +146,7 @@ export default async function CategoryVotePage({
           nominees={c.nominees}
           savedNomineeId={c.votedNomineeId}
           closed={closed}
+          opensLabel={opensLabel}
           isAdmin={isAdmin}
           nextId={nextId}
         />

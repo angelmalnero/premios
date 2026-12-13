@@ -13,6 +13,7 @@ type NavProps = {
 function useLinks({ isAdmin, presentationUnlocked }: NavProps) {
   return [
     { href: "/votar", label: "Votar" },
+    { href: "/album", label: "Álbum" },
     {
       href: "/presentacion",
       label: "Presentación",

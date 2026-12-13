@@ -2,34 +2,8 @@
 
 import { ImagePlus, LoaderCircle, X } from "lucide-react";
 import { useId, useState } from "react";
+import { compressImage } from "@/lib/image-client";
 import { imageUrl } from "@/lib/types";
-
-const MAX_SIDE = 1400;
-
-async function encode(canvas: HTMLCanvasElement, type: string) {
-  return new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, type, 0.85),
-  );
-}
-
-/** Reduce la foto en el navegador antes de subirla (WebP, máx. 1400 px). */
-async function compress(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file, {
-    imageOrientation: "from-image",
-  });
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-
-  const webp = await encode(canvas, "image/webp");
-  if (webp?.type === "image/webp") return webp;
-  const jpeg = await encode(canvas, "image/jpeg");
-  if (!jpeg) throw new Error("encode");
-  return jpeg;
-}
 
 export function ImageInput({
   value,
@@ -58,7 +32,7 @@ export function ImageInput({
     try {
       let blob: Blob;
       try {
-        blob = await compress(file);
+        blob = await compressImage(file);
       } catch {
         throw new Error(
           "No se pudo leer la foto. Prueba con un JPG o PNG.",

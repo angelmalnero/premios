@@ -66,6 +66,7 @@ export default async function AppLayout({
             <Wordmark name={settings.eventName} />
             <nav aria-label="Pie" className="mt-10 flex flex-wrap gap-x-9 gap-y-3 text-[16px] font-bold text-fg uppercase">
               <Link href="/votar" className="hover:text-primary">Votar</Link>
+              <Link href="/album" className="hover:text-primary">Álbum</Link>
               <Link href="/presentacion" className="hover:text-primary">Presentación</Link>
               {isAdmin && <Link href="/creacion" className="hover:text-primary">Creación</Link>}
             </nav>

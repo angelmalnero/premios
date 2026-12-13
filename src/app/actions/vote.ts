@@ -3,7 +3,13 @@
 import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
-import { getSettings, isUuid, isVotingClosed } from "@/lib/data";
+import {
+  getSettings,
+  isUuid,
+  isVotingClosed,
+  isVotingNotOpen,
+} from "@/lib/data";
+import { formatDateTime } from "@/lib/format";
 import { getDb, schema } from "@/lib/db";
 import type { ActionResult } from "@/lib/types";
 
@@ -27,6 +33,12 @@ export async function castVote(
   const settings = await getSettings();
   if (isVotingClosed(settings)) {
     return { ok: false, error: "La votación ya está cerrada." };
+  }
+  if (settings.opensAt && isVotingNotOpen(settings)) {
+    return {
+      ok: false,
+      error: `La votación todavía no ha empezado. Abre el ${formatDateTime(settings.opensAt)}.`,
+    };
   }
 
   const db = await getDb();
