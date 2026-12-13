@@ -14,7 +14,7 @@ import {
   type PhotoReaction,
 } from "@/lib/types";
 
-const { albumFolders, categories, images, nominees, photoPeople, photoReactions, photos, users } = schema;
+const { albumFolders, categories, galaSlides, images, nominees, photoPeople, photoReactions, photos, users } = schema;
 
 const EXPIRED = {
   ok: false as const,
@@ -60,6 +60,17 @@ export async function deletePhoto(photoId: string): Promise<ActionResult> {
     return {
       ok: false,
       error: `Esta foto está nominada en «${nominated.title}». Quítala de la categoría antes de borrarla.`,
+    };
+  }
+  const [inSlide] = await db
+    .select({ title: galaSlides.title })
+    .from(galaSlides)
+    .where(sql`${photoId}::uuid = any(${galaSlides.photoIds})`)
+    .limit(1);
+  if (inSlide) {
+    return {
+      ok: false,
+      error: `Esta foto sale en la diapositiva «${inSlide.title}» de la gala. Quítala de ahí antes de borrarla.`,
     };
   }
 

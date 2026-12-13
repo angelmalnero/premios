@@ -230,6 +230,17 @@ export function Remote({
           </div>
         )}
 
+        {slide.kind === "custom" && slide.slide.notes && (
+          <div className="mt-4">
+            <p className="text-[13px] font-extrabold tracking-[0.06em] text-fg-mute uppercase">
+              Tus notas
+            </p>
+            <p className="mt-1 text-[18px] leading-snug whitespace-pre-line text-fg">
+              {slide.slide.notes}
+            </p>
+          </div>
+        )}
+
         {slide.kind === "custom" && slide.slide.kind === "award" && (
           <p className="mt-4 rounded-md border border-primary/60 bg-surface-deep p-4 text-[20px] text-fg">
             Se lo lleva {slide.slide.winnerName}

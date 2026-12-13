@@ -1,3 +1,4 @@
+import type { DesignDoc } from "./design";
 // Tipos que viajan del servidor a los componentes de cliente.
 
 export const MAX_USERS = 17;
@@ -78,7 +79,7 @@ export type ShowCategory = {
 
 export type ShowSlide = {
   id: string;
-  kind: "text" | "photos" | "award" | "year";
+  kind: "text" | "photos" | "award" | "year" | "design";
   title: string;
   body: string;
   image: string | null;
@@ -89,6 +90,10 @@ export type ShowSlide = {
   months: YearMonth[];
   /** Canción que suena en esta diapositiva. */
   song: string | null;
+  /** Diapositiva libre: su diseño. */
+  design: DesignDoc | null;
+  /** Notas para quien presenta (solo el admin). */
+  notes: string;
 };
 
 export type YearMonth = { label: string; photos: string[] };

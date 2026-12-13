@@ -1,0 +1,758 @@
+"use client";
+
+// Panel de la derecha: propiedades de lo elegido, fondo, notas y capas.
+import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  ArrowDownToLine,
+  ArrowUpToLine,
+  ChevronDown,
+  ChevronUp,
+  Circle,
+  Copy,
+  Image as ImageIcon,
+  Lock,
+  LockOpen,
+  Smile,
+  Square,
+  Timer,
+  Trash2,
+  Type,
+} from "lucide-react";
+import { useId } from "react";
+import {
+  type DesignBackground,
+  type DesignDoc,
+  type DesignElement,
+  EMOJIS,
+  type ImageRef,
+  SWATCHES,
+} from "@/lib/design";
+import { align, type EditorAction, patchEls, reorder } from "./editor-state";
+
+export type ImageChooser = (done: (ref: ImageRef, ratio: number) => void) => void;
+
+type Props = {
+  doc: DesignDoc;
+  sel: string[];
+  dispatch: (action: EditorAction) => void;
+  chooseImage: ImageChooser;
+  onDuplicate: () => void;
+  onDelete: () => void;
+};
+
+const now = () => performance.now();
+
+export function Inspector(props: Props) {
+  const { doc, sel } = props;
+  const picked = doc.els.filter((el) => sel.includes(el.id));
+  return (
+    <div className="flex h-full flex-col overflow-y-auto">
+      {picked.length === 0 && <SlidePanel {...props} />}
+      {picked.length === 1 && <ElementPanel {...props} el={picked[0]} />}
+      {picked.length > 1 && <MultiPanel {...props} count={picked.length} />}
+      <Layers {...props} />
+    </div>
+  );
+}
+
+/* ───── Piezas del panel ───── */
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="border-b border-slate px-4 py-4">
+      <h3 className="mb-3 text-[12px] font-extrabold tracking-[0.08em] text-fg-mute uppercase">{title}</h3>
+      <div className="space-y-3">{children}</div>
+    </section>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-[13px] text-fg-mute">{label}</span>
+      <div className="flex min-w-0 items-center gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+function NumberInput({
+  label,
+  value,
+  onChange,
+  step = 1,
+  min,
+  max,
+}: {
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+  step?: number;
+  min?: number;
+  max?: number;
+}) {
+  const id = useId();
+  return (
+    <label htmlFor={id} className="flex min-w-0 items-center gap-1.5">
+      <span className="w-4 shrink-0 text-[12px] font-bold text-fg-mute">{label}</span>
+      <input
+        id={id}
+        type="number"
+        className="field h-8 w-full min-w-0 px-2 py-0 text-[13px] tabular"
+        value={Math.round(value * 100) / 100}
+        step={step}
+        min={min}
+        max={max}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          if (e.target.value !== "" && Number.isFinite(n)) {
+            onChange(min !== undefined || max !== undefined ? Math.min(max ?? n, Math.max(min ?? n, n)) : n);
+          }
+        }}
+      />
+    </label>
+  );
+}
+
+function Slider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  format,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (n: number) => void;
+  format?: (n: number) => string;
+}) {
+  const id = useId();
+  return (
+    <div>
+      <div className="flex items-baseline justify-between">
+        <label htmlFor={id} className="text-[13px] text-fg-mute">
+          {label}
+        </label>
+        <span className="text-[12px] text-fg-mute tabular">{format ? format(value) : value}</span>
+      </div>
+      <input
+        id={id}
+        type="range"
+        className="mt-1 w-full accent-(--color-primary)"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+    </div>
+  );
+}
+
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-3 text-[13px] text-fg-mute">
+      {label}
+      <input
+        type="checkbox"
+        className="size-4 accent-(--color-primary)"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+    </label>
+  );
+}
+
+function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (c: string) => void }) {
+  const id = useId();
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className="text-[13px] text-fg-mute">
+          {label}
+        </label>
+        <input
+          id={id}
+          type="color"
+          className="h-7 w-10 cursor-pointer rounded-sm border border-slate bg-transparent"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-1" role="group" aria-label={`${label}: colores de la gala`}>
+        {SWATCHES.map((c) => (
+          <button
+            key={c}
+            type="button"
+            className={`size-5 rounded-full border ${value.toLowerCase() === c ? "border-2 border-white" : "border-white/20"}`}
+            style={{ background: c }}
+            onClick={() => onChange(c)}
+            aria-label={c}
+            aria-pressed={value.toLowerCase() === c}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Segmented<T extends string | number>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: React.ReactNode; title: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-[13px] text-fg-mute">{label}</span>
+      <div className="flex overflow-hidden rounded-sm border border-slate" role="group" aria-label={label}>
+        {options.map((o) => (
+          <button
+            key={String(o.value)}
+            type="button"
+            title={o.title}
+            aria-label={o.title}
+            aria-pressed={value === o.value}
+            className={`grid h-8 min-w-8 place-items-center px-2 text-[12px] font-bold ${
+              value === o.value ? "bg-primary text-on-primary" : "text-fg hover:bg-slate"
+            }`}
+            onClick={() => onChange(o.value)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function IconButton({
+  label,
+  onClick,
+  children,
+  danger = false,
+}: {
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+  danger?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+      className={`grid size-8 place-items-center rounded-sm border border-slate hover:bg-slate ${danger ? "text-error" : "text-fg"}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/* ───── Diapositiva (nada elegido) ───── */
+
+function SlidePanel({ doc, dispatch, chooseImage }: Props) {
+  const bg = doc.bg;
+  const setBg = (patch: Partial<DesignBackground>, key?: string) =>
+    dispatch({ type: "change", key, at: now(), fn: (d) => ({ ...d, bg: { ...d.bg, ...patch } }) });
+  return (
+    <>
+      <Section title="Fondo">
+        <ColorField label="Color" value={bg.color} onChange={(color) => setBg({ color }, "bg:color")} />
+        <Toggle
+          label="Degradado"
+          checked={bg.color2 !== null}
+          onChange={(on) => setBg({ color2: on ? "#072533" : null })}
+        />
+        {bg.color2 !== null && (
+          <>
+            <ColorField label="Segundo color" value={bg.color2} onChange={(color2) => setBg({ color2 }, "bg:color2")} />
+            <Slider
+              label="Dirección"
+              value={bg.angle}
+              min={0}
+              max={360}
+              step={5}
+              format={(n) => `${n}°`}
+              onChange={(angle) => setBg({ angle }, "bg:angle")}
+            />
+          </>
+        )}
+      </Section>
+      <Section title="Foto de fondo">
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="btn btn-outline btn-sm flex-1"
+            onClick={() => chooseImage((image) => setBg({ image }))}
+          >
+            <ImageIcon size={15} aria-hidden />
+            {bg.image ? "Cambiar" : "Elegir foto"}
+          </button>
+          {bg.image && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBg({ image: null })}>
+              Quitar
+            </button>
+          )}
+        </div>
+        {bg.image && (
+          <>
+            <Slider
+              label="Oscurecer"
+              value={bg.dim}
+              min={0}
+              max={0.95}
+              step={0.05}
+              format={(n) => `${Math.round(n * 100)} %`}
+              onChange={(dim) => setBg({ dim }, "bg:dim")}
+            />
+            <Slider
+              label="Desenfocar"
+              value={bg.blur}
+              min={0}
+              max={40}
+              step={1}
+              onChange={(blur) => setBg({ blur }, "bg:blur")}
+            />
+          </>
+        )}
+        <Toggle label="Brasas subiendo" checked={bg.embers} onChange={(embers) => setBg({ embers })} />
+      </Section>
+      <Section title="Notas para ti">
+        <textarea
+          className="field min-h-24 text-[14px]"
+          aria-label="Notas para ti"
+          placeholder="Lo que quieres decir en esta diapositiva. Sale en el mando, solo para ti."
+          value={doc.notes}
+          maxLength={2000}
+          onChange={(e) =>
+            dispatch({
+              type: "change",
+              key: "notes",
+              at: now(),
+              fn: (d) => ({ ...d, notes: e.target.value }),
+            })
+          }
+        />
+      </Section>
+    </>
+  );
+}
+
+/* ───── Un elemento ───── */
+
+function ElementPanel({ el, dispatch, chooseImage, onDuplicate, onDelete }: Props & { el: DesignElement }) {
+  const set = (patch: Partial<DesignElement>, key?: string) =>
+    dispatch({
+      type: "change",
+      key: key ? `${el.id}:${key}` : undefined,
+      at: now(),
+      fn: patchEls([el.id], patch),
+    });
+  const layer = (where: "front" | "forward" | "backward" | "back") =>
+    dispatch({ type: "change", fn: reorder([el.id], where) });
+  const center = (how: "hcenter" | "vcenter") => dispatch({ type: "change", fn: align([el.id], how) });
+
+  return (
+    <>
+      <Section title={KIND_LABEL[el.t]}>
+        <div className="flex flex-wrap gap-1.5">
+          <IconButton label="Duplicar (Ctrl+D)" onClick={onDuplicate}>
+            <Copy size={15} aria-hidden />
+          </IconButton>
+          <IconButton label={el.locked ? "Desbloquear" : "Bloquear (no se mueve al hacer clic)"} onClick={() => set({ locked: !el.locked })}>
+            {el.locked ? <Lock size={15} aria-hidden /> : <LockOpen size={15} aria-hidden />}
+          </IconButton>
+          <IconButton label="Al frente" onClick={() => layer("front")}>
+            <ArrowUpToLine size={15} aria-hidden />
+          </IconButton>
+          <IconButton label="Adelante" onClick={() => layer("forward")}>
+            <ChevronUp size={15} aria-hidden />
+          </IconButton>
+          <IconButton label="Atrás" onClick={() => layer("backward")}>
+            <ChevronDown size={15} aria-hidden />
+          </IconButton>
+          <IconButton label="Al fondo" onClick={() => layer("back")}>
+            <ArrowDownToLine size={15} aria-hidden />
+          </IconButton>
+          <IconButton label="Centrar en horizontal" onClick={() => center("hcenter")}>
+            <AlignCenterVertical size={15} aria-hidden />
+          </IconButton>
+          <IconButton label="Centrar en vertical" onClick={() => center("vcenter")}>
+            <AlignCenterHorizontal size={15} aria-hidden />
+          </IconButton>
+          <IconButton label="Borrar (Supr)" onClick={onDelete} danger>
+            <Trash2 size={15} aria-hidden />
+          </IconButton>
+        </div>
+      </Section>
+
+      {el.t === "text" && (
+        <Section title="Texto">
+          <textarea
+            className="field min-h-20 text-[14px]"
+            aria-label="Texto"
+            value={el.text}
+            maxLength={2000}
+            onChange={(e) => set({ text: e.target.value }, "text")}
+          />
+          <Segmented
+            label="Letra"
+            value={el.font}
+            options={[
+              { value: "serif", label: <span className="font-serif">Aa</span>, title: "Serif de la gala" },
+              { value: "sans", label: "Aa", title: "Sans" },
+            ]}
+            onChange={(font) => set({ font })}
+          />
+          <Row label="Tamaño">
+            <div className="w-24">
+              <NumberInput label="" value={el.size} min={8} max={600} onChange={(size) => set({ size }, "size")} />
+            </div>
+          </Row>
+          <Segmented
+            label="Grosor"
+            value={el.weight}
+            options={[
+              { value: 400, label: "N", title: "Normal" },
+              { value: 600, label: "S", title: "Seminegrita" },
+              { value: 800, label: "B", title: "Negrita" },
+            ]}
+            onChange={(weight) => set({ weight })}
+          />
+          <Segmented
+            label="Alinear"
+            value={el.align}
+            options={[
+              { value: "left", label: <AlignLeft size={14} aria-hidden />, title: "A la izquierda" },
+              { value: "center", label: <AlignCenter size={14} aria-hidden />, title: "Centrado" },
+              { value: "right", label: <AlignRight size={14} aria-hidden />, title: "A la derecha" },
+            ]}
+            onChange={(a) => set({ align: a })}
+          />
+          <ColorField label="Color" value={el.color} onChange={(color) => set({ color }, "color")} />
+          <Slider
+            label="Interlineado"
+            value={el.lh}
+            min={0.7}
+            max={2.5}
+            step={0.05}
+            onChange={(lh) => set({ lh }, "lh")}
+          />
+          <Toggle label="Mayúsculas" checked={el.upper} onChange={(upper) => set({ upper })} />
+          <Toggle label="Sombra" checked={el.shadow} onChange={(shadow) => set({ shadow })} />
+          <Toggle label="Resplandor" checked={el.glow} onChange={(glow) => set({ glow })} />
+        </Section>
+      )}
+
+      {el.t === "image" && (
+        <Section title="Foto">
+          <button
+            type="button"
+            className="btn btn-outline btn-sm w-full"
+            onClick={() =>
+              chooseImage((src, ratio) =>
+                set({ src, h: Math.round(el.w / (Number.isFinite(ratio) && ratio > 0 ? ratio : el.w / el.h)) }),
+              )
+            }
+          >
+            <ImageIcon size={15} aria-hidden />
+            Cambiar foto
+          </button>
+          <Segmented
+            label="Encaje"
+            value={el.fit}
+            options={[
+              { value: "cover", label: "Llenar", title: "Llenar el hueco (recorta)" },
+              { value: "contain", label: "Entera", title: "Foto entera" },
+            ]}
+            onChange={(fit) => set({ fit })}
+          />
+          <Segmented
+            label="Marco"
+            value={el.frame}
+            options={[
+              { value: "none", label: "No", title: "Sin marco" },
+              { value: "polaroid", label: "Polaroid", title: "Polaroid" },
+              { value: "border", label: "Borde", title: "Borde blanco" },
+            ]}
+            onChange={(frame) => set({ frame })}
+          />
+          {el.frame !== "polaroid" && (
+            <Slider
+              label="Esquinas redondeadas"
+              value={el.radius}
+              min={0}
+              max={Math.round(Math.min(el.w, el.h) / 2)}
+              step={1}
+              onChange={(radius) => set({ radius }, "radius")}
+            />
+          )}
+        </Section>
+      )}
+
+      {el.t === "shape" && (
+        <Section title="Forma">
+          <Segmented
+            label="Tipo"
+            value={el.shape}
+            options={[
+              { value: "rect", label: <Square size={14} aria-hidden />, title: "Rectángulo" },
+              { value: "ellipse", label: <Circle size={14} aria-hidden />, title: "Círculo" },
+            ]}
+            onChange={(shape) => set({ shape })}
+          />
+          <Toggle
+            label="Relleno"
+            checked={el.fill !== null}
+            onChange={(on) => set({ fill: on ? "#f2a366" : null, fill2: null })}
+          />
+          {el.fill !== null && (
+            <>
+              <ColorField label="Color" value={el.fill} onChange={(fill) => set({ fill }, "fill")} />
+              <Toggle
+                label="Degradado"
+                checked={el.fill2 !== null}
+                onChange={(on) => set({ fill2: on ? "#ff9f59" : null })}
+              />
+              {el.fill2 !== null && (
+                <ColorField label="Segundo color" value={el.fill2} onChange={(fill2) => set({ fill2 }, "fill2")} />
+              )}
+            </>
+          )}
+          <Slider
+            label="Borde"
+            value={el.strokeW}
+            min={0}
+            max={40}
+            step={1}
+            onChange={(strokeW) => set({ strokeW }, "strokeW")}
+          />
+          {el.strokeW > 0 && (
+            <ColorField label="Color del borde" value={el.stroke} onChange={(stroke) => set({ stroke }, "stroke")} />
+          )}
+          {el.shape === "rect" && (
+            <Slider
+              label="Esquinas redondeadas"
+              value={el.radius}
+              min={0}
+              max={Math.round(Math.min(el.w, el.h) / 2)}
+              step={1}
+              onChange={(radius) => set({ radius }, "radius")}
+            />
+          )}
+        </Section>
+      )}
+
+      {el.t === "emoji" && (
+        <Section title="Emoji">
+          <div className="grid grid-cols-8 gap-1">
+            {EMOJIS.map((e) => (
+              <button
+                key={e}
+                type="button"
+                className={`grid aspect-square place-items-center rounded-sm text-[20px] hover:bg-slate ${el.emoji === e ? "bg-slate" : ""}`}
+                onClick={() => set({ emoji: e })}
+                aria-label={e}
+                aria-pressed={el.emoji === e}
+              >
+                {e}
+              </button>
+            ))}
+          </div>
+          <Row label="Otro">
+            <input
+              className="field h-8 w-20 px-2 py-0 text-center text-[18px]"
+              aria-label="Escribe o pega un emoji"
+              value={el.emoji}
+              maxLength={16}
+              onChange={(e) => {
+                if (e.target.value.trim()) set({ emoji: e.target.value.trim() }, "emoji");
+              }}
+            />
+          </Row>
+        </Section>
+      )}
+
+      {el.t === "countdown" && (
+        <Section title="Cuenta atrás">
+          <p className="text-[13px] leading-snug text-fg-mute">
+            Empieza a contar cuando sale la diapositiva en la gala.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <NumberInput
+              label="m"
+              value={Math.floor(el.seconds / 60)}
+              min={0}
+              max={1440}
+              onChange={(m) => set({ seconds: Math.max(1, m * 60 + (el.seconds % 60)) }, "min")}
+            />
+            <NumberInput
+              label="s"
+              value={el.seconds % 60}
+              min={0}
+              max={59}
+              onChange={(s) => set({ seconds: Math.max(1, Math.floor(el.seconds / 60) * 60 + s) }, "sec")}
+            />
+          </div>
+          <Segmented
+            label="Letra"
+            value={el.font}
+            options={[
+              { value: "serif", label: <span className="font-serif">Aa</span>, title: "Serif de la gala" },
+              { value: "sans", label: "Aa", title: "Sans" },
+            ]}
+            onChange={(font) => set({ font })}
+          />
+          <ColorField label="Color" value={el.color} onChange={(color) => set({ color }, "color")} />
+        </Section>
+      )}
+
+      <Section title="Posición">
+        <div className="grid grid-cols-2 gap-2">
+          <NumberInput label="X" value={el.x} onChange={(x) => set({ x }, "x")} />
+          <NumberInput label="Y" value={el.y} onChange={(y) => set({ y }, "y")} />
+          <NumberInput label="An" value={el.w} min={1} onChange={(w) => set({ w }, "w")} />
+          <NumberInput label="Al" value={el.h} min={1} onChange={(h) => set({ h }, "h")} />
+          <NumberInput label="°" value={el.rot} min={-360} max={360} onChange={(rot) => set({ rot }, "rot")} />
+        </div>
+        <Slider
+          label="Opacidad"
+          value={el.opacity}
+          min={0.05}
+          max={1}
+          step={0.05}
+          format={(n) => `${Math.round(n * 100)} %`}
+          onChange={(opacity) => set({ opacity }, "opacity")}
+        />
+      </Section>
+    </>
+  );
+}
+
+const KIND_LABEL: Record<DesignElement["t"], string> = {
+  text: "Texto",
+  image: "Foto",
+  shape: "Forma",
+  emoji: "Emoji",
+  countdown: "Cuenta atrás",
+};
+
+const KIND_ICON: Record<DesignElement["t"], typeof Type> = {
+  text: Type,
+  image: ImageIcon,
+  shape: Square,
+  emoji: Smile,
+  countdown: Timer,
+};
+
+/* ───── Varios elementos ───── */
+
+function MultiPanel({ sel, dispatch, onDuplicate, onDelete, count }: Props & { count: number }) {
+  const line = (how: Parameters<typeof align>[1]) => dispatch({ type: "change", fn: align(sel, how) });
+  return (
+    <Section title={`${count} elementos`}>
+      <div className="flex flex-wrap gap-1.5">
+        <IconButton label="Alinear a la izquierda" onClick={() => line("left")}>
+          <AlignStartVertical size={15} aria-hidden />
+        </IconButton>
+        <IconButton label="Centrar en horizontal" onClick={() => line("hcenter")}>
+          <AlignCenterVertical size={15} aria-hidden />
+        </IconButton>
+        <IconButton label="Alinear a la derecha" onClick={() => line("right")}>
+          <AlignEndVertical size={15} aria-hidden />
+        </IconButton>
+        <IconButton label="Alinear arriba" onClick={() => line("top")}>
+          <AlignStartHorizontal size={15} aria-hidden />
+        </IconButton>
+        <IconButton label="Centrar en vertical" onClick={() => line("vcenter")}>
+          <AlignCenterHorizontal size={15} aria-hidden />
+        </IconButton>
+        <IconButton label="Alinear abajo" onClick={() => line("bottom")}>
+          <AlignEndHorizontal size={15} aria-hidden />
+        </IconButton>
+        <IconButton label="Duplicar (Ctrl+D)" onClick={onDuplicate}>
+          <Copy size={15} aria-hidden />
+        </IconButton>
+        <IconButton label="Borrar (Supr)" onClick={onDelete} danger>
+          <Trash2 size={15} aria-hidden />
+        </IconButton>
+      </div>
+    </Section>
+  );
+}
+
+/* ───── Capas ───── */
+
+function Layers({ doc, sel, dispatch }: Props) {
+  if (doc.els.length === 0) {
+    return (
+      <p className="px-4 py-4 text-[13px] leading-snug text-fg-mute">
+        Añade textos, fotos, formas o emojis con los botones de arriba.
+      </p>
+    );
+  }
+  return (
+    <Section title="Capas">
+      <ol className="-mx-1 space-y-0.5">
+        {[...doc.els].reverse().map((el) => {
+          const Icon = KIND_ICON[el.t];
+          const on = sel.includes(el.id);
+          const name =
+            el.t === "text"
+              ? el.text.split("\n")[0] || "Texto vacío"
+              : el.t === "emoji"
+                ? `${el.emoji} Emoji`
+                : KIND_LABEL[el.t];
+          return (
+            <li key={el.id} className="flex items-center gap-1">
+              <button
+                type="button"
+                className={`flex min-w-0 flex-1 items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] ${
+                  on ? "bg-primary/20 text-fg" : "text-fg-mute hover:bg-slate"
+                }`}
+                onClick={(e) =>
+                  dispatch({
+                    type: "select",
+                    ids: e.shiftKey ? (on ? sel.filter((id) => id !== el.id) : [...sel, el.id]) : [el.id],
+                  })
+                }
+                aria-pressed={on}
+              >
+                <Icon size={14} aria-hidden className="shrink-0" />
+                <span className="truncate">{name}</span>
+              </button>
+              <button
+                type="button"
+                className="grid size-7 shrink-0 place-items-center rounded-sm text-fg-mute hover:bg-slate"
+                title={el.locked ? "Desbloquear" : "Bloquear"}
+                aria-label={el.locked ? `Desbloquear ${name}` : `Bloquear ${name}`}
+                onClick={() => dispatch({ type: "change", fn: patchEls([el.id], { locked: !el.locked }) })}
+              >
+                {el.locked ? <Lock size={13} aria-hidden /> : <LockOpen size={13} aria-hidden className="opacity-40" />}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </Section>
+  );
+}

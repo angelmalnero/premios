@@ -19,10 +19,14 @@ export async function GET(
 
   const db = await getDb();
   const [photo] = await db
-    .select({ blobPath: schema.photos.blobPath })
+    .select({ blobPath: schema.photos.blobPath, imageId: schema.photos.imageId })
     .from(schema.photos)
     .where(eq(schema.photos.id, id))
     .limit(1);
+  // Desarrollo: la foto grande está en la base de datos.
+  if (photo && !photo.blobPath && photo.imageId) {
+    return Response.redirect(new URL(`/api/images/${photo.imageId}`, request.url), 307);
+  }
   if (!photo?.blobPath) return new Response("No encontrada", { status: 404 });
 
   const result = await readAlbumFile(

@@ -138,6 +138,8 @@ const DRAFTS: Draft[] = [
   },
 ];
 
+const BOX = { rot: 0, opacity: 1, locked: false };
+
 const SLIDES: ShowSlide[] = [
   {
     id: "demo-slide-0",
@@ -149,6 +151,8 @@ const SLIDES: ShowSlide[] = [
     photos: [],
     months: [],
     song: null,
+    design: null,
+    notes: "",
   },
   {
     id: "demo-slide-1",
@@ -160,6 +164,8 @@ const SLIDES: ShowSlide[] = [
     photos: [],
     months: [],
     song: null,
+    design: null,
+    notes: "",
   },
   {
     id: "demo-slide-2",
@@ -171,6 +177,8 @@ const SLIDES: ShowSlide[] = [
     photos: [],
     months: [],
     song: null,
+    design: null,
+    notes: "",
   },
   {
     id: "demo-slide-3",
@@ -182,6 +190,33 @@ const SLIDES: ShowSlide[] = [
     photos: [],
     months: [],
     song: null,
+    design: null,
+    notes: "",
+  },
+  {
+    id: "demo-slide-4",
+    kind: "design",
+    title: "La frase del año",
+    body: "",
+    image: null,
+    winnerName: "",
+    photos: [],
+    months: [],
+    song: null,
+    notes: "Leer la frase despacio y esperar a que se rían.",
+    design: {
+      v: 1,
+      bg: { color: "#072533", color2: "#0a1011", angle: 160, image: null, dim: 0.5, blur: 0, embers: true },
+      notes: "",
+      els: [
+        { ...BOX, id: "d1", t: "shape", shape: "ellipse", x: 1060, y: -220, w: 760, h: 760, fill: "#f2a366", fill2: "#ff9f59", stroke: "#ffffff", strokeW: 0, radius: 0, opacity: 0.18 },
+        { ...BOX, id: "d2", t: "text", x: 140, y: 120, w: 900, h: 60, text: "La frase del año", font: "sans", size: 40, weight: 800, color: "#f2a366", align: "left", lh: 1.1, upper: true, shadow: false, glow: false },
+        { ...BOX, id: "d3", t: "shape", shape: "rect", x: 140, y: 196, w: 160, h: 8, fill: "#f2a366", fill2: null, stroke: "#ffffff", strokeW: 0, radius: 4 },
+        { ...BOX, id: "d4", t: "text", x: 140, y: 270, w: 1180, h: 340, text: "«Yo invito a la siguiente ronda»", font: "serif", size: 120, weight: 400, color: "#ffffff", align: "left", lh: 1.02, upper: true, shadow: true, glow: false },
+        { ...BOX, id: "d5", t: "text", x: 140, y: 690, w: 900, h: 60, text: "Hugo, en marzo. Nunca llegó a pagarla.", font: "sans", size: 40, weight: 600, color: "#ffffff", align: "left", lh: 1.2, upper: false, shadow: false, glow: false, opacity: 0.8 },
+        { ...BOX, id: "d6", t: "emoji", emoji: "🍻", x: 1210, y: 560, w: 260, h: 260, rot: 12 },
+      ],
+    },
   },
 ];
 
@@ -235,6 +270,7 @@ export function buildDemoData(eventName: string): ShowData {
   const order: ShowItem[] = [
     { type: "category", id: categories[0].id },
     { type: "slide", id: slides[0].id },
+    { type: "slide", id: slides[4].id },
     { type: "category", id: categories[1].id },
     { type: "slide", id: slides[1].id },
     { type: "category", id: categories[2].id },

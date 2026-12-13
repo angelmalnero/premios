@@ -1,0 +1,300 @@
+// Diapositivas libres: un lienzo de 1600×900 con elementos colocados a mano.
+// Lo comparten el editor, la gala, las miniaturas y el servidor (que lo
+// valida), así que no depende ni del navegador ni del servidor.
+
+export const CANVAS_W = 1600;
+export const CANVAS_H = 900;
+export const MAX_ELEMENTS = 60;
+/** Tamaño máximo del diseño guardado (en caracteres de JSON). */
+export const MAX_DESIGN_CHARS = 200_000;
+
+/** Foto subida a mano (tabla images) o foto del álbum. */
+export type ImageRef =
+  | { kind: "image"; id: string }
+  | { kind: "photo"; id: string; thumb: string };
+
+type Box = {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Giro en grados. */
+  rot: number;
+  /** 0 a 1. */
+  opacity: number;
+  locked: boolean;
+};
+
+export type TextElement = Box & {
+  t: "text";
+  text: string;
+  font: "serif" | "sans";
+  size: number;
+  weight: 400 | 600 | 800;
+  color: string;
+  align: "left" | "center" | "right";
+  /** Interlineado. */
+  lh: number;
+  upper: boolean;
+  shadow: boolean;
+  glow: boolean;
+};
+
+export type ImageElement = Box & {
+  t: "image";
+  src: ImageRef;
+  fit: "cover" | "contain";
+  radius: number;
+  frame: "none" | "polaroid" | "border";
+};
+
+export type ShapeElement = Box & {
+  t: "shape";
+  shape: "rect" | "ellipse";
+  /** null: sin relleno. */
+  fill: string | null;
+  /** Segundo color: degradado de arriba abajo. */
+  fill2: string | null;
+  stroke: string;
+  strokeW: number;
+  radius: number;
+};
+
+export type EmojiElement = Box & { t: "emoji"; emoji: string };
+
+export type CountdownElement = Box & {
+  t: "countdown";
+  /** Segundos que cuenta desde que sale la diapositiva. */
+  seconds: number;
+  font: "serif" | "sans";
+  color: string;
+};
+
+export type DesignElement =
+  | TextElement
+  | ImageElement
+  | ShapeElement
+  | EmojiElement
+  | CountdownElement;
+
+export type DesignBackground = {
+  color: string;
+  /** Segundo color: degradado. */
+  color2: string | null;
+  angle: number;
+  image: ImageRef | null;
+  /** Oscurecer la foto de fondo, 0 a 1. */
+  dim: number;
+  /** Desenfoque de la foto de fondo, en píxeles del lienzo. */
+  blur: number;
+  /** Brasas de la gala subiendo. */
+  embers: boolean;
+};
+
+export type DesignDoc = {
+  v: 1;
+  bg: DesignBackground;
+  els: DesignElement[];
+  /** Notas para quien presenta (salen en el mando). */
+  notes: string;
+};
+
+/** Colores de la gala, para elegir rápido. */
+export const SWATCHES = [
+  "#ffffff",
+  "#f2a366",
+  "#ff9f59",
+  "#639da7",
+  "#283f43",
+  "#141f21",
+  "#072533",
+  "#0a1011",
+  "#fbf4e6",
+  "#e3ad62",
+  "#ff8a7a",
+  "#000000",
+];
+
+export const EMOJIS = [
+  "🏆", "🥇", "🎉", "🥂", "🍾", "✨", "🔥", "❤️",
+  "😂", "😮", "👏", "🎤", "📸", "🎬", "⭐", "👑",
+  "🍻", "🎂", "🎁", "💃", "🕺", "🙌", "😎", "🤫",
+];
+
+export function imageRefUrl(ref: ImageRef) {
+  return ref.kind === "image" ? `/api/images/${ref.id}` : `/api/album/${ref.id}`;
+}
+
+/** Miniatura que hace de fondo mientras carga la grande. */
+export function imageRefThumb(ref: ImageRef) {
+  return ref.kind === "photo" ? `/api/images/${ref.thumb}` : null;
+}
+
+export function newElementId() {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+export function blankDesign(title = ""): DesignDoc {
+  return {
+    v: 1,
+    bg: { color: "#0a1011", color2: "#072533", angle: 160, image: null, dim: 0.5, blur: 0, embers: true },
+    els: title
+      ? [
+          {
+            ...textDefaults("title"),
+            id: newElementId(),
+            text: title,
+            x: 160,
+            y: 330,
+            w: 1280,
+            h: 200,
+          },
+        ]
+      : [],
+    notes: "",
+  };
+}
+
+const BOX = { rot: 0, opacity: 1, locked: false };
+
+/** Texto nuevo: título grande o texto normal. */
+export function textDefaults(kind: "title" | "body"): Omit<TextElement, "id"> {
+  return kind === "title"
+    ? {
+        ...BOX,
+        t: "text",
+        x: 200,
+        y: 340,
+        w: 1200,
+        h: 180,
+        text: "Título",
+        font: "serif",
+        size: 140,
+        weight: 400,
+        color: "#ffffff",
+        align: "center",
+        lh: 1,
+        upper: true,
+        shadow: true,
+        glow: false,
+      }
+    : {
+        ...BOX,
+        t: "text",
+        x: 400,
+        y: 400,
+        w: 800,
+        h: 100,
+        text: "Escribe aquí",
+        font: "sans",
+        size: 48,
+        weight: 600,
+        color: "#ffffff",
+        align: "center",
+        lh: 1.25,
+        upper: false,
+        shadow: false,
+        glow: false,
+      };
+}
+
+export function shapeDefaults(kind: "rect" | "ellipse" | "line"): Omit<ShapeElement, "id"> {
+  if (kind === "line") {
+    return {
+      ...BOX,
+      t: "shape",
+      shape: "rect",
+      x: 500,
+      y: 447,
+      w: 600,
+      h: 6,
+      fill: "#f2a366",
+      fill2: null,
+      stroke: "#ffffff",
+      strokeW: 0,
+      radius: 3,
+    };
+  }
+  return {
+    ...BOX,
+    t: "shape",
+    shape: kind,
+    x: 600,
+    y: 250,
+    w: 400,
+    h: 400,
+    fill: "#f2a366",
+    fill2: null,
+    stroke: "#ffffff",
+    strokeW: 0,
+    radius: kind === "rect" ? 16 : 0,
+  };
+}
+
+export function emojiDefaults(emoji: string): Omit<EmojiElement, "id"> {
+  return { ...BOX, t: "emoji", emoji, x: 700, y: 350, w: 200, h: 200 };
+}
+
+export function countdownDefaults(): Omit<CountdownElement, "id"> {
+  return {
+    ...BOX,
+    t: "countdown",
+    seconds: 300,
+    font: "serif",
+    color: "#f2a366",
+    x: 500,
+    y: 300,
+    w: 600,
+    h: 300,
+  };
+}
+
+/** Foto nueva, encajada en el lienzo con su forma. */
+export function imageDefaults(src: ImageRef, ratio: number): Omit<ImageElement, "id"> {
+  const safe = Number.isFinite(ratio) && ratio > 0 ? ratio : 4 / 3;
+  let w = 720;
+  let h = w / safe;
+  if (h > 600) {
+    h = 600;
+    w = h * safe;
+  }
+  return {
+    ...BOX,
+    t: "image",
+    src,
+    fit: "cover",
+    radius: 8,
+    frame: "none",
+    x: Math.round((CANVAS_W - w) / 2),
+    y: Math.round((CANVAS_H - h) / 2),
+    w: Math.round(w),
+    h: Math.round(h),
+  };
+}
+
+/** Fotos que usa un diseño (para no borrarlas mientras sigan ahí). */
+export function designRefs(doc: DesignDoc) {
+  const imageIds = new Set<string>();
+  const photoIds = new Set<string>();
+  const add = (ref: ImageRef | null) => {
+    if (!ref) return;
+    if (ref.kind === "image") imageIds.add(ref.id);
+    else {
+      photoIds.add(ref.id);
+      imageIds.add(ref.thumb);
+    }
+  };
+  add(doc.bg.image);
+  for (const el of doc.els) if (el.t === "image") add(el.src);
+  return { imageIds: [...imageIds], photoIds: [...photoIds] };
+}
+
+/** "5:00" a partir de segundos. */
+export function clock(seconds: number) {
+  const s = Math.max(0, Math.ceil(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}

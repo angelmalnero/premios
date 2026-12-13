@@ -626,6 +626,8 @@ export async function getPresentationData({
       photos: x.kind === "photos" ? await slidePhotos(x.folderId, lite) : [],
       months: x.kind === "year" ? await yearMonths(x.folderId) : [],
       song: playable(x.songId),
+      design: x.kind === "design" ? x.design : null,
+      notes: withNotes ? (x.design?.notes ?? "") : "",
     })),
   );
 
@@ -891,6 +893,7 @@ export async function getGalaEditor() {
       winnerName: x.winnerName,
       winnerUserId: x.winnerUserId,
       songId: x.songId,
+      design: x.design,
     };
   });
   return {
@@ -901,6 +904,24 @@ export async function getGalaEditor() {
     lobbySongId: s.lobbySongId,
     creditsSongId: s.creditsSongId,
   };
+}
+
+/** Editor de una diapositiva libre: ella y el guion entero (para la columna de miniaturas). */
+export async function getDesignEditor(id: string) {
+  if (!isUuid(id)) return null;
+  const [cats, extra] = await Promise.all([loadCategoriesWithNominees(), loadGalaSlides()]);
+  const slide = extra.find((x) => x.id === id && x.kind === "design" && x.design);
+  if (!slide?.design) return null;
+  const byCat = new Map(cats.map((c) => [c.id, c]));
+  const bySlide = new Map(extra.map((x) => [x.id, x]));
+  const guion = galaOrder(cats, extra).map((item) => {
+    if (item.type === "category") {
+      return { type: "category" as const, id: item.id, title: byCat.get(item.id)!.title, kind: "category", design: null };
+    }
+    const x = bySlide.get(item.id)!;
+    return { type: "slide" as const, id: x.id, title: x.title, kind: x.kind, design: x.kind === "design" ? x.design : null };
+  });
+  return { id: slide.id, title: slide.title, design: slide.design, guion };
 }
 
 /* ───────────── Propuestas ───────────── */

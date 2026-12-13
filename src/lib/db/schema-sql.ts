@@ -245,7 +245,9 @@ ALTER TABLE gala_slides ADD COLUMN IF NOT EXISTS song_id uuid REFERENCES songs(i
 -- Diapositivas nuevas: «El año en un minuto».
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v2') THEN
+  -- (Si ya está la v3, de más abajo, no se vuelve atrás.)
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v2')
+     AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v3') THEN
     ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check;
     ALTER TABLE gala_slides ADD CONSTRAINT gala_slides_kind_check_v2
       CHECK (kind IN ('text', 'photos', 'award', 'year'));
@@ -267,4 +269,20 @@ CREATE TABLE IF NOT EXISTS photo_people (
   PRIMARY KEY (photo_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS photo_people_user_idx ON photo_people (user_id);
+
+-- ───── Diapositivas libres ─────
+-- El diseño del lienzo va en un json; image_ids y photo_ids guardan las fotos
+-- que usa, para que la limpieza no las borre.
+ALTER TABLE gala_slides ADD COLUMN IF NOT EXISTS design jsonb;
+ALTER TABLE gala_slides ADD COLUMN IF NOT EXISTS image_ids uuid[] NOT NULL DEFAULT '{}';
+ALTER TABLE gala_slides ADD COLUMN IF NOT EXISTS photo_ids uuid[] NOT NULL DEFAULT '{}';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v3') THEN
+    ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check;
+    ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check_v2;
+    ALTER TABLE gala_slides ADD CONSTRAINT gala_slides_kind_check_v3
+      CHECK (kind IN ('text', 'photos', 'award', 'year', 'design'));
+  END IF;
+END $$;
 `;

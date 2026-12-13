@@ -24,7 +24,7 @@ export async function deleteUnusedImages(tx: Tx | Database, candidates: string[]
       and not exists (
         select 1 from photos p where p.image_id = i.id or p.thumb_id = i.id
       )
-      and not exists (select 1 from gala_slides g where g.image_id = i.id)
+      and not exists (select 1 from gala_slides g where g.image_id = i.id or i.id = any(g.image_ids))
       and not exists (select 1 from editions e where i.id = any(e.image_ids))
   `);
 }

@@ -1,6 +1,6 @@
 "use server";
 
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser, hashPassword } from "@/lib/auth";
@@ -436,6 +436,7 @@ export async function restartGala(): Promise<ActionResult> {
 const slideSchema = z
   .object({
     id: z.uuid().optional(),
+    // Las diapositivas libres se crean y se guardan desde su editor.
     kind: z.enum(["text", "photos", "award", "year"]),
     title: z
       .string()
@@ -479,7 +480,10 @@ export async function saveGalaSlide(input: GalaSlideInput): Promise<ActionResult
         .from(galaSlides)
         .where(eq(galaSlides.id, id))
         .limit(1);
-      await tx.update(galaSlides).set(values).where(eq(galaSlides.id, id));
+      await tx
+        .update(galaSlides)
+        .set(values)
+        .where(and(eq(galaSlides.id, id), ne(galaSlides.kind, "design")));
       if (old?.imageId && old.imageId !== values.imageId) {
         await deleteUnusedImages(tx, [old.imageId]);
       }
@@ -501,8 +505,9 @@ export async function deleteGalaSlide(id: string): Promise<ActionResult> {
     const [old] = await tx
       .delete(galaSlides)
       .where(eq(galaSlides.id, id))
-      .returning({ imageId: galaSlides.imageId });
-    if (old?.imageId) await deleteUnusedImages(tx, [old.imageId]);
+      .returning({ imageId: galaSlides.imageId, imageIds: galaSlides.imageIds });
+    const unused = [old?.imageId, ...(old?.imageIds ?? [])].filter((x): x is string => Boolean(x));
+    if (unused.length) await deleteUnusedImages(tx, unused);
   });
 
   refreshAll();

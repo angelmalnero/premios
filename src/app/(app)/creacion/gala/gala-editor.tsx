@@ -5,7 +5,9 @@ import {
   ArrowLeft,
   ArrowUp,
   CalendarRange,
+  Copy,
   Images,
+  LayoutTemplate,
   Pencil,
   Plus,
   Trash2,
@@ -13,6 +15,7 @@ import {
   Type,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
@@ -21,13 +24,16 @@ import {
   moveGalaItem,
   saveGalaSlide,
 } from "@/app/actions/admin";
+import { createDesignSlide, duplicateDesignSlide } from "@/app/actions/design";
+import { DesignThumb } from "@/components/design/design-view";
 import { SubBand } from "@/components/sub-band";
+import type { DesignDoc } from "@/lib/design";
 import { plural } from "@/lib/format";
 import type { AlbumPerson, RevealStyle } from "@/lib/types";
 import { ImageInput } from "../categorias/image-input";
 import { type EditorSong, MusicLibrary, SongSelect } from "./music";
 
-type SlideKind = "text" | "photos" | "award" | "year";
+type SlideKind = "text" | "photos" | "award" | "year" | "design";
 
 type Item =
   | {
@@ -52,11 +58,18 @@ type Item =
       winnerName: string;
       winnerUserId: string | null;
       songId: string | null;
+      design: DesignDoc | null;
     };
 
 type Folder = { id: string; name: string };
 
 const KINDS: { value: SlideKind; label: string; hint: string; icon: typeof Type }[] = [
+  {
+    value: "design",
+    label: "Diapositiva libre",
+    hint: "Diséñala tú: textos, fotos, formas y emojis donde quieras.",
+    icon: LayoutTemplate,
+  },
   { value: "text", label: "Texto", hint: "Un brindis, un aviso, una pausa.", icon: Type },
   { value: "photos", label: "Pase de fotos", hint: "Fotos de una carpeta del álbum, una tras otra.", icon: Images },
   { value: "award", label: "Premio especial", hint: "Sin votación: lo decides tú y se destapa.", icon: Trophy },
@@ -74,9 +87,9 @@ const REVEAL_LABEL: Record<RevealStyle, string> = {
   direct: "Directo",
 };
 
-type Draft = GalaSlideInput & { id?: string };
+type Draft = Omit<GalaSlideInput, "kind"> & { id?: string; kind: SlideKind };
 
-const emptyDraft = (kind: SlideKind = "text"): Draft => ({
+const emptyDraft = (kind: SlideKind = "design"): Draft => ({
   kind,
   title: "",
   body: "",
@@ -105,6 +118,7 @@ export function GalaEditor({
   usedBytes: number;
   songBytes: number;
 }) {
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -130,13 +144,30 @@ export function GalaEditor({
     if (!draft) return;
     setError(null);
     startTransition(async () => {
-      const result = await saveGalaSlide(draft);
+      if (draft.kind === "design") {
+        const created = await createDesignSlide(draft.title);
+        if (!created.ok) {
+          setError(created.error);
+          return;
+        }
+        router.push(`/creacion/gala/diapositiva/${created.id}`);
+        return;
+      }
+      const result = await saveGalaSlide({ ...draft, kind: draft.kind });
       if (!result.ok) {
         setError(result.error);
         return;
       }
       toast.success(draft.id ? "Diapositiva guardada" : "Diapositiva añadida al final de la gala");
       setDraft(null);
+    });
+  }
+
+  function duplicate(item: Extract<Item, { type: "slide" }>) {
+    startTransition(async () => {
+      const result = await duplicateDesignSlide(item.id);
+      if (result.ok) toast.success("Diapositiva duplicada al final de la gala");
+      else toast.error(result.error);
     });
   }
 
@@ -159,8 +190,9 @@ export function GalaEditor({
         </h1>
         <p className="mt-4 max-w-[62ch] text-[18px] text-fg-mute">
           El orden en que se entregan los premios, distinto del de la zona de
-          votación. Mete entre medias diapositivas tuyas: textos, pases de
-          fotos, el año en un minuto o premios especiales que decides tú.
+          votación. Mete entre medias diapositivas tuyas: diapositivas libres
+          que diseñas como en PowerPoint, textos, pases de fotos, el año en un
+          minuto o premios especiales que decides tú.
         </p>
 
         <MusicLibrary songs={songs} usedBytes={usedBytes} songBytes={songBytes} />
@@ -174,6 +206,16 @@ export function GalaEditor({
               <span className="w-7 shrink-0 text-right font-serif text-[22px] text-primary tabular">
                 {i + 1}
               </span>
+              {item.type === "slide" && item.kind === "design" && item.design && (
+                <Link
+                  href={`/creacion/gala/diapositiva/${item.id}`}
+                  className="hidden w-36 shrink-0 overflow-hidden rounded-sm sm:block"
+                  aria-label={`Abrir «${item.title}» en el editor`}
+                  tabIndex={-1}
+                >
+                  <DesignThumb doc={item.design} />
+                </Link>
+              )}
               <div className="min-w-0 flex-1">
                 {item.type === "category" ? (
                   <>
@@ -258,6 +300,37 @@ export function GalaEditor({
                   >
                     <Pencil size={18} aria-hidden />
                   </Link>
+                ) : item.kind === "design" ? (
+                  <>
+                    <Link
+                      href={`/creacion/gala/diapositiva/${item.id}`}
+                      className="btn btn-outline btn-icon"
+                      aria-label={`Editar «${item.title}»`}
+                      title="Editar"
+                    >
+                      <Pencil size={18} aria-hidden />
+                    </Link>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-icon"
+                      onClick={() => duplicate(item)}
+                      disabled={pending}
+                      aria-label={`Duplicar «${item.title}»`}
+                      title="Duplicar"
+                    >
+                      <Copy size={18} aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-icon text-error"
+                      onClick={() => remove(item)}
+                      disabled={pending}
+                      aria-label={`Borrar «${item.title}»`}
+                      title="Borrar"
+                    >
+                      <Trash2 size={18} aria-hidden />
+                    </button>
+                  </>
                 ) : (
                   <>
                     <button
@@ -326,7 +399,7 @@ export function GalaEditor({
             <fieldset className="mt-5">
               <legend className="label">Tipo</legend>
               <div className="grid gap-2 sm:grid-cols-2">
-                {KINDS.map((k) => (
+                {KINDS.filter((k) => !(draft.id && k.value === "design")).map((k) => (
                   <label
                     key={k.value}
                     className={`flex cursor-pointer flex-col gap-1 rounded-md border-2 p-3 transition-colors duration-150 ${
@@ -355,7 +428,11 @@ export function GalaEditor({
               <div className="space-y-4">
                 <div>
                   <label htmlFor="slide-title" className="label">
-                    {draft.kind === "award" ? "Nombre del premio" : "Título"}
+                    {draft.kind === "award"
+                      ? "Nombre del premio"
+                      : draft.kind === "design"
+                        ? "Nombre (lo ves tú en el guion y en el mando)"
+                        : "Título"}
                   </label>
                   <input
                     id="slide-title"
@@ -369,7 +446,9 @@ export function GalaEditor({
                           ? "Las mejores fotos"
                           : draft.kind === "year"
                             ? "El año en un minuto"
-                            : "Brindis"
+                            : draft.kind === "design"
+                              ? "La frase del año"
+                              : "Brindis"
                     }
                     maxLength={100}
                     required
@@ -445,6 +524,7 @@ export function GalaEditor({
                     </p>
                   </div>
                 )}
+                {draft.kind !== "design" && (
                 <div>
                   <label htmlFor="slide-body" className="label">
                     Texto
@@ -459,8 +539,9 @@ export function GalaEditor({
                     maxLength={600}
                   />
                 </div>
+                )}
               </div>
-              {draft.kind !== "photos" && draft.kind !== "year" && (
+              {draft.kind !== "photos" && draft.kind !== "year" && draft.kind !== "design" && (
                 <div>
                   <span className="label">Foto</span>
                   <ImageInput
@@ -483,7 +564,13 @@ export function GalaEditor({
                 Cancelar
               </button>
               <button type="submit" className="btn btn-primary" disabled={pending}>
-                {pending ? "Guardando…" : draft.id ? "Guardar" : "Añadir a la gala"}
+                {pending
+                  ? "Guardando…"
+                  : draft.id
+                    ? "Guardar"
+                    : draft.kind === "design"
+                      ? "Crear y abrir el editor"
+                      : "Añadir a la gala"}
               </button>
             </div>
           </form>

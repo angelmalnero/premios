@@ -44,6 +44,7 @@ import {
   type ShowNominee,
   type ShowSlide,
 } from "@/lib/types";
+import { DesignView, FitStage } from "@/components/design/design-view";
 import { CreditsSlide, Envelope, LobbySlide, YearSlide } from "./extra-slides";
 import {
   Backdrop,
@@ -680,6 +681,13 @@ function SlideView({
     case "custom":
       if (slide.slide.kind === "photos") return <PhotosSlide slide={slide.slide} reduce={reduce} />;
       if (slide.slide.kind === "year") return <YearSlide slide={slide.slide} reduce={reduce} />;
+      if (slide.slide.kind === "design" && slide.slide.design) {
+        return (
+          <FitStage className="h-full bg-black">
+            <DesignView doc={slide.slide.design} live reduce={reduce} />
+          </FitStage>
+        );
+      }
       if (slide.slide.kind === "award") {
         return (
           <AwardSlide

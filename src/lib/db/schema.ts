@@ -10,6 +10,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { DesignDoc } from "../design";
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
   dataType() {
@@ -126,7 +127,7 @@ export const proposals = pgTable("proposals", {
 
 export const galaSlides = pgTable("gala_slides", {
   id: uuid("id").primaryKey().defaultRandom(),
-  kind: text("kind", { enum: ["text", "photos", "award", "year"] }).notNull(),
+  kind: text("kind", { enum: ["text", "photos", "award", "year", "design"] }).notNull(),
   title: text("title").notNull(),
   body: text("body").notNull().default(""),
   folderId: uuid("folder_id"),
@@ -134,6 +135,11 @@ export const galaSlides = pgTable("gala_slides", {
   winnerName: text("winner_name").notNull().default(""),
   winnerUserId: uuid("winner_user_id"),
   songId: uuid("song_id"),
+  /** Diapositiva libre: el diseño del lienzo. */
+  design: jsonb("design").$type<DesignDoc>(),
+  /** Fotos que usa el diseño (para no borrarlas). */
+  imageIds: uuid("image_ids").array().notNull().default([]),
+  photoIds: uuid("photo_ids").array().notNull().default([]),
   galaPosition: integer("gala_position").notNull().default(0),
   createdAt: createdAt(),
 });
