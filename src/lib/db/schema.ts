@@ -225,6 +225,9 @@ export const galaPresence = pgTable("gala_presence", {
   userId: uuid("user_id").primaryKey(),
   joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
   seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Selfie de la alfombra roja (va también al álbum). */
+  selfieId: uuid("selfie_id"),
+  selfieAt: timestamp("selfie_at", { withTimezone: true }),
 });
 
 export const songs = pgTable("songs", {

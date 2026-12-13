@@ -12,7 +12,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
 
-const { albumFolders, images, photos } = schema;
+const { albumFolders, galaPresence, images, photos } = schema;
 
 const ALLOWED = new Set(["image/webp", "image/jpeg"]);
 const MAX_FULL = 1024 * 1024;
@@ -165,6 +165,17 @@ export async function POST(request: Request) {
           takenAt,
         })
         .returning({ id: photos.id });
+
+      // Selfie de la alfombra roja: sale en la pantalla grande de la gala.
+      if (form.get("selfie") === "1") {
+        await tx
+          .insert(galaPresence)
+          .values({ userId: user.id, selfieId: photo.id, selfieAt: new Date() })
+          .onConflictDoUpdate({
+            target: galaPresence.userId,
+            set: { selfieId: photo.id, selfieAt: sql`now()` },
+          });
+      }
 
       return photo.id;
     });

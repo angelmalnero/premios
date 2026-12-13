@@ -983,3 +983,46 @@ dialog::backdrop {
     animation: none;
   }
 }
+
+/* Alfombra roja: selfie con flashes de fotógrafos. */
+.red-carpet {
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 40%, rgb(80 14 20 / 0.55), transparent 70%),
+    rgb(8 5 6 / 0.96);
+}
+.red-carpet-floor {
+  background: linear-gradient(180deg, #7a0f18, #3d060b);
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+  opacity: 0.85;
+}
+.selfie-frame {
+  background: #fdfaf3;
+  padding: 1.4vmin 1.4vmin 5vmin;
+  box-shadow: 0 30px 80px rgb(0 0 0 / 0.6);
+}
+.camera-flash {
+  position: absolute;
+  width: 18vmin;
+  height: 18vmin;
+  margin: -9vmin 0 0 -9vmin;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.35) 25%, transparent 60%);
+  opacity: 0;
+  animation: camera-flash 0.22s ease-out both;
+}
+.camera-flash-full {
+  background: rgb(255 255 255 / 0.7);
+  opacity: 0;
+  animation: camera-flash 0.35s ease-out 0.05s both;
+}
+@keyframes camera-flash {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

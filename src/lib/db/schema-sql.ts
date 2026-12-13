@@ -322,4 +322,8 @@ CREATE TABLE IF NOT EXISTS gala_bets (
   PRIMARY KEY (category_id, user_id),
   FOREIGN KEY (nominee_id, category_id) REFERENCES nominees (id, category_id) ON DELETE CASCADE
 );
+
+-- Alfombra roja: el selfie con el que cada uno entra a la gala.
+ALTER TABLE gala_presence ADD COLUMN IF NOT EXISTS selfie_id uuid REFERENCES photos(id) ON DELETE SET NULL;
+ALTER TABLE gala_presence ADD COLUMN IF NOT EXISTS selfie_at timestamptz;
 `;

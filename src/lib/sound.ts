@@ -199,3 +199,25 @@ export function heartbeat(strength = 0.6) {
     osc.stop(t + offset + 0.22);
   }
 }
+
+/** Disparo de cámara: clic seco de obturador. */
+export function shutter() {
+  const ac = audio();
+  if (!ac) return;
+  const t = ac.currentTime + 0.01;
+  for (const [offset, freq] of [
+    [0, 3200],
+    [0.055, 2200],
+  ] as const) {
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuffer(ac);
+    const band = ac.createBiquadFilter();
+    band.type = "bandpass";
+    band.frequency.value = freq;
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0.28, t + offset);
+    env.gain.exponentialRampToValueAtTime(0.001, t + offset + 0.05);
+    src.connect(band).connect(env).connect(ac.destination);
+    src.start(t + offset, Math.random() * 0.5, 0.06);
+  }
+}

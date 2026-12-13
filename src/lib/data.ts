@@ -784,6 +784,7 @@ export async function getGalaPoll(user: SessionUser, since: number | null): Prom
     reactions: reactions.map(({ userId, ...r }) => ({ ...r, mine: userId === user.id })),
     lastReaction: last?.id ?? 0,
     present: [],
+    selfies: [],
     liveVote: null,
     bets: null,
     ranking: [],
@@ -804,12 +805,26 @@ export async function getGalaPoll(user: SessionUser, since: number | null): Prom
         });
     }
     const here = await db
-      .select({ name: users.displayName })
+      .select({
+        name: users.displayName,
+        selfieAt: galaPresence.selfieAt,
+        photoId: photos.id,
+        blobPath: photos.blobPath,
+        imageId: photos.imageId,
+      })
       .from(galaPresence)
       .innerJoin(users, eq(users.id, galaPresence.userId))
+      .leftJoin(photos, eq(photos.id, galaPresence.selfieId))
       .where(eq(users.role, "user"))
       .orderBy(asc(galaPresence.joinedAt));
     poll.present = here.map((h) => h.name);
+    poll.selfies = here
+      .flatMap((h) =>
+        h.photoId && h.selfieAt
+          ? [{ name: h.name, at: h.selfieAt.getTime(), photo: photoFullUrl({ id: h.photoId, blobPath: h.blobPath, imageId: h.imageId }) }]
+          : [],
+      )
+      .sort((a, b) => a.at - b.at);
   }
 
   const { slides, categoryIds } = await galaSkeleton();

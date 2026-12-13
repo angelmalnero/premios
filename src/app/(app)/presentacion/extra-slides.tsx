@@ -8,7 +8,8 @@ import { BrandMark } from "@/components/brand-mark";
 import { QrCode } from "@/components/qr-code";
 import { joinNames, winnersOf } from "@/lib/gala";
 import { initials, plural } from "@/lib/format";
-import type { ShowData, ShowSlide } from "@/lib/types";
+import type { Selfie, ShowData, ShowSlide } from "@/lib/types";
+import { RedCarpet, SelfieButton } from "./red-carpet";
 import {
   EASE_OUT,
   Embers,
@@ -60,18 +61,26 @@ function useDemoArrivals(names: string[], active: boolean) {
 export function LobbySlide({
   data,
   present,
+  selfies,
   phone,
+  live,
+  sound,
   demo,
   reduce,
 }: {
   data: ShowData;
   /** Quién ha entrado con el móvil; null si no se sabe (vista previa). */
   present: string[] | null;
+  selfies: Selfie[];
   /** Se ve en el móvil de alguien que sigue la gala. */
   phone: boolean;
+  /** Gala en directo (los selfies solo van en directo). */
+  live: boolean;
+  sound: boolean;
   demo: boolean;
   reduce: boolean;
 }) {
+  const faces = new Map(selfies.map((s) => [s.name, s.photo]));
   const origin = useOrigin();
   const countdown = useCountdown(data.startsAt);
   const simulated = useDemoArrivals(data.people, demo);
@@ -95,6 +104,11 @@ export function LobbySlide({
               <MaskedWords text={data.eventName} delay={0.15} reduce={reduce} />
             </h1>
             <Sweep delay={0.7} reduce={reduce} />
+            {phone && live && !demo && (
+              <FadeIn delay={0.8} reduce={reduce} className="mt-[4vmin]">
+                <SelfieButton />
+              </FadeIn>
+            )}
           </div>
           {!phone && origin && (
             <FadeIn delay={0.6} reduce={reduce} className="hidden shrink-0 flex-col items-center gap-3 sm:flex">
@@ -151,12 +165,21 @@ export function LobbySlide({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   transition={{ duration: 0.45, ease: EASE_OUT }}
                 >
-                  <span
-                    aria-hidden
-                    className="grid size-[clamp(28px,3.2vw,52px)] place-items-center rounded-full bg-primary text-[0.7em] text-on-primary"
-                  >
-                    {initials(name)}
-                  </span>
+                  {faces.has(name) ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={faces.get(name)}
+                      alt=""
+                      className="size-[clamp(28px,3.2vw,52px)] rounded-full object-cover"
+                    />
+                  ) : (
+                    <span
+                      aria-hidden
+                      className="grid size-[clamp(28px,3.2vw,52px)] place-items-center rounded-full bg-primary text-[0.7em] text-on-primary"
+                    >
+                      {initials(name)}
+                    </span>
+                  )}
                   {name}
                 </motion.li>
               ))}
@@ -169,6 +192,7 @@ export function LobbySlide({
           </p>
         </div>
       </div>
+      {!phone && live && <RedCarpet selfies={selfies} sound={sound} reduce={reduce} />}
     </div>
   );
 }

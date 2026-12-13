@@ -41,6 +41,7 @@ import {
   type GalaReveal,
   type PorraEntry,
   REACTIONS,
+  type Selfie,
   type ShowCategory,
   type ShowData,
   type ShowNominee,
@@ -213,6 +214,8 @@ export function Presentation({
   const slides = useMemo(() => buildSlides(show, { lobby: withLobby }), [show, withLobby]);
   const [present, setPresent] = useState<string[] | null>(live ? (initialPoll?.present ?? []) : null);
   const presentJson = useRef(JSON.stringify(initialPoll?.present ?? []));
+  const [selfies, setSelfies] = useState<Selfie[]>(initialPoll?.selfies ?? []);
+  const selfiesJson = useRef(JSON.stringify(initialPoll?.selfies ?? []));
 
   const startAt =
     live && initialPoll
@@ -351,6 +354,11 @@ export function Presentation({
     if (nextPresent !== presentJson.current) {
       presentJson.current = nextPresent;
       setPresent(poll.present);
+    }
+    const nextSelfies = JSON.stringify(poll.selfies);
+    if (nextSelfies !== selfiesJson.current) {
+      selfiesJson.current = nextSelfies;
+      setSelfies(poll.selfies);
     }
     for (const r of poll.reactions) {
       if (!r.mine && r.id > lastReaction.current) addFloating(r.emoji, `r${r.id}`);
@@ -524,6 +532,7 @@ export function Presentation({
             reduce={reduce}
             liveVote={liveVote}
             present={present}
+            selfies={selfies}
             demo={demo}
             me={me}
             bets={bets}
@@ -761,6 +770,7 @@ function SlideView({
   reduce,
   liveVote,
   present,
+  selfies,
   demo,
   me,
   bets,
@@ -777,6 +787,7 @@ function SlideView({
   reduce: boolean;
   liveVote: GalaPoll["liveVote"];
   present: string[] | null;
+  selfies: Selfie[];
   demo: boolean;
   me: string | null;
   bets: GalaBets | null;
@@ -818,7 +829,16 @@ function SlideView({
   switch (slide.kind) {
     case "lobby":
       return (
-        <LobbySlide data={data} present={present} phone={mode === "follow"} demo={demo} reduce={reduce} />
+        <LobbySlide
+          data={data}
+          present={present}
+          selfies={selfies}
+          phone={phone}
+          live={mode !== "local"}
+          sound={sound}
+          demo={demo}
+          reduce={reduce}
+        />
       );
     case "intro":
       return <IntroSlide data={data} mode={mode} reduce={reduce} />;

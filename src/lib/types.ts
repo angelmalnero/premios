@@ -177,6 +177,8 @@ export type GalaPoll = GalaState & {
   lastReaction: number;
   /** Quién ha entrado ya con el móvil (en el orden en que llegaron). */
   present: string[];
+  /** Selfies de la alfombra roja, en el orden en que llegaron. */
+  selfies: Selfie[];
   /** Votación en directo en curso. */
   liveVote: {
     categoryId: string;
@@ -189,6 +191,8 @@ export type GalaPoll = GalaState & {
   /** Quién conoce mejor al grupo: aciertos en los premios ya destapados. */
   ranking: { name: string; hits: number; me: boolean }[];
 };
+
+export type Selfie = { name: string; photo: string; at: number };
 
 export type GalaBets = {
   categoryId: string;
