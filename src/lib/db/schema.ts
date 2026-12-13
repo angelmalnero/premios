@@ -162,6 +162,17 @@ export const galaReactions = pgTable("gala_reactions", {
   createdAt: createdAt(),
 });
 
+/** Recuento de reacciones por diapositiva, para el recuerdo (las sueltas se borran al día). */
+export const galaMoments = pgTable(
+  "gala_moments",
+  {
+    galaKey: text("gala_key").notNull(),
+    emoji: text("emoji").notNull(),
+    n: integer("n").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.galaKey, t.emoji] })],
+);
+
 export const editions = pgTable("editions", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),

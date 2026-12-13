@@ -14,10 +14,12 @@ import {
 } from "./design-fields";
 import {
   buildSlides,
+  joinNames,
   porraRevealed,
   revealedAwardIds,
   revealedCategoryIds,
   type Slide,
+  slideLabel,
   winnersOf,
 } from "./gala";
 import {
@@ -46,6 +48,7 @@ const {
   albumFolders,
   categories,
   editions,
+  galaMoments,
   galaPresence,
   galaReactions,
   galaDesigns,
@@ -1427,5 +1430,110 @@ export async function getAlbum(me: string): Promise<{
     })),
     folders,
     people,
+  };
+}
+
+/* ───────────── Recuerdo de la noche ───────────── */
+
+export type Keepsake = {
+  eventName: string;
+  voters: number;
+  votes: number;
+  reactions: number;
+  winners: { key: string; category: string; winner: string; image: string | null; special: boolean }[];
+  porra: string | null;
+  /** Diapositivas con más reacciones, con sus emojis más usados. */
+  moments: { key: string; label: string; total: number; emojis: { emoji: string; n: number }[] }[];
+  /** «Por qué» anónimos de quienes votaron a los ganadores. */
+  quotes: { text: string; winner: string; category: string }[];
+  photos: { id: string; thumb: string; full: string; width: number; height: number; loves: number }[];
+};
+
+/** Todo lo que sale en /recuerdo: ganadores, momentos, frases y fotos. */
+export async function getKeepsake(): Promise<Keepsake> {
+  const db = await getDb();
+  const [data, settingsRow, momentRows, photoRows] = await Promise.all([
+    getPresentationData({ withResults: true }),
+    getSettings(),
+    db.select({ galaKey: galaMoments.galaKey, emoji: galaMoments.emoji, n: galaMoments.n }).from(galaMoments),
+    db
+      .select({
+        id: photos.id,
+        blobPath: photos.blobPath,
+        imageId: photos.imageId,
+        thumbId: photos.thumbId,
+        width: photos.width,
+        height: photos.height,
+        loves: sql<number>`(select count(*) from photo_reactions r where r.photo_id = ${photos.id})`.mapWith(Number),
+      })
+      .from(photos)
+      .where(sql`exists (select 1 from photo_reactions r where r.photo_id = ${photos.id})`)
+      .orderBy(desc(sql`(select count(*) from photo_reactions r where r.photo_id = ${photos.id})`), desc(photos.takenAt))
+      .limit(9),
+  ]);
+
+  const winners: Keepsake["winners"] = [];
+  const quotes: Keepsake["quotes"] = [];
+  let votes = 0;
+  for (const c of data.categories) {
+    for (const n of c.nominees) votes += n.votes;
+    const top = winnersOf(c);
+    if (!top.length) continue;
+    winners.push({
+      key: c.id,
+      category: c.title,
+      winner: joinNames(top.map((w) => w.name)),
+      image: top[0].image,
+      special: false,
+    });
+    for (const w of top) {
+      const said = w.reasons.find((r) => r.trim().length >= 4);
+      if (said) quotes.push({ text: said.trim(), winner: w.name, category: c.title });
+    }
+  }
+  for (const a of data.slides) {
+    if (a.kind !== "award") continue;
+    winners.push({ key: a.id, category: a.title, winner: a.winnerName, image: a.image, special: true });
+  }
+
+  const best = data.porra[0]?.points ?? 0;
+  const porra = best > 0 ? joinNames(data.porra.filter((x) => x.points === best).map((x) => x.name)) : null;
+
+  // Cada reacción se apuntó en la diapositiva que estaba en pantalla.
+  const labels = new Map(buildSlides(data).map((sl) => [sl.key, slideLabel(sl)]));
+  const byKey = new Map<string, { emoji: string; n: number }[]>();
+  let reactions = 0;
+  for (const m of momentRows) {
+    reactions += m.n;
+    if (!labels.has(m.galaKey)) continue;
+    byKey.set(m.galaKey, [...(byKey.get(m.galaKey) ?? []), { emoji: m.emoji, n: m.n }]);
+  }
+  const moments = [...byKey]
+    .map(([key, emojis]) => ({
+      key,
+      label: labels.get(key)!,
+      total: emojis.reduce((t, e) => t + e.n, 0),
+      emojis: emojis.sort((a, b) => b.n - a.n).slice(0, 3),
+    }))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 3);
+
+  return {
+    eventName: settingsRow.eventName,
+    voters: data.voterCount,
+    votes,
+    reactions,
+    winners,
+    porra,
+    moments,
+    quotes: quotes.slice(0, 6),
+    photos: photoRows.map((p) => ({
+      id: p.id,
+      thumb: imageUrl(p.thumbId),
+      full: photoFullUrl(p),
+      width: p.width,
+      height: p.height,
+      loves: p.loves,
+    })),
   };
 }

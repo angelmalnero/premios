@@ -4,7 +4,7 @@ import { getSettings } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
 import { REACTIONS } from "@/lib/types";
 
-const { galaReactions } = schema;
+const { galaMoments, galaReactions } = schema;
 
 /** Una reacción desde el móvil durante la gala en directo. */
 export async function POST(request: Request) {
@@ -37,6 +37,14 @@ export async function POST(request: Request) {
   if (recent) return Response.json({ error: "Más despacio." }, { status: 429 });
 
   await db.insert(galaReactions).values({ userId: user.id, emoji });
+  // Para el recuerdo: cuántas reacciones tuvo cada diapositiva.
+  await db
+    .insert(galaMoments)
+    .values({ galaKey: settings.galaKey, emoji, n: 1 })
+    .onConflictDoUpdate({
+      target: [galaMoments.galaKey, galaMoments.emoji],
+      set: { n: sql`${galaMoments.n} + 1` },
+    });
 
   // De vez en cuando se limpian las de días anteriores.
   if (Math.random() < 0.02) {

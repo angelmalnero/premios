@@ -304,4 +304,12 @@ CREATE TABLE IF NOT EXISTS gala_designs (
   media_ids uuid[] NOT NULL DEFAULT '{}',
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Recuerdo de la gala: reacciones contadas por diapositiva (no caducan).
+CREATE TABLE IF NOT EXISTS gala_moments (
+  gala_key text NOT NULL,
+  emoji text NOT NULL,
+  n integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (gala_key, emoji)
+);
 `;

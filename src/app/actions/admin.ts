@@ -14,6 +14,7 @@ const {
   categories,
   editions,
   galaPresence,
+  galaMoments,
   galaReactions,
   galaSlides,
   nominees,
@@ -590,6 +591,7 @@ export async function closeEdition(input: z.input<typeof editionSchema>): Promis
     await tx.delete(predictions);
     await tx.delete(proposals);
     await tx.delete(galaReactions);
+    await tx.delete(galaMoments);
     if (clearNominees) {
       const old = await tx.select({ imageId: nominees.imageId }).from(nominees);
       await tx.delete(nominees);

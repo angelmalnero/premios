@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import {
   galaMode,
@@ -72,6 +73,11 @@ export default async function WinnersPage() {
             ? "El palmarés de este año. Comparte la imagen de cada premio por WhatsApp o en historias."
             : "Los ganadores de este año se verán aquí cuando termine la gala."}
         </p>
+        {visible && (
+          <Link href="/recuerdo" className="btn btn-primary mt-6">
+            Ver el recuerdo de la noche
+          </Link>
+        )}
         {isAdmin && mode !== "open" && (
           <p className="chip mt-5 bg-primary text-on-primary">
             Solo lo ves tú hasta que abras la gala a todos
