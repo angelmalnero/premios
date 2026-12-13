@@ -1,7 +1,9 @@
 import {
+  bigint,
   boolean,
   customType,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -41,6 +43,11 @@ export const settings = pgTable("settings", {
   closesAt: timestamp("closes_at", { withTimezone: true }),
   presentationUnlocked: boolean("presentation_unlocked").notNull(),
   inviteCode: text("invite_code").notNull(),
+  galaLive: boolean("gala_live").notNull().default(false),
+  galaKey: text("gala_key").notNull().default("intro"),
+  galaStep: integer("gala_step").notNull().default(0),
+  galaVersion: integer("gala_version").notNull().default(0),
+  proposalsOpen: boolean("proposals_open").notNull().default(false),
 });
 
 export const categories = pgTable("categories", {
@@ -49,6 +56,15 @@ export const categories = pgTable("categories", {
   description: text("description").notNull().default(""),
   thumbnailId: uuid("thumbnail_id"),
   position: integer("position").notNull().default(0),
+  presenter: text("presenter").notNull().default(""),
+  revealStyle: text("reveal_style", { enum: ["eliminate", "direct", "podium"] })
+    .notNull()
+    .default("eliminate"),
+  hideVotes: boolean("hide_votes").notNull().default(false),
+  notes: text("notes").notNull().default(""),
+  liveVote: boolean("live_vote").notNull().default(false),
+  backgroundPhotoId: uuid("background_photo_id"),
+  galaPosition: integer("gala_position"),
   createdAt: createdAt(),
 });
 
@@ -58,11 +74,26 @@ export const nominees = pgTable("nominees", {
   name: text("name").notNull(),
   achievement: text("achievement").notNull().default(""),
   imageId: uuid("image_id"),
+  photoId: uuid("photo_id"),
   position: integer("position").notNull().default(0),
 });
 
 export const votes = pgTable(
   "votes",
+  {
+    userId: uuid("user_id").notNull(),
+    categoryId: uuid("category_id").notNull(),
+    nomineeId: uuid("nominee_id").notNull(),
+    reason: text("reason"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.categoryId] })],
+);
+
+export const predictions = pgTable(
+  "predictions",
   {
     userId: uuid("user_id").notNull(),
     categoryId: uuid("category_id").notNull(),
@@ -73,6 +104,46 @@ export const votes = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.categoryId] })],
 );
+
+export const proposals = pgTable("proposals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  kind: text("kind", { enum: ["nominee", "category"] }).notNull(),
+  categoryId: uuid("category_id"),
+  title: text("title").notNull(),
+  reason: text("reason").notNull().default(""),
+  status: text("status", { enum: ["pending", "accepted", "rejected"] })
+    .notNull()
+    .default("pending"),
+  createdAt: createdAt(),
+});
+
+export const galaSlides = pgTable("gala_slides", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind", { enum: ["text", "photos", "award"] }).notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull().default(""),
+  folderId: uuid("folder_id"),
+  imageId: uuid("image_id"),
+  winnerName: text("winner_name").notNull().default(""),
+  galaPosition: integer("gala_position").notNull().default(0),
+  createdAt: createdAt(),
+});
+
+export const galaReactions = pgTable("gala_reactions", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  userId: uuid("user_id").notNull(),
+  emoji: text("emoji").notNull(),
+  createdAt: createdAt(),
+});
+
+export const editions = pgTable("editions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  data: jsonb("data").notNull(),
+  imageIds: uuid("image_ids").array().notNull().default([]),
+  closedAt: timestamp("closed_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const photos = pgTable("photos", {
   id: uuid("id").primaryKey().defaultRandom(),

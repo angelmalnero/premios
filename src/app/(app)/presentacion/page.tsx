@@ -2,8 +2,9 @@ import { Lock } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { getPresentationData, getSettings } from "@/lib/data";
+import { galaMode, getGalaPoll, getPresentationData, getSettings } from "@/lib/data";
 import { Presentation } from "./presentation";
+import { WaitForGala } from "./wait-for-gala";
 
 export const metadata: Metadata = { title: "Presentación · Premios" };
 
@@ -11,8 +12,9 @@ export default async function PresentationPage() {
   const user = await requireUser();
   const settings = await getSettings();
   const isAdmin = user.role === "admin";
+  const mode = galaMode(settings);
 
-  if (!settings.presentationUnlocked && !isAdmin) {
+  if (mode === "closed" && !isAdmin) {
     return (
       <div className="stage-warm border-b border-primary/60">
         <div className="mx-auto flex max-w-[720px] flex-col items-center px-6 py-24 text-center md:py-32">
@@ -23,9 +25,10 @@ export default async function PresentationPage() {
             La gala aún no ha empezado
           </h1>
           <p className="mt-5 max-w-[44ch] text-[18px] leading-snug text-fg md:text-[20px]">
-            Aquí se descubrirán los ganadores de cada categoría cuando se
-            desbloquee la presentación.
+            Deja esta página abierta: cuando empiece, se abrirá aquí la gala
+            y verás lo mismo que la pantalla grande.
           </p>
+          <WaitForGala />
           <Link href="/votar" className="btn btn-primary btn-lg mt-10">
             Volver a votar
           </Link>
@@ -34,13 +37,33 @@ export default async function PresentationPage() {
     );
   }
 
-  const data = await getPresentationData();
+  const exitHref = isAdmin ? "/creacion" : "/votar";
 
+  if (mode === "live") {
+    // En directo, los votantes no reciben ningún resultado hasta que se destapa.
+    const [data, poll] = await Promise.all([
+      getPresentationData({ withResults: isAdmin, lite: !isAdmin }),
+      getGalaPoll(user, null),
+    ]);
+    return (
+      <Presentation
+        key="live"
+        data={data}
+        mode={isAdmin ? "control" : "follow"}
+        initialPoll={poll}
+        preview={false}
+        exitHref={exitHref}
+      />
+    );
+  }
+
+  const data = await getPresentationData({ withResults: true });
   return (
     <Presentation
+      key="local"
       data={data}
-      preview={!settings.presentationUnlocked}
-      exitHref={isAdmin ? "/creacion" : "/votar"}
+      preview={mode === "closed"}
+      exitHref={exitHref}
     />
   );
 }

@@ -5,14 +5,22 @@ import { AwardImage } from "@/components/award-image";
 import { Countdown } from "@/components/countdown";
 import { Counter, SubBand } from "@/components/sub-band";
 import { requireAdmin } from "@/lib/auth";
-import { getAdminOverview, getSettings, isVotingClosed } from "@/lib/data";
+import {
+  galaMode,
+  getAdminOverview,
+  getPendingProposals,
+  getSettings,
+  isVotingClosed,
+} from "@/lib/data";
 import { plural } from "@/lib/format";
 import { imageUrl, MAX_USERS } from "@/lib/types";
 import {
   CategoryRowActions,
+  EditionPanel,
+  GalaPanel,
   InviteCodePanel,
   PeoplePanel,
-  PresentationPanel,
+  ProposalsPanel,
   SettingsPanel,
 } from "./panels";
 
@@ -20,9 +28,10 @@ export const metadata: Metadata = { title: "Creación · Premios" };
 
 export default async function CreationPage() {
   await requireAdmin();
-  const [{ categories, people }, settings] = await Promise.all([
+  const [{ categories, people, votableCount }, settings, proposals] = await Promise.all([
     getAdminOverview(),
     getSettings(),
+    getPendingProposals(),
   ]);
   const voters = people.length;
 
@@ -45,7 +54,7 @@ export default async function CreationPage() {
           </h1>
           <p className="mt-5 text-[18px] leading-snug text-fg md:text-[20px]">
             Prepara las categorías, decide cuándo se cierra la votación y
-            desbloquea la presentación cuando empiece la gala.
+            lleva la gala en directo desde el mando.
           </p>
         </section>
 
@@ -89,9 +98,23 @@ export default async function CreationPage() {
                         {c.title}
                       </Link>
                       <p className="mt-1 text-[15px] text-fg-mute">
-                        {plural(c.nomineeCount, "nominado", "nominados")}. Han
-                        votado {c.voteCount} de {voters}.
+                        {plural(c.nomineeCount, "nominado", "nominados")}.{" "}
+                        {c.liveVote
+                          ? "Se vota en directo en la gala."
+                          : `Han votado ${c.voteCount} de ${voters}.`}
                       </p>
+                      {(c.liveVote || c.hideVotes || c.revealStyle !== "eliminate") && (
+                        <p className="mt-1.5 flex flex-wrap gap-1.5">
+                          {c.liveVote && <span className="chip bg-primary text-on-primary">En directo</span>}
+                          {c.hideVotes && <span className="chip bg-surface-deep text-fg">Votos ocultos</span>}
+                          {c.revealStyle === "direct" && (
+                            <span className="chip bg-surface-deep text-fg">Ganador directo</span>
+                          )}
+                          {c.revealStyle === "podium" && (
+                            <span className="chip bg-surface-deep text-fg">Podio</span>
+                          )}
+                        </p>
+                      )}
                       <div className="mt-2.5 h-1.5 max-w-[260px] overflow-hidden rounded-full bg-slate">
                         <div
                           className="h-full origin-left rounded-full bg-primary"
@@ -115,10 +138,8 @@ export default async function CreationPage() {
           </section>
 
           <aside className="space-y-5">
-            <PresentationPanel
-              unlocked={settings.presentationUnlocked}
-              votingClosed={isVotingClosed(settings)}
-            />
+            <GalaPanel mode={galaMode(settings)} votingClosed={isVotingClosed(settings)} />
+            <ProposalsPanel open={settings.proposalsOpen} pending={proposals} />
             <SettingsPanel
               eventName={settings.eventName}
               opensAt={settings.opensAt?.toISOString() ?? null}
@@ -128,7 +149,8 @@ export default async function CreationPage() {
               code={settings.inviteCode}
               seatsLeft={Math.max(0, MAX_USERS - voters)}
             />
-            <PeoplePanel people={people} categoryCount={categories.length} />
+            <PeoplePanel people={people} categoryCount={votableCount} />
+            <EditionPanel eventName={settings.eventName} />
           </aside>
         </div>
       </div>

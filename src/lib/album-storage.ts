@@ -2,14 +2,23 @@ import "server-only";
 import { del, get, put } from "@vercel/blob";
 import { count, gte, sql, sum } from "drizzle-orm";
 import { type Database, getDb, schema } from "./db";
-import { type AlbumQuota, MAX_PHOTOS, MAX_PHOTOS_PER_MONTH } from "./types";
+import {
+  ALBUM_BYTES,
+  type AlbumQuota,
+  formatBytes,
+  MAX_PHOTOS,
+  MAX_PHOTOS_PER_MONTH,
+} from "./types";
 
 // Fotos grandes del álbum en Vercel Blob (almacén privado "premios-fotos").
 // La clave BLOB_READ_WRITE_TOKEN solo está en Vercel; en desarrollo, sin
 // ella, las fotos se guardan en la base local.
 
-/** Espacio que se deja usar del 1 GB gratis, con margen. */
-const MAX_BLOB_BYTES = 950 * 1024 * 1024;
+/**
+ * Se deja de subir 10 MB antes del GB: margen para las subidas que estén a
+ * medias en ese momento, y así nunca se pasa del plan gratis.
+ */
+const SPACE_LIMIT = ALBUM_BYTES - 10_000_000;
 const MONTH_MS = 30 * 86_400_000;
 
 export function hasBlobStore() {
@@ -43,8 +52,8 @@ export async function deleteAlbumFiles(pathnames: string[]) {
 }
 
 /**
- * Cuántas fotos se pueden subir ahora mismo, y por qué tope. Dentro de una
- * transacción hay que pasarla: en desarrollo la base tiene una sola conexión.
+ * Cuánto ocupa el álbum y si se puede subir. Dentro de una transacción hay
+ * que pasarla: en desarrollo la base tiene una sola conexión.
  */
 export async function getAlbumQuota(
   executor?: Pick<Database, "select">,
@@ -73,21 +82,29 @@ export async function getAlbumQuota(
   const bytes = totals?.bytes ?? 0;
   const monthCount = month?.n ?? 0;
 
-  const byTotal = bytes >= MAX_BLOB_BYTES ? 0 : MAX_PHOTOS - total;
-  const byMonth = MAX_PHOTOS_PER_MONTH - monthCount;
-  const left = Math.max(0, Math.min(byTotal, byMonth));
+  const monthLeft = Math.max(0, MAX_PHOTOS_PER_MONTH - monthCount);
+  const blocked =
+    bytes >= SPACE_LIMIT ? "space" : total >= MAX_PHOTOS ? "count" : monthLeft <= 0 ? "month" : null;
 
   let monthlyUntil: string | null = null;
-  if (byMonth <= 0 && byTotal > 0 && month?.oldest) {
+  if (blocked === "month" && month?.oldest) {
     monthlyUntil = new Date(new Date(month.oldest).getTime() + MONTH_MS).toISOString();
   }
 
-  return { left, count: total, monthlyUntil };
+  return { usedBytes: bytes, count: total, monthLeft, blocked, monthlyUntil };
+}
+
+/** ¿Cabe una foto de este tamaño? */
+export function fitsInAlbum(quota: AlbumQuota, size: number) {
+  return quota.blocked === null && quota.usedBytes + size <= SPACE_LIMIT;
 }
 
 export function quotaMessage(quota: AlbumQuota) {
-  if (quota.monthlyUntil) {
+  if (quota.blocked === "month") {
     return `Este mes ya se han subido ${MAX_PHOTOS_PER_MONTH} fotos, el máximo del plan gratis. Se podrán subir más en unos días.`;
   }
-  return `El álbum está lleno: caben ${MAX_PHOTOS.toLocaleString("es-ES")} fotos. Borra alguna para subir otras.`;
+  if (quota.blocked === "count") {
+    return `El álbum ha llegado al máximo de ${MAX_PHOTOS.toLocaleString("es-ES")} fotos. Borra alguna para subir otras.`;
+  }
+  return `El álbum está lleno: ya ocupa ${formatBytes(quota.usedBytes)} de ${formatBytes(ALBUM_BYTES)}. Borra alguna foto para subir otras.`;
 }

@@ -19,12 +19,15 @@ export const metadata: Metadata = { title: "Votar · Premios" };
 
 export default async function VotePage() {
   const user = await requireUser();
-  const [cats, settings] = await Promise.all([
-    getVotingOverview(user.id),
+  const isAdmin = user.role === "admin";
+  const [all, settings] = await Promise.all([
+    getVotingOverview(user.id, { includeLive: isAdmin }),
     getSettings(),
   ]);
-
-  const isAdmin = user.role === "admin";
+  // Las de directo solo las ve el admin (con su aviso); no cuentan como votos.
+  const cats = all.filter((c) => !c.liveVote);
+  const galaStarted = settings.galaLive || settings.presentationUnlocked;
+  const guessed = cats.filter((c) => c.predictedNomineeId).length;
   const closed = isVotingClosed(settings);
   const notOpen = !closed && isVotingNotOpen(settings);
   const phase: Phase = closed ? "closed" : notOpen ? "before" : "open";
@@ -44,6 +47,11 @@ export default async function VotePage() {
   } else if (notOpen && settings.opensAt) {
     title = "La votación abre pronto";
     intro = `Ya puedes ver las categorías y sus nominados. Podrás votar a partir del ${formatDateTime(settings.opensAt)}.`;
+  } else if (closed && galaStarted) {
+    title = settings.galaLive ? "¡La gala está en directo!" : "Ya hay ganadores";
+    intro = settings.galaLive
+      ? "La votación se ha cerrado. Entra en la gala y síguela desde el móvil."
+      : "La votación se ha cerrado y la gala ya se puede ver entera.";
   } else if (closed) {
     title = "Votación cerrada";
     intro = `Votaste en ${voted} de ${plural(cats.length, "categoría", "categorías")}. Los ganadores se descubren en la gala.`;
@@ -53,6 +61,9 @@ export default async function VotePage() {
   } else {
     title = "Elige a tus favoritos";
     intro = `Entra en cada categoría y vota a un nominado. Puedes cambiar tu voto ${deadline}.`;
+  }
+  if (!isAdmin && !closed && !notOpen && voted > 0) {
+    intro += ` Y juega a la porra: adivina quién gana. Llevas ${guessed} de ${cats.length}.`;
   }
 
   return (
@@ -83,6 +94,11 @@ export default async function VotePage() {
             <p className="mt-5 text-[18px] leading-snug text-fg md:text-[20px]">
               {intro}
             </p>
+            {galaStarted && (
+              <Link href={settings.galaLive ? "/presentacion" : "/ganadores"} className="btn btn-primary btn-lg mt-7">
+                {settings.galaLive ? "Seguir la gala en directo" : "Ver los ganadores"}
+              </Link>
+            )}
           </div>
           <BigCountdown
             opensAt={opensAt}
@@ -103,7 +119,7 @@ export default async function VotePage() {
       </div>
 
       <div className="mx-auto max-w-[1440px] px-4 pt-14 sm:px-6 md:px-[72px] md:pt-20">
-        {cats.length === 0 ? (
+        {cats.length === 0 && all.length === 0 ? (
           <div className="panel px-6 py-16 text-center">
             <h2 className="text-[24px] font-extrabold uppercase">
               Todavía no hay categorías
@@ -121,11 +137,11 @@ export default async function VotePage() {
           </div>
         ) : (
           <ul className="grid grid-cols-2 gap-x-3 gap-y-10 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 lg:gap-x-10 lg:gap-y-14">
-            {cats.map((c, i) => (
+            {all.map((c, i) => (
               <CategoryCard
                 key={c.id}
                 category={c}
-                closed={closed}
+                closed={closed && !c.liveVote}
                 notOpen={notOpen && !isAdmin}
                 eager={i < 4}
               />
@@ -143,14 +159,16 @@ function CategoryCard({
   notOpen,
   eager,
 }: {
-  category: CategoryCardView;
+  category: CategoryCardView & { liveVote: boolean };
   closed: boolean;
   notOpen: boolean;
   eager: boolean;
 }) {
   const votedFor = c.nominees.find((n) => n.id === c.votedNomineeId);
   const state = votedFor ? "picked" : closed ? "closed" : "idle";
-  const label = votedFor
+  const label = c.liveVote
+    ? `${c.title}, se vota en directo en la gala`
+    : votedFor
     ? `${c.title}, ya votado`
     : closed
       ? `${c.title}, votación cerrada`
@@ -169,7 +187,9 @@ function CategoryCard({
           />
         </span>
         <span className="award-bar">
-          {votedFor ? (
+          {c.liveVote ? (
+            "En directo"
+          ) : votedFor ? (
             <>
               <Check size={18} strokeWidth={3} aria-hidden />
               Votado
@@ -185,9 +205,11 @@ function CategoryCard({
       </Link>
       <h2 className="award-title">{c.title}</h2>
       <p className="award-sub">
-        {votedFor
-          ? `Tu voto: ${votedFor.name}`
-          : plural(c.nominees.length, "nominado", "nominados")}
+        {c.liveVote
+          ? "Solo lo ves tú: se vota en la gala"
+          : votedFor
+            ? `Tu voto: ${votedFor.name}`
+            : plural(c.nominees.length, "nominado", "nominados")}
       </p>
     </li>
   );

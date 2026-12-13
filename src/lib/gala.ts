@@ -1,0 +1,184 @@
+// Guion de la gala: qué diapositivas hay, en qué orden y cómo se avanza.
+// Lo usan la presentación, el mando y el servidor (para saber qué resultados
+// se pueden enseñar ya), así que no depende de nada del navegador ni del servidor.
+import type {
+  GalaPoll,
+  GalaReveal,
+  PorraEntry,
+  ShowCategory,
+  ShowData,
+  ShowNominee,
+  ShowSlide,
+} from "./types";
+
+export type Slide =
+  | { kind: "intro"; key: "intro" }
+  | { kind: "category"; key: string; category: ShowCategory; index: number }
+  | { kind: "vote"; key: string; category: ShowCategory; index: number }
+  | { kind: "nominees"; key: string; category: ShowCategory; index: number }
+  | { kind: "results"; key: string; category: ShowCategory; index: number }
+  | { kind: "custom"; key: string; slide: ShowSlide }
+  | { kind: "final"; key: "final" }
+  | { kind: "porra"; key: "porra" }
+  | { kind: "outro"; key: "outro" };
+
+type Structure = Pick<ShowData, "categories" | "slides" | "order" | "porraPlayers">;
+
+export function buildSlides(data: Structure): Slide[] {
+  const slides: Slide[] = [{ kind: "intro", key: "intro" }];
+  const byCategory = new Map(data.categories.map((c) => [c.id, c]));
+  const bySlide = new Map(data.slides.map((s) => [s.id, s]));
+  let index = 0;
+
+  for (const item of data.order) {
+    if (item.type === "slide") {
+      const slide = bySlide.get(item.id);
+      if (slide) slides.push({ kind: "custom", key: `slide:${slide.id}`, slide });
+      continue;
+    }
+    const category = byCategory.get(item.id);
+    if (!category || category.nominees.length === 0) continue;
+    const c = category.id;
+    slides.push({ kind: "category", key: `cat:${c}`, category, index });
+    if (category.liveVote) slides.push({ kind: "vote", key: `vote:${c}`, category, index });
+    slides.push({ kind: "nominees", key: `nom:${c}`, category, index });
+    if (!category.hideVotes) slides.push({ kind: "results", key: `res:${c}`, category, index });
+    index += 1;
+  }
+
+  if (index > 0) slides.push({ kind: "final", key: "final" });
+  if (data.porraPlayers > 0) slides.push({ kind: "porra", key: "porra" });
+  slides.push({ kind: "outro", key: "outro" });
+  return slides;
+}
+
+/** Categorías que salen en la gala (las que tienen nominados). */
+export function galaCategories(data: Pick<ShowData, "categories" | "order">) {
+  const byId = new Map(data.categories.map((c) => [c.id, c]));
+  return data.order
+    .filter((item) => item.type === "category")
+    .map((item) => byId.get(item.id))
+    .filter((c): c is ShowCategory => Boolean(c && c.nominees.length > 0));
+}
+
+/** Pasos dentro de una diapositiva: los nominados y los premios especiales se destapan. */
+export function stepsOf(slide: Slide) {
+  if (slide.kind === "nominees") return 2;
+  if (slide.kind === "custom" && slide.slide.kind === "award") return 2;
+  return 1;
+}
+
+export function indexOfKey(slides: Slide[], key: string) {
+  const i = slides.findIndex((s) => s.key === key);
+  return i === -1 ? 0 : i;
+}
+
+/** Siguiente o anterior. Hacia atrás, la diapositiva se ve ya destapada. */
+export function moveGala(
+  slides: Slide[],
+  at: { key: string; step: number },
+  delta: 1 | -1,
+): { key: string; step: number } {
+  const i = indexOfKey(slides, at.key);
+  const slide = slides[i];
+  const step = Math.min(at.step, stepsOf(slide) - 1);
+  if (delta === 1) {
+    if (step < stepsOf(slide) - 1) return { key: slide.key, step: step + 1 };
+    const next = slides[i + 1];
+    return next ? { key: next.key, step: 0 } : { key: slide.key, step };
+  }
+  const prev = slides[i - 1];
+  return prev ? { key: prev.key, step: stepsOf(prev) - 1 } : { key: slide.key, step: 0 };
+}
+
+/**
+ * Categorías cuyos resultados ya se pueden ver estando en `at`: las que
+ * ya se han destapado (o se están destapando ahora mismo).
+ */
+export function revealedCategoryIds(slides: Slide[], at: { key: string; step: number }) {
+  const current = indexOfKey(slides, at.key);
+  const ids: string[] = [];
+  slides.forEach((slide, i) => {
+    if (slide.kind !== "nominees") return;
+    if (i < current || (i === current && at.step >= 1)) ids.push(slide.category.id);
+  });
+  return ids;
+}
+
+/** Premios especiales ya destapados estando en `at`. */
+export function revealedAwardIds(slides: Slide[], at: { key: string; step: number }) {
+  const current = indexOfKey(slides, at.key);
+  const ids: string[] = [];
+  slides.forEach((slide, i) => {
+    if (slide.kind !== "custom" || slide.slide.kind !== "award") return;
+    if (i < current || (i === current && at.step >= 1)) ids.push(slide.slide.id);
+  });
+  return ids;
+}
+
+export function porraRevealed(slides: Slide[], at: { key: string }) {
+  const porra = slides.findIndex((s) => s.kind === "porra");
+  return porra !== -1 && indexOfKey(slides, at.key) >= porra;
+}
+
+export function winnersOf(c: { nominees: ShowNominee[] }) {
+  const max = Math.max(0, ...c.nominees.map((n) => n.votes));
+  return max > 0 ? c.nominees.filter((n) => n.votes === max) : [];
+}
+
+export function joinNames(names: string[]) {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} y ${names.at(-1)}`;
+}
+
+/** Título corto de una diapositiva, para el mando. */
+export function slideLabel(slide: Slide) {
+  switch (slide.kind) {
+    case "intro":
+      return "Portada";
+    case "category":
+      return `${slide.category.title}: presentación`;
+    case "vote":
+      return `${slide.category.title}: votación en directo`;
+    case "nominees":
+      return `${slide.category.title}: nominados y ganador`;
+    case "results":
+      return `${slide.category.title}: votos`;
+    case "custom":
+      return slide.slide.title;
+    case "final":
+      return "Palmarés";
+    case "porra":
+      return "La porra";
+    case "outro":
+      return "Despedida";
+  }
+}
+
+/** Mete en los datos los resultados que ya se han destapado en directo. */
+export function mergeReveal(
+  data: ShowData,
+  reveal: GalaReveal,
+  porra: PorraEntry[] | null,
+  awards: GalaPoll["awards"],
+): ShowData {
+  if (Object.keys(reveal).length === 0 && porra === null && Object.keys(awards).length === 0) {
+    return data;
+  }
+  return {
+    ...data,
+    porra: porra ?? data.porra,
+    slides: data.slides.map((x) => (awards[x.id] ? { ...x, ...awards[x.id] } : x)),
+    categories: data.categories.map((c) => {
+      const r = reveal[c.id];
+      if (!r) return c;
+      const nominees = c.nominees.map((n) => ({
+        ...n,
+        votes: r.votes[n.id] ?? 0,
+        reasons: r.reasons[n.id] ?? [],
+      }));
+      return { ...c, nominees, totalVotes: nominees.reduce((sum, n) => sum + n.votes, 0) };
+    }),
+  };
+}
+

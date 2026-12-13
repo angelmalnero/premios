@@ -560,6 +560,57 @@
   }
 }
 
+/* Podio: segundo y tercero se quedan en color, con el borde en verde azulado. */
+.award-card[data-state="placed"] .award-frame {
+  box-shadow: 0 0 0 3px var(--color-teal);
+}
+.award-card[data-state="placed"] .award-bar {
+  background: var(--color-teal);
+  color: var(--color-bg);
+}
+
+/* Foto del álbum de fondo de una categoría: se acerca muy despacio. */
+.backdrop-drift {
+  animation: backdrop-drift 24s ease-in-out infinite alternate;
+}
+@keyframes backdrop-drift {
+  from {
+    transform: scale(1.04);
+  }
+  to {
+    transform: scale(1.14) translate3d(-2%, -2%, 0);
+  }
+}
+.backdrop-shade {
+  background:
+    radial-gradient(ellipse 80% 70% at 30% 50%, rgb(10 16 17 / 0.35), rgb(10 16 17 / 0.92)),
+    linear-gradient(0deg, rgb(10 16 17 / 0.9), transparent 45%);
+}
+.photos-shade {
+  background: linear-gradient(0deg, rgb(10 16 17 / 0.92), rgb(10 16 17 / 0.35) 45%, transparent 70%);
+}
+
+/* Botones de reacción de los móviles durante la gala. */
+.reaction-btn {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 999px;
+  background: rgb(20 31 33 / 0.9);
+  font-size: 24px;
+  box-shadow: var(--shadow-float);
+  transition: transform 140ms var(--ease-out);
+  touch-action: manipulation;
+}
+.reaction-btn:active {
+  transform: scale(0.9);
+}
+.reaction-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 /* ───── Álbum ───── */
 
 /* Con un diálogo abierto, la página de detrás no se desplaza. */
@@ -655,8 +706,12 @@ dialog::backdrop {
     animation: none;
     opacity: 1;
   }
+  .reaction-btn:active {
+    transform: none;
+  }
   .ember,
   .light-rays,
+  .backdrop-drift,
   .photo-wall-drift,
   .kenburns img {
     animation: none;

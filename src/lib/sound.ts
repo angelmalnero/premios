@@ -1,0 +1,178 @@
+"use client";
+
+import { useCallback, useSyncExternalStore } from "react";
+
+// Efectos de sonido de la gala, sintetizados en el navegador: no hay
+// archivos de audio ni música con derechos. El navegador solo deja sonar
+// después de que alguien toque la pantalla o una tecla.
+
+let ctx: AudioContext | null = null;
+let noise: AudioBuffer | null = null;
+
+function audio() {
+  if (typeof window === "undefined") return null;
+  if (!ctx) {
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    ctx = new Ctor();
+  }
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});
+  return ctx;
+}
+
+function noiseBuffer(ac: AudioContext) {
+  if (noise) return noise;
+  noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  return noise;
+}
+
+/** Despierta el audio en el primer toque, para que luego pueda sonar solo. */
+export function unlockAudio() {
+  audio();
+}
+
+/** Golpe corto de caja: ruido filtrado con caída rápida. */
+function snare(ac: AudioContext, at: number, gain: number, out: AudioNode) {
+  const src = ac.createBufferSource();
+  src.buffer = noiseBuffer(ac);
+  const band = ac.createBiquadFilter();
+  band.type = "bandpass";
+  band.frequency.value = 1800;
+  band.Q.value = 0.8;
+  const env = ac.createGain();
+  env.gain.setValueAtTime(gain, at);
+  env.gain.exponentialRampToValueAtTime(0.001, at + 0.09);
+  src.connect(band).connect(env).connect(out);
+  src.start(at, Math.random() * 0.5, 0.1);
+}
+
+/** Redoble que acelera y sube durante `seconds`. Devuelve cómo pararlo. */
+export function drumroll(seconds: number) {
+  const ac = audio();
+  if (!ac) return () => {};
+  const out = ac.createGain();
+  out.gain.value = 0.55;
+  out.connect(ac.destination);
+  const start = ac.currentTime + 0.02;
+  let t = 0;
+  while (t < seconds) {
+    const progress = t / seconds;
+    snare(ac, start + t, 0.12 + progress * 0.5, out);
+    t += 0.075 - progress * 0.04;
+  }
+  return () => {
+    out.gain.cancelScheduledValues(ac.currentTime);
+    out.gain.setValueAtTime(out.gain.value, ac.currentTime);
+    out.gain.linearRampToValueAtTime(0, ac.currentTime + 0.08);
+    window.setTimeout(() => out.disconnect(), 200);
+  };
+}
+
+/** Nota de metal: dientes de sierra filtrados, ataque corto. */
+function brass(ac: AudioContext, freq: number, at: number, length: number, out: AudioNode) {
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.0001, at);
+  env.gain.exponentialRampToValueAtTime(0.22, at + 0.04);
+  env.gain.setValueAtTime(0.22, at + length * 0.7);
+  env.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  const filter = ac.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(900, at);
+  filter.frequency.linearRampToValueAtTime(3200, at + 0.08);
+  filter.connect(env).connect(out);
+  for (const detune of [-6, 6]) {
+    const osc = ac.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.value = freq;
+    osc.detune.value = detune;
+    osc.connect(filter);
+    osc.start(at);
+    osc.stop(at + length + 0.05);
+  }
+}
+
+/** Fanfarria de ganador: arpegio y acorde final, con un platillo. */
+export function fanfare() {
+  const ac = audio();
+  if (!ac) return;
+  const out = ac.createGain();
+  out.gain.value = 0.5;
+  out.connect(ac.destination);
+  const t = ac.currentTime + 0.03;
+  const C5 = 523.25;
+  const E5 = 659.25;
+  const G5 = 783.99;
+  const C6 = 1046.5;
+  brass(ac, C5, t, 0.16, out);
+  brass(ac, E5, t + 0.15, 0.16, out);
+  brass(ac, G5, t + 0.3, 0.16, out);
+  for (const f of [C5, E5, G5, C6]) brass(ac, f, t + 0.46, 1.5, out);
+
+  // Platillo: ruido agudo que se apaga despacio.
+  const src = ac.createBufferSource();
+  src.buffer = noiseBuffer(ac);
+  const high = ac.createBiquadFilter();
+  high.type = "highpass";
+  high.frequency.value = 5000;
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.35, t + 0.46);
+  env.gain.exponentialRampToValueAtTime(0.001, t + 2.2);
+  src.connect(high).connect(env).connect(out);
+  src.start(t + 0.46, 0, 1.8);
+  window.setTimeout(() => out.disconnect(), 3000);
+}
+
+/** Toque suave: un nominado queda fuera. */
+export function tick() {
+  const ac = audio();
+  if (!ac) return;
+  const t = ac.currentTime + 0.01;
+  const osc = ac.createOscillator();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(420, t);
+  osc.frequency.exponentialRampToValueAtTime(220, t + 0.12);
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.12, t);
+  env.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+  osc.connect(env).connect(ac.destination);
+  osc.start(t);
+  osc.stop(t + 0.16);
+}
+
+const KEY = "premios-sonido";
+const listeners = new Set<() => void>();
+let memory: string | null = null;
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function readStored() {
+  try {
+    return window.localStorage.getItem(KEY) ?? memory;
+  } catch {
+    return memory;
+  }
+}
+
+/** Sonido sí o no, recordado en este dispositivo. */
+export function useSoundSetting(fallback: boolean) {
+  const stored = useSyncExternalStore(subscribe, readStored, () => null);
+  const on = stored === null ? fallback : stored === "1";
+  const set = useCallback((value: boolean) => {
+    memory = value ? "1" : "0";
+    try {
+      window.localStorage.setItem(KEY, memory);
+    } catch {
+      // Sin almacenamiento (modo privado): solo dura esta visita.
+    }
+    if (value) unlockAudio();
+    listeners.forEach((listener) => listener());
+  }, []);
+  return [on, set] as const;
+}

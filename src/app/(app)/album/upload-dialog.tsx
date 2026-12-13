@@ -21,7 +21,7 @@ export function UploadDialog({
   folders: AlbumFolder[];
   /** Carpeta que se estaba viendo: se propone para la subida. */
   initialFolder: string | null;
-  /** Fotos que caben todavía en el álbum. */
+  /** Fotos que se pueden subir todavía (tope del mes y de seguridad). */
   left: number;
   onClose: () => void;
 }) {
@@ -54,7 +54,7 @@ export function UploadDialog({
       if (next.length > limit) {
         toast(
           limit < MAX_BATCH
-            ? `Solo caben ${limit} fotos más en el álbum.`
+            ? `Este mes solo se pueden subir ${limit} fotos más.`
             : `Se suben ${MAX_BATCH} fotos como mucho de cada vez.`,
         );
       }

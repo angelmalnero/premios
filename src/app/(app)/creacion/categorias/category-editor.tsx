@@ -5,6 +5,8 @@ import {
   ArrowLeft,
   ArrowUp,
   CircleAlert,
+  Image as ImageIcon,
+  Images,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -13,8 +15,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { saveCategory } from "@/app/actions/admin";
+import { AlbumPicker, type PickedPhoto } from "@/components/album-picker";
 import { SubBand } from "@/components/sub-band";
-import type { NomineeView } from "@/lib/types";
+import { imageUrl, type NomineeView, type RevealStyle } from "@/lib/types";
 import { ImageInput } from "./image-input";
 
 type NomineeDraft = {
@@ -23,6 +26,8 @@ type NomineeDraft = {
   name: string;
   achievement: string;
   imageId: string | null;
+  /** Nominado que es una foto del álbum (para «Foto del año»). */
+  photoId: string | null;
   isNew?: boolean;
 };
 
@@ -31,14 +36,38 @@ type Initial = {
   title: string;
   description: string;
   thumbnailId: string | null;
+  presenter: string;
+  revealStyle: RevealStyle;
+  hideVotes: boolean;
+  notes: string;
+  liveVote: boolean;
+  backgroundPhotoId: string | null;
+  backgroundThumb: string | null;
   nominees: NomineeView[];
 };
+
+const REVEAL_STYLES: { value: RevealStyle; label: string; hint: string }[] = [
+  {
+    value: "eliminate",
+    label: "Uno a uno",
+    hint: "Se van apagando los menos votados hasta que queda el ganador.",
+  },
+  {
+    value: "podium",
+    label: "Podio",
+    hint: "Fuera los demás de golpe; luego tercero, segundo y ganador.",
+  },
+  { value: "direct", label: "Directo", hint: "Un redoble y sale el ganador, sin rodeos." },
+];
+
+type Picker = { kind: "background" } | { kind: "nominee"; key: string } | { kind: "many" };
 
 const blank = (key: string, isNew = false): NomineeDraft => ({
   key,
   name: "",
   achievement: "",
   imageId: null,
+  photoId: null,
   isNew,
 });
 
@@ -55,6 +84,17 @@ export function CategoryEditor({
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [thumbnailId, setThumbnailId] = useState(initial?.thumbnailId ?? null);
+  const [presenter, setPresenter] = useState(initial?.presenter ?? "");
+  const [revealStyle, setRevealStyle] = useState<RevealStyle>(initial?.revealStyle ?? "eliminate");
+  const [hideVotes, setHideVotes] = useState(initial?.hideVotes ?? false);
+  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [liveVote, setLiveVote] = useState(initial?.liveVote ?? false);
+  const [background, setBackground] = useState<{ id: string; url: string } | null>(
+    initial?.backgroundPhotoId && initial.backgroundThumb
+      ? { id: initial.backgroundPhotoId, url: initial.backgroundThumb }
+      : null,
+  );
+  const [picker, setPicker] = useState<Picker | null>(null);
   const [nominees, setNominees] = useState<NomineeDraft[]>(() =>
     initial
       ? initial.nominees.map((n) => ({ key: n.id, ...n }))
@@ -93,6 +133,29 @@ export function CategoryEditor({
     setNominees((list) => list.filter((n) => n.key !== nominee.key));
   }
 
+  function pickPhotos(picked: PickedPhoto[]) {
+    if (!picker) return;
+    if (picker.kind === "background") {
+      setBackground({ id: picked[0].id, url: imageUrl(picked[0].thumbId) });
+    } else if (picker.kind === "nominee") {
+      update(picker.key, { photoId: picked[0].id, imageId: picked[0].thumbId });
+    } else {
+      setNominees((list) => {
+        // Sustituye las filas vacías del principio antes de añadir más.
+        const empty = list.filter((n) => !n.id && !n.name && !n.imageId && !n.photoId);
+        const kept = list.filter((n) => !empty.includes(n));
+        const start = kept.length;
+        const added = picked.map((p, i) => ({
+          ...blank(`photo-${p.id}`, true),
+          name: `Foto ${start + i + 1}`,
+          imageId: p.thumbId,
+          photoId: p.id,
+        }));
+        return [...kept, ...added];
+      });
+    }
+  }
+
   function move(index: number, direction: -1 | 1) {
     setNominees((list) => {
       const next = [...list];
@@ -112,11 +175,18 @@ export function CategoryEditor({
         title,
         description,
         thumbnailId,
+        presenter,
+        revealStyle,
+        hideVotes,
+        notes,
+        liveVote,
+        backgroundPhotoId: background?.id ?? null,
         nominees: nominees.map((n) => ({
           id: n.id,
           name: n.name,
           achievement: n.achievement,
-          imageId: n.imageId,
+          imageId: n.photoId ? null : n.imageId,
+          photoId: n.photoId,
         })),
       });
       if (!result.ok) {
@@ -197,11 +267,173 @@ export function CategoryEditor({
         </div>
       </section>
 
-      <section className="mt-12" aria-labelledby="nominados">
-        <h2 id="nominados" className="text-[32px] leading-none font-extrabold uppercase">
-          Nominados{" "}
-          <span className="font-serif font-normal text-primary">{nominees.length}</span>
+      <section className="mt-12" aria-labelledby="en-la-gala">
+        <h2 id="en-la-gala" className="text-[32px] leading-none font-extrabold uppercase">
+          En la gala
         </h2>
+        <div className="mt-4 grid gap-6 rounded-md bg-surface p-4 sm:p-6 lg:grid-cols-2">
+          <div className="space-y-5">
+            <div>
+              <label htmlFor="category-presenter" className="label">
+                Entrega el premio
+              </label>
+              <input
+                id="category-presenter"
+                className="field"
+                value={presenter}
+                onChange={(e) => setPresenter(e.target.value)}
+                placeholder="Quién lo presenta (opcional)"
+                maxLength={80}
+              />
+            </div>
+
+            <fieldset>
+              <legend className="label">Cómo se destapa el ganador</legend>
+              <div className="grid gap-2">
+                {REVEAL_STYLES.map((style) => (
+                  <label
+                    key={style.value}
+                    className={`flex cursor-pointer items-start gap-3 rounded-md border-2 p-3 transition-colors duration-150 ${
+                      revealStyle === style.value ? "border-primary bg-surface-deep" : "border-slate"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="reveal-style"
+                      value={style.value}
+                      checked={revealStyle === style.value}
+                      onChange={() => setRevealStyle(style.value)}
+                      className="mt-1 accent-(--color-primary)"
+                    />
+                    <span>
+                      <span className="block font-bold text-fg">{style.label}</span>
+                      <span className="block text-[14px] text-fg-mute">{style.hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <label className="flex items-start gap-3 text-[15px] text-fg">
+              <input
+                type="checkbox"
+                className="mt-1 size-4 accent-(--color-primary)"
+                checked={hideVotes}
+                onChange={(e) => setHideVotes(e.target.checked)}
+              />
+              <span>
+                <span className="block font-bold">Ocultar los votos</span>
+                <span className="block text-[14px] text-fg-mute">
+                  Solo se dice quién gana: sin recuento ni diapositiva de votos.
+                </span>
+              </span>
+            </label>
+
+            <label className="flex items-start gap-3 text-[15px] text-fg">
+              <input
+                type="checkbox"
+                className="mt-1 size-4 accent-(--color-primary)"
+                checked={liveVote}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  if (
+                    on &&
+                    !initial?.liveVote &&
+                    voteCount > 0 &&
+                    !window.confirm(
+                      `Ya tiene ${voteCount} ${voteCount === 1 ? "voto" : "votos"}. Al guardarla como votación en directo se borrarán. ¿Seguir?`,
+                    )
+                  ) {
+                    return;
+                  }
+                  setLiveVote(on);
+                }}
+              />
+              <span>
+                <span className="block font-bold">Votación sorpresa en directo</span>
+                <span className="block text-[14px] text-fg-mute">
+                  No sale en Votar. Se vota con el móvil en mitad de la gala,
+                  cuando llegues a ella, y no entra en la porra.
+                </span>
+              </span>
+            </label>
+          </div>
+
+          <div className="space-y-5">
+            <div>
+              <span className="label">Foto de fondo</span>
+              <div className="flex items-start gap-4">
+                <span className="award-media relative block size-28 shrink-0 overflow-hidden rounded-sm bg-bg">
+                  {background ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={background.url} alt="" className="size-full object-cover" />
+                  ) : (
+                    <span className="grid size-full place-items-center text-fg-mute">
+                      <ImageIcon size={26} aria-hidden />
+                    </span>
+                  )}
+                </span>
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setPicker({ kind: "background" })}
+                  >
+                    {background ? "Cambiar foto" : "Elegir del álbum"}
+                  </button>
+                  {background && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setBackground(null)}
+                    >
+                      Quitar
+                    </button>
+                  )}
+                </div>
+              </div>
+              <p className="mt-1.5 text-[14px] text-fg-mute">
+                Sale oscurecida detrás del título y del ganador.
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="category-notes" className="label">
+                Notas para presentar
+              </label>
+              <textarea
+                id="category-notes"
+                className="field"
+                rows={5}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Chistes, anécdotas, a quién dar paso… Solo las ves tú en el mando."
+                maxLength={2000}
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="mt-12" aria-labelledby="nominados">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h2 id="nominados" className="text-[32px] leading-none font-extrabold uppercase">
+            Nominados{" "}
+            <span className="font-serif font-normal text-primary">{nominees.length}</span>
+          </h2>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => setPicker({ kind: "many" })}
+          >
+            <Images size={16} aria-hidden />
+            Nominar fotos del álbum
+          </button>
+        </div>
+        <p className="mt-2 max-w-[62ch] text-[15px] text-fg-mute">
+          Para una categoría como «Foto del año», nomina fotos del álbum: cada
+          foto es un nominado.
+        </p>
 
         <ol className="mt-4 space-y-3">
           {nominees.map((n, i) => (
@@ -210,12 +442,21 @@ export function CategoryEditor({
               data-new={n.isNew || undefined}
               className="nominee-row grid grid-cols-[88px_1fr] gap-4 rounded-md bg-surface p-3 sm:grid-cols-[140px_1fr_auto] sm:p-5"
             >
-              <ImageInput
-                value={n.imageId}
-                onChange={(imageId) => update(n.key, { imageId })}
-                label="Foto"
-                shape="square"
-              />
+              <div>
+                <ImageInput
+                  value={n.imageId}
+                  onChange={(imageId) => update(n.key, { imageId, photoId: null })}
+                  label="Foto"
+                  shape="square"
+                />
+                <button
+                  type="button"
+                  className="mt-1.5 w-full text-center text-[13px] font-bold text-primary underline underline-offset-4"
+                  onClick={() => setPicker({ kind: "nominee", key: n.key })}
+                >
+                  {n.photoId ? "Del álbum · cambiar" : "Elegir del álbum"}
+                </button>
+              </div>
               <div className="min-w-0 space-y-3">
                 <div>
                   <label htmlFor={`nominee-name-${n.key}`} className="label">
@@ -293,6 +534,25 @@ export function CategoryEditor({
       </section>
 
       </div>
+      {picker && (
+        <AlbumPicker
+          title={
+            picker.kind === "background"
+              ? "Foto de fondo"
+              : picker.kind === "many"
+                ? "Nominar fotos"
+                : "Foto del nominado"
+          }
+          multiple={picker.kind === "many"}
+          exclude={
+            picker.kind === "many"
+              ? nominees.map((n) => n.photoId).filter((id): id is string => Boolean(id))
+              : []
+          }
+          onPick={pickPhotos}
+          onClose={() => setPicker(null)}
+        />
+      )}
       <div className="sticky bottom-0 z-30 mt-12 border-t-2 border-primary bg-elevated px-4 py-3 backdrop-blur-[30px] sm:px-6">
         <div className="mx-auto max-w-[1100px]">
         <div className="flex items-center justify-between gap-3">

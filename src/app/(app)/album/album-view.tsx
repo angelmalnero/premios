@@ -1,6 +1,6 @@
 "use client";
 
-import { Folder, ImagePlus, Pencil, Trash2 } from "lucide-react";
+import { Download, Folder, ImagePlus, Pencil, Trash2 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { deleteFolder, renameFolder } from "@/app/actions/album";
@@ -9,11 +9,14 @@ import {
   type AlbumPerson,
   type AlbumPhoto,
   type AlbumQuota,
+  ALBUM_BYTES,
   FOLDER_NAME_MAX,
+  formatBytes,
   imageUrl,
   MAX_PHOTOS,
   MAX_PHOTOS_PER_MONTH,
 } from "@/lib/types";
+import { downloadPhotosZip } from "./download";
 import { Chip } from "./chip";
 import { NewFolderChip, NewFolderForm } from "./folder-picker";
 import { Lightbox } from "./lightbox";
@@ -66,7 +69,8 @@ export function AlbumView({
   const [openId, setOpenId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [creating, setCreating] = useState(false);
-  const full = quota.left <= 0;
+  const full = quota.blocked !== null;
+  const usedShare = Math.min(1, quota.usedBytes / ALBUM_BYTES);
 
   const names = useMemo(
     () => new Map(people.map((p) => [p.id, p.displayName])),
@@ -145,14 +149,26 @@ export function AlbumView({
             en que se hicieron. Guárdalas en carpetas, como «Viaje a Asturias»
             o «Cena de Navidad», y encontrarás cada cosa de un vistazo.
           </p>
-          <p className="mt-3 text-[16px] text-fg-mute">
-            Caben {MAX_PHOTOS} fotos en total.{" "}
-            {full ? null : (
-              <>
-                Quedan <b className="tabular text-fg">{MAX_PHOTOS - quota.count}</b>.
-              </>
-            )}
-          </p>
+          <div className="mt-4 max-w-[420px]">
+            <p className="text-[16px] text-fg-mute">
+              Caben {formatBytes(ALBUM_BYTES)} de fotos, unas 3.000 hechas con el
+              móvil. Ocupadas{" "}
+              <b className="tabular text-fg">{formatBytes(quota.usedBytes)}</b>.
+            </p>
+            <div
+              className="mt-2 h-2 overflow-hidden rounded-full bg-slate"
+              role="meter"
+              aria-label="Espacio ocupado del álbum"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(usedShare * 100)}
+            >
+              <div
+                className="h-full origin-left rounded-full bg-primary"
+                style={{ transform: `scaleX(${usedShare})` }}
+              />
+            </div>
+          </div>
         </div>
         <button
           type="button"
@@ -167,9 +183,11 @@ export function AlbumView({
 
       {full && (
         <p role="status" className="panel mb-8 border-l-4 border-primary px-5 py-4 text-[16px]">
-          {quota.monthlyUntil
-            ? `Este mes ya se han subido ${MAX_PHOTOS_PER_MONTH} fotos, el máximo que deja el plan gratis de Vercel. Se podrán subir más a partir del ${dayFormat.format(new Date(quota.monthlyUntil))}.`
-            : `El álbum ha llegado al máximo de ${MAX_PHOTOS} fotos. Para subir más, borra alguna.`}
+          {quota.blocked === "month"
+            ? `Este mes ya se han subido ${MAX_PHOTOS_PER_MONTH} fotos, el máximo que deja el plan gratis de Vercel.${quota.monthlyUntil ? ` Se podrán subir más a partir del ${dayFormat.format(new Date(quota.monthlyUntil))}.` : ""}`
+            : quota.blocked === "count"
+              ? `El álbum ha llegado al máximo de ${MAX_PHOTOS.toLocaleString("es-ES")} fotos. Para subir más, borra alguna.`
+              : `El álbum está lleno: ocupa ${formatBytes(quota.usedBytes)} de ${formatBytes(ALBUM_BYTES)}. Para subir más, borra alguna foto.`}
         </p>
       )}
 
@@ -221,6 +239,7 @@ export function AlbumView({
           key={activeFolder.id}
           folder={activeFolder}
           count={counts.byFolder.get(activeFolder.id) ?? 0}
+          photos={visible}
           author={activeFolder.createdBy ? names.get(activeFolder.createdBy) : undefined}
           canManage={isAdmin || activeFolder.createdBy === me}
         />
@@ -302,7 +321,7 @@ export function AlbumView({
         <UploadDialog
           folders={folders}
           initialFolder={activeFolder?.id ?? null}
-          left={quota.left}
+          left={Math.min(quota.monthLeft, MAX_PHOTOS - quota.count)}
           onClose={() => setUploading(false)}
         />
       )}
@@ -314,15 +333,35 @@ export function AlbumView({
 function FolderBar({
   folder,
   count,
+  photos,
   author,
   canManage,
 }: {
   folder: AlbumFolder;
   count: number;
+  photos: AlbumPhoto[];
   author: string | undefined;
   canManage: boolean;
 }) {
   const [renaming, setRenaming] = useState(false);
+  const [zipping, setZipping] = useState<string | null>(null);
+
+  async function download() {
+    if (!photos.length || zipping) return;
+    const id = toast.loading(`Preparando ${photos.length} fotos…`);
+    setZipping("0");
+    try {
+      await downloadPhotosZip(folder.name, photos, (done, total) => {
+        setZipping(`${done}/${total}`);
+        toast.loading(`Descargando ${done} de ${total} fotos…`, { id });
+      });
+      toast.success(`«${folder.name}» descargada`, { id });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo descargar la carpeta.", { id });
+    } finally {
+      setZipping(null);
+    }
+  }
   const [name, setName] = useState(folder.name);
   const [pending, startTransition] = useTransition();
 
@@ -388,8 +427,21 @@ function FolderBar({
             </p>
             {author && <p className="mt-1 text-[14px] text-fg-mute">Creada por {author}</p>}
           </div>
+          <div className="flex flex-wrap gap-2">
+            {photos.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={download}
+                disabled={zipping !== null}
+                title="Descarga todas las fotos de la carpeta en un .zip"
+              >
+                <Download size={15} aria-hidden />
+                {zipping ? `Descargando ${zipping}` : "Descargar carpeta"}
+              </button>
+            )}
           {canManage && (
-            <div className="flex gap-2">
+            <>
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
@@ -407,8 +459,9 @@ function FolderBar({
                 <Trash2 size={15} aria-hidden />
                 Borrar carpeta
               </button>
-            </div>
+            </>
           )}
+          </div>
         </>
       )}
     </div>

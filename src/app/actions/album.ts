@@ -1,6 +1,6 @@
 "use server";
 
-import { count, eq, inArray, sql } from "drizzle-orm";
+import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { deleteAlbumFiles } from "@/lib/album-storage";
 import { getCurrentUser } from "@/lib/auth";
@@ -8,7 +8,7 @@ import { isUuid } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
 import { type ActionResult, FOLDER_NAME_MAX, MAX_FOLDERS } from "@/lib/types";
 
-const { albumFolders, images, photos } = schema;
+const { albumFolders, categories, images, nominees, photos } = schema;
 
 const EXPIRED = {
   ok: false as const,
@@ -42,10 +42,34 @@ export async function deletePhoto(photoId: string): Promise<ActionResult> {
     };
   }
 
-  // Al borrar la miniatura, la foto se borra en cascada. Luego, el archivo
-  // grande del almacén (borrar allí es gratis).
+  // Si está nominada (por ejemplo a «Foto del año»), borrarla quitaría el
+  // nominado y sus votos: primero hay que quitarla de la categoría.
+  const [nominated] = await db
+    .select({ title: categories.title })
+    .from(nominees)
+    .innerJoin(categories, eq(categories.id, nominees.categoryId))
+    .where(eq(nominees.photoId, photoId))
+    .limit(1);
+  if (nominated) {
+    return {
+      ok: false,
+      error: `Esta foto está nominada en «${nominated.title}». Quítala de la categoría antes de borrarla.`,
+    };
+  }
+
+  // Primero la foto y luego sus imágenes, menos las miniaturas que salen en
+  // ediciones pasadas. Después, el archivo grande del almacén (borrar allí
+  // es gratis).
   const ids = [photo.thumbId, photo.imageId].filter((v): v is string => !!v);
-  await db.delete(images).where(inArray(images.id, ids));
+  await db.delete(photos).where(eq(photos.id, photoId));
+  await db
+    .delete(images)
+    .where(
+      and(
+        inArray(images.id, ids),
+        sql`not exists (select 1 from editions e where ${images.id} = any(e.image_ids))`,
+      ),
+    );
   if (photo.blobPath) await deleteAlbumFiles([photo.blobPath]);
 
   revalidatePath("/album");

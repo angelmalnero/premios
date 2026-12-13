@@ -52,15 +52,16 @@ export default async function CategoryVotePage({
 }) {
   const { id } = await params;
   const user = await requireUser();
+  const isAdmin = user.role === "admin";
   const [data, settings] = await Promise.all([
-    getCategoryForVoting(id, user.id),
+    getCategoryForVoting(id, user.id, isAdmin),
     getSettings(),
   ]);
   if (!data) notFound();
 
   const { category: c, position, total, prevId, nextInOrderId, nextId, votedCount } = data;
-  const closed = isVotingClosed(settings);
-  const isAdmin = user.role === "admin";
+  const galaStarted = settings.galaLive || settings.presentationUnlocked;
+  const closed = isVotingClosed(settings) || c.liveVote;
   const opensLabel =
     !closed && settings.opensAt && isVotingNotOpen(settings)
       ? formatDateTime(settings.opensAt)
@@ -133,10 +134,21 @@ export default async function CategoryVotePage({
               La votación abre el {opensLabel}
             </p>
           )}
-          {closed && settings.closesAt && (
-            <p className="chip mt-6 bg-surface-deep text-teal">
-              La votación se cerró el {formatDateTime(settings.closesAt)}
+          {c.liveVote ? (
+            <p className="chip mt-6 bg-primary text-on-primary">
+              Votación sorpresa: solo la ves tú. Se vota en directo en la gala.
             </p>
+          ) : galaStarted ? (
+            <p className="chip mt-6 bg-surface-deep text-teal">
+              La gala ya ha empezado: la votación está cerrada
+            </p>
+          ) : (
+            closed &&
+            settings.closesAt && (
+              <p className="chip mt-6 bg-surface-deep text-teal">
+                La votación se cerró el {formatDateTime(settings.closesAt)}
+              </p>
+            )
           )}
         </header>
 
@@ -145,6 +157,8 @@ export default async function CategoryVotePage({
           categoryId={c.id}
           nominees={c.nominees}
           savedNomineeId={c.votedNomineeId}
+          savedReason={c.votedReason}
+          predictedNomineeId={c.predictedNomineeId}
           closed={closed}
           opensLabel={opensLabel}
           isAdmin={isAdmin}

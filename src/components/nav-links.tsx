@@ -1,26 +1,41 @@
 "use client";
 
-import { Lock, Menu, X } from "lucide-react";
+import { Lock, Menu, Radio, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 type NavProps = {
   isAdmin: boolean;
-  presentationUnlocked: boolean;
+  galaMode: "closed" | "live" | "open";
+  proposalsOpen: boolean;
+  hasWinners: boolean;
 };
 
-function useLinks({ isAdmin, presentationUnlocked }: NavProps) {
+type NavLink = { href: string; label: string; locked?: boolean; live?: boolean };
+
+function useLinks({ isAdmin, galaMode, proposalsOpen, hasWinners }: NavProps): NavLink[] {
   return [
     { href: "/votar", label: "Votar" },
+    ...(proposalsOpen && !isAdmin ? [{ href: "/proponer", label: "Proponer" }] : []),
     { href: "/album", label: "Álbum" },
     {
       href: "/presentacion",
-      label: "Presentación",
-      locked: !presentationUnlocked,
+      label: galaMode === "live" ? "Gala en directo" : "Gala",
+      locked: galaMode === "closed" && !isAdmin,
+      live: galaMode === "live",
     },
+    ...(galaMode === "open" || hasWinners || isAdmin ? [{ href: "/ganadores", label: "Ganadores" }] : []),
     ...(isAdmin ? [{ href: "/creacion", label: "Creación" }] : []),
   ];
+}
+
+function LiveDot() {
+  return (
+    <span className="relative grid size-4 place-items-center text-primary" aria-label="(en directo)">
+      <Radio size={16} strokeWidth={2.5} aria-hidden />
+    </span>
+  );
 }
 
 /** Enlaces del menú de escritorio: mayúsculas, subrayado naranja el activo. */
@@ -29,7 +44,7 @@ export function NavLinks(props: NavProps & { className?: string }) {
   const links = useLinks(props);
 
   return (
-    <nav aria-label="Secciones" className={`flex gap-8 ${props.className ?? ""}`}>
+    <nav aria-label="Secciones" className={`flex gap-6 xl:gap-8 ${props.className ?? ""}`}>
       {links.map((link) => {
         const active = pathname.startsWith(link.href);
         return (
@@ -37,8 +52,9 @@ export function NavLinks(props: NavProps & { className?: string }) {
             key={link.href}
             href={link.href}
             aria-current={active ? "page" : undefined}
-            className="group relative inline-flex items-center gap-1.5 py-2 text-[18px] font-bold text-fg uppercase"
+            className="group relative inline-flex items-center gap-1.5 py-2 text-[17px] font-bold whitespace-nowrap text-fg uppercase xl:text-[18px]"
           >
+            {link.live && <LiveDot />}
             {link.label}
             {link.locked && (
               <Lock size={14} strokeWidth={2.5} aria-label="(bloqueada)" className="opacity-60" />
@@ -66,7 +82,7 @@ export function MobileMenu(props: NavProps & { userName: string }) {
     <>
       <button
         type="button"
-        className="btn btn-ghost btn-icon md:hidden"
+        className="btn btn-ghost btn-icon lg:hidden"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls="mobile-menu"
@@ -78,7 +94,7 @@ export function MobileMenu(props: NavProps & { userName: string }) {
         <nav
           id="mobile-menu"
           aria-label="Secciones"
-          className="mobile-menu absolute inset-x-0 top-full border-t border-slate bg-surface px-5 pt-2 pb-6 shadow-float md:hidden"
+          className="mobile-menu absolute inset-x-0 top-full border-t border-slate bg-surface px-5 pt-2 pb-6 shadow-float lg:hidden"
         >
           <p className="py-3 text-[14px] text-fg-mute">{props.userName}</p>
           <ul>
@@ -94,7 +110,10 @@ export function MobileMenu(props: NavProps & { userName: string }) {
                       active ? "text-primary" : "text-fg"
                     }`}
                   >
-                    {link.label}
+                    <span className="flex items-center gap-2">
+                      {link.live && <LiveDot />}
+                      {link.label}
+                    </span>
                     {link.locked && <Lock size={18} aria-label="(bloqueada)" className="opacity-60" />}
                   </Link>
                 </li>

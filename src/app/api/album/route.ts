@@ -1,10 +1,11 @@
-import { eq, sql } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import {
   deleteAlbumFiles,
   getAlbumQuota,
   hasBlobStore,
   putAlbumFile,
+  fitsInAlbum,
   quotaMessage,
 } from "@/lib/album-storage";
 import { getCurrentUser } from "@/lib/auth";
@@ -26,6 +27,28 @@ function fail(error: string, status: number) {
 function size(value: FormDataEntryValue | null) {
   const n = Number(value);
   return Number.isInteger(n) && n > 0 && n <= 10_000 ? n : null;
+}
+
+/** Lista ligera del álbum para elegir fotos (fondo de la gala, Foto del año). */
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user) return fail("Tu sesión ha caducado. Vuelve a entrar.", 401);
+
+  const db = await getDb();
+  const [rows, folders] = await Promise.all([
+    db
+      .select({ id: photos.id, thumbId: photos.thumbId, folderId: photos.folderId })
+      .from(photos)
+      .orderBy(desc(photos.takenAt)),
+    db
+      .select({ id: albumFolders.id, name: albumFolders.name })
+      .from(albumFolders)
+      .orderBy(asc(albumFolders.name)),
+  ]);
+  return Response.json(
+    { photos: rows, folders },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 
 /**
@@ -74,7 +97,7 @@ export async function POST(request: Request) {
 
   // Primer filtro rápido, antes de gastar una subida en Blob.
   const quota = await getAlbumQuota();
-  if (quota.left <= 0) return fail(quotaMessage(quota), 507);
+  if (!fitsInAlbum(quota, full.size)) return fail(quotaMessage(quota), 507);
 
   const [fullData, thumbData] = await Promise.all([
     full.arrayBuffer(),
@@ -97,7 +120,7 @@ export async function POST(request: Request) {
       // Una subida cada vez para que el tope no se pase por subidas a la par.
       await tx.execute(sql`select pg_advisory_xact_lock(727275)`);
       const again = await getAlbumQuota(tx);
-      if (again.left <= 0) throw new QuotaError(quotaMessage(again));
+      if (!fitsInAlbum(again, fullData.byteLength)) throw new QuotaError(quotaMessage(again));
 
       const [small] = await tx
         .insert(images)

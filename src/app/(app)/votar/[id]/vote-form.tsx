@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { castVote } from "@/app/actions/vote";
+import { castVote, savePrediction, saveVoteReason } from "@/app/actions/vote";
 import { AwardImage } from "@/components/award-image";
 import { imageUrl, type NomineeView } from "@/lib/types";
 
@@ -17,6 +17,8 @@ export function VoteForm({
   categoryId,
   nominees,
   savedNomineeId,
+  savedReason,
+  predictedNomineeId,
   closed,
   opensLabel,
   isAdmin,
@@ -25,6 +27,8 @@ export function VoteForm({
   categoryId: string;
   nominees: NomineeView[];
   savedNomineeId: string | null;
+  savedReason: string | null;
+  predictedNomineeId: string | null;
   closed: boolean;
   /** Si la votación aún no ha empezado, cuándo abre. */
   opensLabel: string | null;
@@ -36,6 +40,34 @@ export function VoteForm({
   const [sending, setSending] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const locked = closed || isAdmin || opensLabel !== null;
+  const [reason, setReason] = useState(savedReason ?? "");
+  const [storedReason, setStoredReason] = useState(savedReason ?? "");
+  const [savingReason, setSavingReason] = useState(false);
+  const [guess, setGuess] = useState(predictedNomineeId ?? "");
+  const [savingGuess, setSavingGuess] = useState(false);
+
+  async function submitReason(event: React.FormEvent) {
+    event.preventDefault();
+    setSavingReason(true);
+    const result = await saveVoteReason(categoryId, reason);
+    setSavingReason(false);
+    if (result.ok) {
+      setStoredReason(reason.trim());
+      toast.success(reason.trim() ? "Guardado. Saldrá sin tu nombre." : "Quitado");
+    } else toast.error(result.error);
+  }
+
+  async function changeGuess(value: string) {
+    const previous = guess;
+    setGuess(value);
+    setSavingGuess(true);
+    const result = await savePrediction(categoryId, value || null);
+    setSavingGuess(false);
+    if (!result.ok) {
+      setGuess(previous);
+      toast.error(result.error);
+    }
+  }
 
   function vote(nominee: NomineeView) {
     if (locked || sending || nominee.id === picked) return;
@@ -151,6 +183,63 @@ export function VoteForm({
           );
         })}
       </ul>
+
+      {!locked && (
+        <div className="mt-14 grid gap-5 md:grid-cols-2">
+          <form onSubmit={submitReason} className="rounded-md bg-surface p-5 sm:p-6">
+            <label htmlFor="vote-reason" className="text-[20px] leading-none font-extrabold text-fg uppercase">
+              ¿Por qué?
+            </label>
+            <p className="mt-2 text-[15px] text-fg-mute">
+              Opcional y anónimo. Si gana, puede salir en la gala junto a su nombre, nunca el tuyo.
+            </p>
+            <div className="mt-4 flex gap-2">
+              <input
+                id="vote-reason"
+                className="field min-w-0 flex-1"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                maxLength={140}
+                placeholder={picked ? "Una frase corta" : "Primero vota a alguien"}
+                disabled={!picked}
+              />
+              <button
+                type="submit"
+                className="btn btn-secondary shrink-0"
+                disabled={!picked || savingReason || reason.trim() === storedReason}
+              >
+                {savingReason ? "Guardando…" : "Guardar"}
+              </button>
+            </div>
+          </form>
+
+          <div className="rounded-md bg-surface p-5 sm:p-6">
+            <label htmlFor="vote-guess" className="text-[20px] leading-none font-extrabold text-fg uppercase">
+              La porra
+            </label>
+            <p className="mt-2 text-[15px] text-fg-mute">
+              No es tu voto: ¿quién crees que va a ganar? Al final de la gala sale quién acertó más.
+            </p>
+            <div className="mt-4 flex items-center gap-3">
+              <select
+                id="vote-guess"
+                className="field min-w-0 flex-1"
+                value={guess}
+                onChange={(e) => changeGuess(e.target.value)}
+                disabled={savingGuess}
+              >
+                <option value="">Sin apuesta</option>
+                {nominees.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.name}
+                  </option>
+                ))}
+              </select>
+              {savingGuess && <LoaderCircle size={20} className="shrink-0 animate-spin text-primary" aria-label="Guardando" />}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -3,9 +3,13 @@
 import {
   ArrowDown,
   ArrowUp,
+  BellRing,
+  Check,
   Copy,
+  Gamepad2,
   KeyRound,
   Pencil,
+  Radio,
   RefreshCw,
   Trash2,
 } from "lucide-react";
@@ -13,14 +17,20 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
+  closeEdition,
   deleteCategory,
   deleteUser,
   moveCategory,
   regenerateInviteCode,
   resetUserPassword,
-  setPresentationUnlocked,
+  setGalaMode,
   updateSettings,
 } from "@/app/actions/admin";
+import {
+  acceptProposal,
+  rejectProposal,
+  setProposalsOpen,
+} from "@/app/actions/proposals";
 import { Avatar } from "@/components/avatar";
 import { fromMadridInput, toMadridInput } from "@/lib/format";
 import { MAX_USERS } from "@/lib/types";
@@ -135,63 +145,263 @@ export function CategoryRowActions({
   );
 }
 
-export function PresentationPanel({
-  unlocked,
+type GalaMode = "closed" | "live" | "open";
+
+export function GalaPanel({
+  mode,
   votingClosed,
 }: {
-  unlocked: boolean;
+  mode: GalaMode;
   votingClosed: boolean;
 }) {
   const [pending, startTransition] = useTransition();
 
-  function toggle() {
-    if (!unlocked) {
-      const message = votingClosed
-        ? "¿Desbloquear la presentación? Todo el mundo podrá ver a los ganadores."
-        : "La votación sigue abierta: se verán resultados provisionales. ¿Desbloquear igualmente?";
-      if (!window.confirm(message)) return;
-    }
+  function change(target: GalaMode, message: string, confirmText?: string) {
+    if (confirmText && !window.confirm(confirmText)) return;
     startTransition(async () => {
-      const result = await setPresentationUnlocked(!unlocked);
-      if (result.ok) {
-        toast.success(
-          unlocked ? "Presentación bloqueada" : "Presentación desbloqueada",
-        );
-      } else {
-        toast.error(result.error);
-      }
+      const result = await setGalaMode(target);
+      if (result.ok) toast.success(message);
+      else toast.error(result.error);
+    });
+  }
+
+  const closeVoting = votingClosed
+    ? ""
+    : " La votación normal se cierra en ese momento, aunque no haya llegado la fecha de cierre.";
+
+  return (
+    <Panel title="Gala" highlight>
+      <p className="mt-3 text-[15px] leading-snug text-fg-mute" role="status">
+        {mode === "live" &&
+          "En directo: los móviles de todos siguen lo que hagas en la pantalla grande o en el mando. Nadie puede adelantarse."}
+        {mode === "open" &&
+          "Abierta: cada uno la ve a su ritmo, con todos los resultados."}
+        {mode === "closed" &&
+          "Cerrada: solo tú la ves, como vista previa. Ojo, la vista previa enseña los resultados."}
+      </p>
+      <div className="mt-5 flex flex-wrap gap-2">
+        {mode !== "live" && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={pending}
+            onClick={() =>
+              change(
+                "live",
+                "Gala en directo",
+                `¿Empezar la gala en directo? Los móviles verán lo mismo que la pantalla grande.${closeVoting}`,
+              )
+            }
+          >
+            <Radio size={16} aria-hidden />
+            Empezar en directo
+          </button>
+        )}
+        <Link href="/presentacion/mando" className="btn btn-outline">
+          <Gamepad2 size={16} aria-hidden />
+          Mando
+        </Link>
+        <Link href="/presentacion" className="btn btn-outline">
+          {mode === "live" ? "Pantalla grande" : "Abrir presentación"}
+        </Link>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {mode !== "open" && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={pending}
+            onClick={() =>
+              change(
+                "open",
+                "Gala abierta a todos",
+                `¿Abrir la gala a todos? Cada uno podrá verla a su ritmo, con los ganadores.${closeVoting}`,
+              )
+            }
+          >
+            Abrir a todos sin directo
+          </button>
+        )}
+        {mode !== "closed" && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={pending}
+            onClick={() => change("closed", "Gala cerrada: solo la ves tú")}
+          >
+            Volver a cerrar
+          </button>
+        )}
+      </div>
+      <ul className="mt-5 space-y-2 text-[15px]">
+        <li>
+          <Link href="/creacion/gala" className="font-bold text-primary underline underline-offset-4">
+            Orden de la gala y diapositivas propias
+          </Link>
+        </li>
+        <li>
+          <Link
+            href="/presentacion/ejemplo"
+            className="font-bold text-primary underline underline-offset-4"
+          >
+            Ver ejemplo con datos inventados
+          </Link>
+        </li>
+      </ul>
+    </Panel>
+  );
+}
+
+type PendingProposal = {
+  id: string;
+  kind: "nominee" | "category";
+  title: string;
+  reason: string;
+  categoryTitle: string | null;
+  author: string;
+};
+
+export function ProposalsPanel({
+  open,
+  pending: list,
+}: {
+  open: boolean;
+  pending: PendingProposal[];
+}) {
+  const [pending, startTransition] = useTransition();
+
+  function toggle() {
+    startTransition(async () => {
+      const result = await setProposalsOpen(!open);
+      if (result.ok) toast.success(open ? "Propuestas cerradas" : "Propuestas abiertas");
+      else toast.error(result.error);
+    });
+  }
+
+  function review(p: PendingProposal, accept: boolean) {
+    startTransition(async () => {
+      const result = accept ? await acceptProposal(p.id) : await rejectProposal(p.id);
+      if (!result.ok) toast.error(result.error);
+      else if (!accept) toast.success("Propuesta descartada");
+      else if (p.kind === "category") toast.success(`Categoría «${p.title}» creada. Añádele nominados.`);
+      else toast.success(`${p.title} nominado en «${p.categoryTitle}»`);
     });
   }
 
   return (
-    <Panel title="Presentación" highlight>
+    <Panel title={`Propuestas${list.length ? ` (${list.length})` : ""}`}>
       <p className="mt-3 text-[15px] leading-snug text-fg-mute">
-        {unlocked
-          ? "Desbloqueada: todo el mundo puede ver a los ganadores."
-          : "Bloqueada: solo tú puedes abrirla, como vista previa. Ojo, la vista previa enseña los resultados."}
+        {open
+          ? "Abiertas: todos pueden proponer nominados y categorías nuevas. Tú decides cuáles entran."
+          : "Cerradas. Ábrelas para que la gente proponga nominados y categorías."}
       </p>
-      <div className="mt-5 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={toggle}
-          disabled={pending}
-          className={`btn ${unlocked ? "btn-secondary" : "btn-primary"}`}
-        >
-          {unlocked ? "Volver a bloquear" : "Desbloquear para todos"}
+      <button
+        type="button"
+        className={`btn mt-4 ${open ? "btn-secondary" : "btn-primary"}`}
+        onClick={toggle}
+        disabled={pending}
+      >
+        {open ? "Cerrar propuestas" : "Abrir propuestas"}
+      </button>
+      {list.length > 0 && (
+        <ul className="mt-4 divide-y divide-slate">
+          {list.map((p) => (
+            <li key={p.id} className="py-3">
+              <p className="text-[13px] font-extrabold tracking-[0.06em] text-primary uppercase">
+                {p.kind === "category" ? "Categoría nueva" : `Nominado en ${p.categoryTitle ?? "—"}`}
+              </p>
+              <p className="mt-1 text-[17px] font-bold text-fg">{p.title}</p>
+              {p.reason && (
+                <p className="mt-1 text-[15px] leading-snug whitespace-pre-line text-fg-mute">
+                  {p.reason}
+                </p>
+              )}
+              <p className="mt-1 text-[13px] text-fg-mute">Propuesta de {p.author}</p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => review(p, true)}
+                  disabled={pending}
+                >
+                  <Check size={15} aria-hidden />
+                  Aceptar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => review(p, false)}
+                  disabled={pending}
+                >
+                  Descartar
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+export function EditionPanel({ eventName }: { eventName: string }) {
+  const [pending, startTransition] = useTransition();
+  const [nextName, setNextName] = useState(() => {
+    const year = /\b(20\d\d)\b/.exec(eventName);
+    return year ? eventName.replace(year[1], String(Number(year[1]) + 1)) : "";
+  });
+  const [clearNominees, setClearNominees] = useState(true);
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const warning =
+      `¿Cerrar «${eventName}»? Su palmarés se guarda en Ganadores y se borran todos los votos, la porra, las propuestas y las reacciones` +
+      (clearNominees ? ", y los nominados de cada categoría" : "") +
+      ". Las cuentas, las categorías y el álbum se quedan. No se puede deshacer.";
+    if (!window.confirm(warning)) return;
+    startTransition(async () => {
+      const result = await closeEdition({ nextName, clearNominees });
+      if (result.ok) toast.success(`Edición cerrada. Empieza «${nextName}».`);
+      else toast.error(result.error);
+    });
+  }
+
+  return (
+    <Panel title="Cerrar la edición">
+      <p className="mt-3 text-[15px] leading-snug text-fg-mute">
+        Cuando acabe la gala: guarda el palmarés de este año en{" "}
+        <Link href="/ganadores" className="font-bold text-primary underline underline-offset-4">
+          Ganadores
+        </Link>{" "}
+        y deja la web lista para el año que viene.
+      </p>
+      <form onSubmit={submit} className="mt-4 space-y-4">
+        <div>
+          <label htmlFor="next-edition" className="label">
+            Nombre de la próxima edición
+          </label>
+          <input
+            id="next-edition"
+            className="field"
+            value={nextName}
+            onChange={(e) => setNextName(e.target.value)}
+            maxLength={60}
+            required
+          />
+        </div>
+        <label className="flex items-start gap-3 text-[15px] text-fg">
+          <input
+            type="checkbox"
+            className="mt-1 size-4 accent-(--color-primary)"
+            checked={clearNominees}
+            onChange={(e) => setClearNominees(e.target.checked)}
+          />
+          Vaciar los nominados (las categorías se quedan)
+        </label>
+        <button type="submit" className="btn btn-danger" disabled={pending}>
+          {pending ? "Cerrando…" : "Cerrar la edición"}
         </button>
-        <Link href="/presentacion" className="btn btn-outline">
-          Abrir presentación
-        </Link>
-      </div>
-      <p className="mt-5 text-[14px] text-fg-mute">
-        ¿Quieres ver cómo queda sin destripar nada?{" "}
-        <Link
-          href="/presentacion/ejemplo"
-          className="font-bold text-primary underline underline-offset-4"
-        >
-          Ver ejemplo con datos inventados
-        </Link>
-      </p>
+      </form>
     </Panel>
   );
 }
@@ -372,6 +582,7 @@ type Person = {
   username: string;
   displayName: string;
   votesCast: number;
+  guesses: number;
 };
 
 export function PeoplePanel({
@@ -381,8 +592,41 @@ export function PeoplePanel({
   people: Person[];
   categoryCount: number;
 }) {
+  const missing = people.filter((p) => p.votesCast < categoryCount);
+  const complete = people.length - missing.length;
+
+  function copyReminder() {
+    const url = `${window.location.origin}/votar`;
+    const names = missing
+      .map((p) => `${p.displayName} (${p.votesCast} de ${categoryCount})`)
+      .join(", ");
+    copy(
+      `¡Recordatorio! Todavía faltan votos para los premios: ${url}\nOs falta votar: ${names}`,
+      "Recordatorio copiado",
+    );
+  }
+
   return (
     <Panel title={`Personas (${people.length} de ${MAX_USERS})`}>
+      {people.length > 0 && categoryCount > 0 && (
+        <div className="mt-3">
+          <p className="text-[15px] text-fg">
+            Han votado en todo: <b className="text-primary">{complete}</b> de {people.length}.
+          </p>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate">
+            <div
+              className="h-full origin-left rounded-full bg-primary"
+              style={{ transform: `scaleX(${complete / people.length})` }}
+            />
+          </div>
+          {missing.length > 0 && (
+            <button type="button" className="btn btn-outline btn-sm mt-3" onClick={copyReminder}>
+              <BellRing size={15} aria-hidden />
+              Copiar recordatorio para los que faltan
+            </button>
+          )}
+        </div>
+      )}
       {people.length === 0 ? (
         <p className="mt-3 text-[15px] text-fg-mute">
           Nadie se ha registrado todavía. Comparte el código de invitación.
@@ -450,6 +694,7 @@ function PersonRow({
             <span className={done ? "font-bold text-primary" : ""}>
               Votó en {person.votesCast} de {categoryCount}
             </span>
+            {person.guesses > 0 && `. Porra: ${person.guesses}`}
           </p>
         </div>
         <button

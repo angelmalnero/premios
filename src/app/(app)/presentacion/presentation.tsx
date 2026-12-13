@@ -2,30 +2,60 @@
 
 import confetti from "canvas-confetti";
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
+  LoaderCircle,
   Maximize,
   Minimize,
+  Radio,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { animate, AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Fragment,
-  useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
+import { toast } from "sonner";
+import { castVote } from "@/app/actions/vote";
 import { AwardImage } from "@/components/award-image";
 import { BrandMark } from "@/components/brand-mark";
-import type { ShowCategory, ShowData, ShowNominee } from "@/lib/types";
+import { QrCode } from "@/components/qr-code";
+import {
+  buildSlides,
+  indexOfKey,
+  joinNames,
+  mergeReveal,
+  moveGala,
+  type Slide,
+  winnersOf,
+} from "@/lib/gala";
+import { drumroll, fanfare, tick, unlockAudio, useSoundSetting } from "@/lib/sound";
+import {
+  type GalaPoll,
+  type GalaReveal,
+  type PorraEntry,
+  REACTIONS,
+  type ShowCategory,
+  type ShowData,
+  type ShowNominee,
+  type ShowSlide,
+} from "@/lib/types";
 
 // Curvas fuertes: salida rápida, nada de ease-in.
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
 const CONFETTI = ["#f2a366", "#ff9f59", "#ffffff", "#639da7"];
+const POLL_MS = 2000;
 
 // En la gala las tarjetas cambian de estado despacio, para que se vea.
 const SLOW_FRAME = {
@@ -33,36 +63,16 @@ const SLOW_FRAME = {
     "box-shadow 700ms var(--ease-out), transform 700ms var(--ease-out)",
 };
 
-type Slide =
-  | { kind: "intro" }
-  | { kind: "category" | "nominees" | "results"; category: ShowCategory; index: number }
-  | { kind: "final" }
-  | { kind: "outro" };
+/**
+ * Cómo se ve la presentación:
+ * - local: cada uno a su ritmo (vista previa del admin, o abierta a todos).
+ * - control: el admin lleva la gala en directo; todos ven lo mismo.
+ * - follow: un móvil que sigue la gala en directo.
+ */
+export type PresentationMode = "local" | "control" | "follow";
 
-/** Fase de la diapositiva de nominados: presentarlos, eliminar, ganador. */
+/** Fase dentro de una diapositiva que se destapa: presentar, destapar, destapado. */
 type Phase = 0 | 1 | 2;
-
-function buildSlides(data: ShowData): Slide[] {
-  const slides: Slide[] = [{ kind: "intro" }];
-  data.categories.forEach((category, index) => {
-    slides.push({ kind: "category", category, index });
-    slides.push({ kind: "nominees", category, index });
-    slides.push({ kind: "results", category, index });
-  });
-  if (data.categories.length > 0) slides.push({ kind: "final" });
-  slides.push({ kind: "outro" });
-  return slides;
-}
-
-function winnersOf(c: ShowCategory) {
-  const max = Math.max(0, ...c.nominees.map((n) => n.votes));
-  return max > 0 ? c.nominees.filter((n) => n.votes === max) : [];
-}
-
-function joinNames(names: string[]) {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} y ${names.at(-1)}`;
-}
 
 function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
@@ -72,6 +82,13 @@ function plural(n: number, one: string, many: string) {
 function rand(i: number, seed: number) {
   const x = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453;
   return x - Math.floor(x);
+}
+
+const noSubscribe = () => () => {};
+
+/** Dirección de la web (para el QR); en el servidor no se sabe. */
+function useOrigin() {
+  return useSyncExternalStore(noSubscribe, () => window.location.origin, () => "");
 }
 
 /* ───────────── Encaje en pantalla ───────────── */
@@ -153,70 +170,201 @@ function fitCards(n: number, w: number, h: number, sub: SubMode, maxSize: number
 
 /* ───────────── Presentación ───────────── */
 
+type Floating = { id: string; emoji: string; x: number; drift: number };
+
 export function Presentation({
   data,
+  mode = "local",
+  initialPoll = null,
   preview,
   exitHref,
   demo = false,
 }: {
   data: ShowData;
+  mode?: PresentationMode;
+  /** En directo: dónde va la gala y lo destapado al cargar la página. */
+  initialPoll?: GalaPoll | null;
   preview: boolean;
   exitHref: string;
   demo?: boolean;
 }) {
+  const router = useRouter();
   const reduce = useReducedMotion() ?? false;
-  const slides = useMemo(() => buildSlides(data), [data]);
-  const [index, setIndex] = useState(0);
+  const live = mode !== "local";
+  const [sound, setSound] = useSoundSetting(mode !== "follow");
+
+  const [reveal, setReveal] = useState<GalaReveal>(initialPoll?.reveal ?? {});
+  const [porra, setPorra] = useState<PorraEntry[] | null>(initialPoll?.porra ?? null);
+  const [awards, setAwards] = useState<GalaPoll["awards"]>(initialPoll?.awards ?? {});
+  const [liveVote, setLiveVote] = useState<GalaPoll["liveVote"]>(initialPoll?.liveVote ?? null);
+  const show = useMemo(
+    () => mergeReveal(data, reveal, porra, awards),
+    [data, reveal, porra, awards],
+  );
+  const slides = useMemo(() => buildSlides(show), [show]);
+
+  const startAt =
+    live && initialPoll ? { key: initialPoll.key, step: initialPoll.step } : { key: "intro", step: 0 };
+  const [at, setAt] = useState(startAt);
+  const [phase, setPhase] = useState<Phase>(startAt.step >= 1 ? 2 : 0);
   const [direction, setDirection] = useState<1 | -1>(1);
-  const [phase, setPhase] = useState<Phase>(0);
+  const atRef = useRef(startAt);
+  const versionRef = useRef(initialPoll?.version ?? 0);
+  const lastReaction = useRef(initialPoll?.lastReaction ?? 0);
+  const revealJson = useRef(JSON.stringify(initialPoll?.reveal ?? {}));
+  const porraJson = useRef(JSON.stringify(initialPoll?.porra ?? null));
+  const awardsJson = useRef(JSON.stringify(initialPoll?.awards ?? {}));
+  const pushing = useRef(0);
+  const leaving = useRef(false);
+
   const [idle, setIdle] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [floating, setFloating] = useState<Floating[]>([]);
   const idleTimer = useRef<number | undefined>(undefined);
+  const reactionSeq = useRef(0);
 
+  const index = indexOfKey(slides, at.key);
   const slide = slides[index];
 
-  const go = useCallback(
-    (delta: 1 | -1) => {
-      if (delta === 1 && slide.kind === "nominees" && phase < 2) {
-        // Primer paso: empieza la eliminación. Segundo: salta al ganador.
-        setPhase((p) => (p + 1) as Phase);
-        return;
-      }
-      const next = Math.min(slides.length - 1, Math.max(0, index + delta));
-      if (next === index) return;
-      setDirection(delta);
-      setIndex(next);
-      // Al volver atrás a los nominados, se ven ya con el ganador.
-      setPhase(delta === -1 && slides[next].kind === "nominees" ? 2 : 0);
-    },
-    [index, phase, slide.kind, slides],
-  );
+  /** Cambia de diapositiva o de paso, y decide si se anima el destape. */
+  function applyPosition(next: { key: string; step: number }) {
+    const prev = atRef.current;
+    if (prev.key === next.key && prev.step === next.step) return;
+    atRef.current = next;
+    if (prev.key !== next.key) {
+      setDirection(indexOfKey(slides, next.key) >= indexOfKey(slides, prev.key) ? 1 : -1);
+      setPhase(next.step >= 1 ? 2 : 0);
+    } else {
+      setPhase(next.step === 0 ? 0 : prev.step === 0 ? 1 : 2);
+    }
+    setAt(next);
+  }
 
-  const toggleFullscreen = useCallback(() => {
+  async function push(next: { key: string; step: number }) {
+    pushing.current += 1;
+    try {
+      const response = await fetch("/api/gala", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      });
+      if (!response.ok) throw new Error();
+      const { version } = (await response.json()) as { version: number };
+      versionRef.current = Math.max(versionRef.current, version);
+    } catch {
+      toast.error("No se pudo mover la gala para todos. Revisa la conexión.");
+    } finally {
+      pushing.current -= 1;
+    }
+  }
+
+  function go(delta: 1 | -1) {
+    if (mode === "follow") return;
+    // Pulsar durante el destape salta directamente al ganador.
+    if (delta === 1 && phase === 1) {
+      setPhase(2);
+      return;
+    }
+    const next = moveGala(slides, atRef.current, delta);
+    applyPosition(next);
+    if (mode === "control") void push(next);
+  }
+
+  function addFloating(emoji: string, id: string) {
+    const item = { id, emoji, x: 8 + Math.random() * 84, drift: (Math.random() - 0.5) * 80 };
+    setFloating((list) => [...list.slice(-30), item]);
+    window.setTimeout(() => setFloating((list) => list.filter((f) => f.id !== id)), 3400);
+  }
+
+  const onPoll = useEffectEvent((poll: GalaPoll) => {
+    if (mode === "follow" && !poll.live) {
+      // Se acabó el directo: la página decide qué enseñar ahora.
+      if (!leaving.current) {
+        leaving.current = true;
+        router.refresh();
+      }
+      return;
+    }
+    const nextReveal = JSON.stringify(poll.reveal);
+    if (nextReveal !== revealJson.current) {
+      revealJson.current = nextReveal;
+      setReveal(poll.reveal);
+    }
+    const nextPorra = JSON.stringify(poll.porra);
+    if (poll.porra && nextPorra !== porraJson.current) {
+      porraJson.current = nextPorra;
+      setPorra(poll.porra);
+    }
+    const nextAwards = JSON.stringify(poll.awards);
+    if (nextAwards !== awardsJson.current) {
+      awardsJson.current = nextAwards;
+      setAwards(poll.awards);
+    }
+    setLiveVote(poll.liveVote);
+    for (const r of poll.reactions) {
+      if (!r.mine && r.id > lastReaction.current) addFloating(r.emoji, `r${r.id}`);
+    }
+    lastReaction.current = Math.max(lastReaction.current, poll.lastReaction);
+    if (pushing.current === 0 && poll.version > versionRef.current) {
+      versionRef.current = poll.version;
+      applyPosition({ key: poll.key, step: poll.step });
+    }
+  });
+
+  // En directo: preguntar cada dos segundos dónde va la gala.
+  useEffect(() => {
+    if (!live || demo) return;
+    let stopped = false;
+    let timer: number | undefined;
+    async function poll() {
+      try {
+        const response = await fetch(`/api/gala?since=${lastReaction.current}`, { cache: "no-store" });
+        if (response.ok) onPoll((await response.json()) as GalaPoll);
+      } catch {
+        // Sin conexión un momento: se vuelve a intentar.
+      }
+      if (!stopped) timer = window.setTimeout(poll, POLL_MS);
+    }
+    timer = window.setTimeout(poll, mode === "control" ? 0 : POLL_MS);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [live, demo, mode]);
+
+  function toggleFullscreen() {
+    // El navegador solo deja sonar tras un toque: este sirve para la pantalla grande.
+    if (sound) unlockAudio();
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen?.().catch(() => {});
-  }, []);
+  }
+
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (sound) unlockAudio();
+    const onControl =
+      event.target instanceof Element && event.target.closest("button, a, input");
+    if (
+      ["ArrowRight", "PageDown"].includes(event.key) ||
+      ((event.key === " " || event.key === "Enter") && !onControl)
+    ) {
+      if (mode === "follow") return;
+      event.preventDefault();
+      go(1);
+    } else if (["ArrowLeft", "PageUp", "Backspace"].includes(event.key)) {
+      if (mode === "follow") return;
+      event.preventDefault();
+      go(-1);
+    } else if (event.key === "f" || event.key === "F") {
+      toggleFullscreen();
+    }
+  });
 
   useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      const onControl =
-        event.target instanceof Element &&
-        event.target.closest("button, a, input");
-      if (["ArrowRight", "PageDown"].includes(event.key) ||
-          ((event.key === " " || event.key === "Enter") && !onControl)) {
-        event.preventDefault();
-        go(1);
-      } else if (["ArrowLeft", "PageUp", "Backspace"].includes(event.key)) {
-        event.preventDefault();
-        go(-1);
-      } else if (event.key === "f" || event.key === "F") {
-        toggleFullscreen();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [go, toggleFullscreen]);
+    const handler = (event: KeyboardEvent) => onKey(event);
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
 
   useEffect(() => {
     const onChange = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -237,7 +385,21 @@ export function Presentation({
     idleTimer.current = window.setTimeout(() => setIdle(true), 2500);
   }
 
-  const onRevealEnd = useCallback(() => setPhase(2), []);
+  async function react(emoji: string) {
+    reactionSeq.current += 1;
+    addFloating(emoji, `me${reactionSeq.current}`);
+    try {
+      await fetch("/api/gala/react", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ emoji }),
+      });
+    } catch {
+      // Una reacción perdida no importa.
+    }
+  }
+
+  const onRevealEnd = () => setPhase(2);
 
   const variants = {
     enter: (dir: number) => ({ opacity: 0, x: reduce ? 0 : dir * 56 }),
@@ -245,20 +407,25 @@ export function Presentation({
     exit: (dir: number) => ({ opacity: 0, x: reduce ? 0 : dir * -56 }),
   };
 
+  const hideControls = idle && mode !== "follow";
+
   return (
     <div
       className={`stage-night fixed inset-0 z-50 overflow-hidden text-fg select-none ${
-        idle ? "cursor-none" : ""
+        hideControls ? "cursor-none" : ""
       }`}
-      onClick={() => go(1)}
+      onClick={() => {
+        if (sound) unlockAudio();
+        go(1);
+      }}
       onMouseMove={wake}
       role="region"
       aria-roledescription="presentación"
-      aria-label={data.eventName}
+      aria-label={show.eventName}
     >
       <AnimatePresence initial={false} custom={direction}>
         <motion.section
-          key={index}
+          key={slide.key}
           custom={direction}
           variants={variants}
           initial="enter"
@@ -267,30 +434,39 @@ export function Presentation({
           transition={{ duration: 0.45, ease: EASE_OUT }}
           className="absolute inset-0"
         >
-          {slide.kind === "intro" && <IntroSlide data={data} reduce={reduce} />}
-          {slide.kind === "category" && (
-            <CategorySlide
-              category={slide.category}
-              index={slide.index}
-              total={data.categories.length}
-              reduce={reduce}
-            />
-          )}
-          {slide.kind === "nominees" && (
-            <NomineesSlide
-              category={slide.category}
-              phase={phase}
-              onRevealEnd={onRevealEnd}
-              reduce={reduce}
-            />
-          )}
-          {slide.kind === "results" && (
-            <ResultsSlide category={slide.category} reduce={reduce} />
-          )}
-          {slide.kind === "final" && <FinalSlide data={data} reduce={reduce} />}
-          {slide.kind === "outro" && <OutroSlide data={data} reduce={reduce} />}
+          <SlideView
+            slide={slide}
+            data={show}
+            phase={phase}
+            mode={mode}
+            sound={sound}
+            reduce={reduce}
+            liveVote={liveVote}
+            onRevealEnd={onRevealEnd}
+          />
         </motion.section>
       </AnimatePresence>
+
+      {/* Reacciones que llegan desde los móviles */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 z-[46] overflow-hidden">
+        {floating.map((f) => (
+          <motion.span
+            key={f.id}
+            className="absolute bottom-[8vh] text-[clamp(32px,4.5vw,64px)]"
+            style={{ left: `${f.x}%` }}
+            initial={{ opacity: 0, y: 0, x: 0, scale: 0.6 }}
+            animate={{
+              opacity: [0, 1, 1, 0],
+              y: reduce ? -40 : "-65vh",
+              x: reduce ? 0 : f.drift,
+              scale: 1,
+            }}
+            transition={{ duration: reduce ? 1.2 : 3.2, ease: EASE_OUT }}
+          >
+            {f.emoji}
+          </motion.span>
+        ))}
+      </div>
 
       {/* Progreso */}
       <div className="absolute inset-x-0 bottom-0 z-40 h-1 bg-slate">
@@ -302,8 +478,8 @@ export function Presentation({
 
       {/* Controles: se ocultan cuando el ratón no se mueve */}
       <div
-        className={`absolute inset-x-0 bottom-1 z-40 flex items-end justify-between gap-3 p-4 transition-opacity duration-300 ${
-          idle ? "pointer-events-none opacity-0" : "opacity-100"
+        className={`absolute inset-x-0 bottom-1 z-[47] flex flex-wrap items-end justify-between gap-3 p-3 transition-opacity duration-300 sm:p-4 ${
+          hideControls ? "pointer-events-none opacity-0" : "opacity-100"
         }`}
       >
         <div className="flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
@@ -312,40 +488,82 @@ export function Presentation({
               Ejemplo con datos inventados
             </span>
           )}
-          {preview && !demo && (
+          {preview && !demo && !live && (
             <span className="chip bg-primary text-on-primary">
               Vista previa: los votantes aún no la ven
             </span>
           )}
+          {live && (
+            <span className="chip bg-primary text-on-primary">
+              <Radio size={14} aria-hidden />
+              {mode === "control" ? "En directo: todos ven lo que tú" : "En directo"}
+            </span>
+          )}
         </div>
+
+        {mode === "follow" && (
+          <div
+            className="order-last flex w-full justify-center gap-1.5 sm:order-none sm:w-auto"
+            onClick={(e) => e.stopPropagation()}
+            role="group"
+            aria-label="Reacciones"
+          >
+            {REACTIONS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                className="reaction-btn"
+                onClick={() => react(emoji)}
+                aria-label={`Reaccionar con ${emoji}`}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div
           className="flex items-center gap-1.5 rounded-md bg-surface/90 p-1.5 shadow-float backdrop-blur-[30px]"
           onClick={(e) => e.stopPropagation()}
         >
+          {mode !== "follow" && (
+            <>
+              <button
+                type="button"
+                className="btn btn-outline btn-icon"
+                onClick={() => go(-1)}
+                disabled={index === 0}
+                aria-label="Anterior"
+              >
+                <ChevronLeft size={20} aria-hidden />
+              </button>
+              <span className="tabular min-w-16 text-center text-[14px] font-bold">
+                {index + 1} / {slides.length}
+              </span>
+              <button
+                type="button"
+                className="btn btn-outline btn-icon"
+                onClick={() => go(1)}
+                disabled={index === slides.length - 1 && phase !== 1}
+                aria-label="Siguiente"
+              >
+                <ChevronRight size={20} aria-hidden />
+              </button>
+            </>
+          )}
           <button
             type="button"
             className="btn btn-outline btn-icon"
-            onClick={() => go(-1)}
-            disabled={index === 0}
-            aria-label="Anterior"
+            onClick={() => setSound(!sound)}
+            aria-pressed={sound}
+            aria-label={sound ? "Quitar el sonido" : "Poner el sonido"}
+            title={sound ? "Quitar el sonido" : "Poner el sonido"}
           >
-            <ChevronLeft size={20} aria-hidden />
-          </button>
-          <span className="tabular min-w-16 text-center text-[14px] font-bold">
-            {index + 1} / {slides.length}
-          </span>
-          <button
-            type="button"
-            className="btn btn-outline btn-icon"
-            onClick={() => go(1)}
-            disabled={index === slides.length - 1}
-            aria-label="Siguiente"
-          >
-            <ChevronRight size={20} aria-hidden />
+            {sound ? <Volume2 size={18} aria-hidden /> : <VolumeX size={18} aria-hidden />}
           </button>
           <button
             type="button"
-            className="btn btn-outline btn-icon"
+            className="btn btn-outline btn-icon hidden sm:inline-flex"
             onClick={toggleFullscreen}
             aria-label={fullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
             title="Pantalla completa (F)"
@@ -364,6 +582,67 @@ export function Presentation({
       </div>
     </div>
   );
+}
+
+function SlideView({
+  slide,
+  data,
+  phase,
+  mode,
+  sound,
+  reduce,
+  liveVote,
+  onRevealEnd,
+}: {
+  slide: Slide;
+  data: ShowData;
+  phase: Phase;
+  mode: PresentationMode;
+  sound: boolean;
+  reduce: boolean;
+  liveVote: GalaPoll["liveVote"];
+  onRevealEnd: () => void;
+}) {
+  const total = data.categories.length;
+  switch (slide.kind) {
+    case "intro":
+      return <IntroSlide data={data} mode={mode} reduce={reduce} />;
+    case "category":
+      return <CategorySlide category={slide.category} index={slide.index} total={total} reduce={reduce} />;
+    case "vote":
+      return (
+        <LiveVoteSlide
+          category={slide.category}
+          mode={mode}
+          liveVote={liveVote}
+          reduce={reduce}
+        />
+      );
+    case "nominees":
+      return (
+        <NomineesSlide
+          category={slide.category}
+          phase={phase}
+          onRevealEnd={onRevealEnd}
+          sound={sound}
+          reduce={reduce}
+        />
+      );
+    case "results":
+      return <ResultsSlide category={slide.category} reduce={reduce} />;
+    case "custom":
+      if (slide.slide.kind === "photos") return <PhotosSlide slide={slide.slide} reduce={reduce} />;
+      if (slide.slide.kind === "award") {
+        return <AwardSlide slide={slide.slide} phase={phase} sound={sound} reduce={reduce} />;
+      }
+      return <TextSlide slide={slide.slide} reduce={reduce} />;
+    case "final":
+      return <FinalSlide data={data} reduce={reduce} />;
+    case "porra":
+      return <PorraSlide entries={data.porra} players={data.porraPlayers} reduce={reduce} />;
+    case "outro":
+      return <OutroSlide data={data} reduce={reduce} />;
+  }
 }
 
 /* ───────────── Piezas ───────────── */
@@ -529,6 +808,23 @@ function PhotoWall({ photos, reduce }: { photos: string[]; reduce: boolean }) {
   );
 }
 
+/** Foto del álbum de fondo, oscurecida para que se lea el texto encima. */
+function Backdrop({ src, reduce }: { src: string | null; reduce: boolean }) {
+  if (!src) return null;
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt=""
+        draggable={false}
+        className={`h-full w-full object-cover opacity-30 ${reduce ? "" : "backdrop-drift"}`}
+      />
+      <div className="backdrop-shade absolute inset-0" />
+    </div>
+  );
+}
+
 function burstFrom(el: HTMLElement | undefined) {
   if (!el) return;
   const r = el.getBoundingClientRect();
@@ -547,22 +843,84 @@ function burstFrom(el: HTMLElement | undefined) {
   });
 }
 
+/** Ráfagas de confeti desde abajo y lluvia después. */
+function useCelebration(active: boolean, reduce: boolean) {
+  useEffect(() => {
+    if (reduce || !active) return;
+    const burst = (x: number, angle: number, count: number) =>
+      confetti({
+        particleCount: count,
+        angle,
+        spread: 70,
+        startVelocity: 64,
+        origin: { x, y: 0.95 },
+        colors: CONFETTI,
+        zIndex: 45,
+        disableForReducedMotion: true,
+      });
+    let frame = 0;
+    let rainUntil = 0;
+    const rain = () => {
+      if (performance.now() > rainUntil) return;
+      confetti({
+        particleCount: 2,
+        startVelocity: 0,
+        ticks: 320,
+        gravity: 0.55,
+        drift: Math.random() - 0.5,
+        origin: { x: Math.random(), y: -0.05 },
+        colors: CONFETTI,
+        scalar: 1.1,
+        zIndex: 45,
+        disableForReducedMotion: true,
+      });
+      frame = requestAnimationFrame(rain);
+    };
+    const timers = [
+      window.setTimeout(() => {
+        burst(0.08, 60, 120);
+        burst(0.92, 120, 120);
+      }, 550),
+      window.setTimeout(() => {
+        burst(0.25, 75, 70);
+        burst(0.75, 105, 70);
+      }, 1150),
+      window.setTimeout(() => {
+        rainUntil = performance.now() + 3200;
+        rain();
+      }, 1500),
+    ];
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      cancelAnimationFrame(frame);
+    };
+  }, [active, reduce]);
+}
+
 /* ───────────── Diapositivas ───────────── */
 
-function IntroSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
+function IntroSlide({
+  data,
+  mode,
+  reduce,
+}: {
+  data: ShowData;
+  mode: PresentationMode;
+  reduce: boolean;
+}) {
   const count = data.categories.length;
   const votes = data.categories.reduce((sum, c) => sum + c.totalVotes, 0);
   const stats = [
     { value: count, label: count === 1 ? "Premio" : "Premios" },
     { value: data.voterCount, label: data.voterCount === 1 ? "Votante" : "Votantes" },
-    { value: votes, label: votes === 1 ? "Voto" : "Votos" },
+    ...(mode === "follow" ? [] : [{ value: votes, label: votes === 1 ? "Voto" : "Votos" }]),
   ];
 
   return (
     <div className="stage-warm relative h-full overflow-hidden">
       <PhotoWall photos={data.photos} reduce={reduce} />
       <Embers count={28} reduce={reduce} />
-      <div className="relative flex h-full flex-col justify-between overflow-y-auto p-[6vmin]">
+      <div className="relative flex h-full flex-col justify-between overflow-y-auto p-[6vmin] pb-[16vmin]">
         <motion.div
           initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -575,7 +933,7 @@ function IntroSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
           <FadeIn reduce={reduce}>
             <Kicker>Empieza la gala</Kicker>
           </FadeIn>
-          <h1 className="title-serif mt-[2vmin] text-[clamp(64px,12vw,220px)] leading-[0.98] text-fg">
+          <h1 className="title-serif mt-[2vmin] text-[clamp(56px,12vw,220px)] leading-[0.98] text-fg">
             <MaskedWords text={data.eventName} delay={0.15} reduce={reduce} />
           </h1>
           <Sweep delay={0.85} reduce={reduce} />
@@ -602,7 +960,9 @@ function IntroSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
         </div>
         <FadeIn delay={2} reduce={reduce}>
           <p className="text-[15px] font-bold tracking-[0.06em] text-fg-mute uppercase">
-            Avanza con la flecha derecha, la barra espaciadora o un clic
+            {mode === "follow"
+              ? "Estás siguiendo la gala en directo. Reacciona con los botones de abajo"
+              : "Avanza con la flecha derecha, la barra espaciadora o un clic"}
           </p>
         </FadeIn>
       </div>
@@ -623,6 +983,7 @@ function CategorySlide({
 }) {
   return (
     <div className="relative h-full overflow-hidden">
+      <Backdrop src={c.background} reduce={reduce} />
       {/* Número del premio, enorme y en contorno */}
       <motion.span
         aria-hidden
@@ -635,7 +996,7 @@ function CategorySlide({
       </motion.span>
 
       <div
-        className={`relative grid h-full items-center gap-[6vmin] overflow-y-auto p-[6vmin] ${
+        className={`relative grid h-full items-center gap-[6vmin] overflow-y-auto p-[6vmin] pb-[14vmin] ${
           c.image ? "lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]" : ""
         }`}
       >
@@ -643,9 +1004,10 @@ function CategorySlide({
           <FadeIn reduce={reduce}>
             <Kicker>
               Premio {index + 1} de {total}
+              {c.liveVote ? " · Se vota ahora" : ""}
             </Kicker>
           </FadeIn>
-          <h2 className="title-serif mt-[2vmin] text-[clamp(52px,8.5vw,160px)] leading-[0.98]">
+          <h2 className="title-serif mt-[2vmin] text-[clamp(48px,8.5vw,160px)] leading-[0.98]">
             <MaskedWords text={c.title} delay={0.1} reduce={reduce} />
           </h2>
           <Sweep delay={0.55} reduce={reduce} />
@@ -661,6 +1023,18 @@ function CategorySlide({
               {plural(c.nominees.length, "nominado", "nominados")}
             </p>
           </FadeIn>
+          {c.presenter && (
+            <FadeIn delay={1.25} reduce={reduce}>
+              <p className="mt-[3vmin] inline-flex flex-wrap items-baseline gap-x-3 rounded-md border-l-4 border-primary bg-surface/80 px-5 py-3">
+                <span className="text-[clamp(13px,1.2vw,18px)] font-extrabold tracking-[0.06em] text-primary uppercase">
+                  Entrega el premio
+                </span>
+                <span className="font-serif text-[clamp(24px,2.6vw,44px)] leading-none text-fg">
+                  {c.presenter}
+                </span>
+              </p>
+            </FadeIn>
+          )}
         </div>
         {c.image && (
           <motion.div
@@ -679,94 +1053,312 @@ function CategorySlide({
   );
 }
 
+/** Votación en directo: en la pantalla grande, QR y recuento; en el móvil, votar. */
+function LiveVoteSlide({
+  category: c,
+  mode,
+  liveVote,
+  reduce,
+}: {
+  category: ShowCategory;
+  mode: PresentationMode;
+  liveVote: GalaPoll["liveVote"];
+  reduce: boolean;
+}) {
+  const origin = useOrigin();
+  const status = liveVote?.categoryId === c.id ? liveVote : null;
+  const [mine, setMine] = useState<string | null>(null);
+  const [sending, setSending] = useState<string | null>(null);
+  const picked = mine ?? status?.mine ?? null;
+  const [boxRef, box] = useElementSize<HTMLDivElement>();
+  const canVote = mode === "follow";
+  const layout = box
+    ? fitCards(c.nominees.length, box.w, box.h, "none", Math.min(canVote ? 260 : 220, box.h * 0.6))
+    : null;
+
+  async function vote(n: ShowNominee) {
+    if (!canVote || sending || n.id === picked) return;
+    setSending(n.id);
+    const result = await castVote(c.id, n.id);
+    setSending(null);
+    if (result.ok) {
+      setMine(n.id);
+      toast.success(picked ? `Voto cambiado a ${n.name}` : `Has votado a ${n.name}`);
+    } else {
+      toast.error(result.error);
+    }
+  }
+
+  return (
+    <div
+      className="relative flex h-full flex-col gap-[3vmin] p-[5vmin] pb-[16vmin] lg:flex-row lg:items-center"
+      onClick={(e) => canVote && e.stopPropagation()}
+    >
+      <div className="shrink-0 lg:w-[38%]">
+        <FadeIn reduce={reduce}>
+          <Kicker>{c.title}</Kicker>
+        </FadeIn>
+        <h2 className="title-serif mt-[1.5vmin] text-[clamp(40px,6vw,110px)] leading-[0.98]">
+          <MaskedWords text={canVote ? "Vota ahora" : "Vota desde el móvil"} delay={0.1} reduce={reduce} />
+        </h2>
+        <FadeIn delay={0.5} reduce={reduce}>
+          <p className="mt-[2vmin] text-[clamp(16px,1.6vw,26px)] text-fg" aria-live="polite">
+            {status ? (
+              <>
+                Han votado{" "}
+                <b className="font-serif text-[1.5em] leading-none font-normal text-primary tabular">
+                  {status.voters}
+                </b>{" "}
+                de {status.total}
+              </>
+            ) : mode === "local" ? (
+              "La votación se abre cuando la gala esté en directo."
+            ) : (
+              "Abriendo la votación…"
+            )}
+          </p>
+          {canVote && (
+            <p className="mt-2 text-[16px] text-fg-mute">
+              {picked ? "Tu voto está guardado. Puedes cambiarlo hasta que se cierre." : "Toca la foto de tu favorito."}
+            </p>
+          )}
+        </FadeIn>
+        {!canVote && origin && (
+          <FadeIn delay={0.8} reduce={reduce} className="mt-[3vmin] hidden items-center gap-5 sm:flex">
+            <QrCode
+              text={`${origin}/presentacion`}
+              size="min(26vh, 240px)"
+              label="Código QR para abrir la gala en el móvil"
+            />
+            <p className="max-w-[18ch] text-[clamp(15px,1.3vw,20px)] leading-snug text-fg-mute">
+              Escanéalo si aún no tienes la gala abierta en el móvil.
+            </p>
+          </FadeIn>
+        )}
+      </div>
+
+      <div ref={boxRef} className="relative min-h-0 flex-1 p-2" style={{ overflowY: layout?.scroll ? "auto" : "visible" }}>
+        {layout && (
+          <ul
+            className={`grid justify-center ${layout.scroll ? "" : "h-full content-center"}`}
+            style={{
+              gridTemplateColumns: `repeat(${layout.cols}, ${layout.size}px)`,
+              columnGap: layout.gapX,
+              rowGap: layout.gapY,
+            }}
+          >
+            {c.nominees.map((n, i) => {
+              const isPicked = picked === n.id;
+              const isSending = sending === n.id;
+              const Frame = canVote ? "button" : "div";
+              return (
+                <motion.li
+                  key={n.id}
+                  className="award-card"
+                  data-state={isPicked ? "picked" : "idle"}
+                  style={{ width: layout.size }}
+                  initial={reduce ? { opacity: 0 } : { opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.2 + i * 0.05, duration: 0.5, ease: EASE_OUT }}
+                >
+                  <Frame
+                    {...(canVote
+                      ? {
+                          type: "button" as const,
+                          onClick: () => vote(n),
+                          disabled: sending !== null,
+                          "aria-pressed": isPicked,
+                          "aria-label": isPicked ? `Tu voto: ${n.name}` : `Votar a ${n.name}`,
+                        }
+                      : {})}
+                    className="award-frame"
+                  >
+                    <span className="award-media block">
+                      <AwardImage src={n.image} name={n.name} eager />
+                    </span>
+                    <span
+                      className="award-bar"
+                      style={{ minHeight: layout.barH, fontSize: layout.barFont }}
+                    >
+                      {isSending ? (
+                        <LoaderCircle size={16} className="animate-spin" aria-hidden />
+                      ) : isPicked ? (
+                        <>
+                          <Check size={16} strokeWidth={3} aria-hidden />
+                          Tu voto
+                        </>
+                      ) : canVote ? (
+                        "Votar"
+                      ) : (
+                        "Nominado"
+                      )}
+                    </span>
+                  </Frame>
+                  <p
+                    className={`award-title ${layout.nameLines === 2 ? "line-clamp-2" : "truncate"}`}
+                    style={{ fontSize: layout.nameFont, marginTop: 8 }}
+                  >
+                    {n.name}
+                  </p>
+                </motion.li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function NomineesSlide({
   category: c,
   phase,
   onRevealEnd,
+  sound,
   reduce,
 }: {
   category: ShowCategory;
   phase: Phase;
   onRevealEnd: () => void;
+  sound: boolean;
   reduce: boolean;
 }) {
-  const winners = useMemo(() => winnersOf(c), [c]);
+  const style = c.revealStyle;
+  const winners = winnersOf(c);
   // Se apagan primero los menos votados. Los ganadores nunca se apagan.
   // Sin votos no hay eliminación: el premio queda desierto.
-  const losers = useMemo(
-    () =>
-      winners.length === 0
-        ? []
-        : c.nominees
-            .map((n, position) => ({ n, position }))
-            .filter(({ n }) => !winners.includes(n))
-            .sort((a, b) => a.n.votes - b.n.votes || b.position - a.position)
-            .map(({ n }) => n.id),
-    [c, winners],
-  );
+  const loserIds =
+    winners.length === 0
+      ? []
+      : c.nominees
+          .map((n, position) => ({ n, position }))
+          .filter(({ n }) => !winners.includes(n))
+          .sort((a, b) => a.n.votes - b.n.votes || b.position - a.position)
+          .map(({ n }) => n.id);
+  const losers = loserIds;
+  // El destape solo se reinicia si cambian los votos de verdad, no cada vez
+  // que llegan los mismos datos desde el servidor: el efecto depende del texto.
+  const plan = JSON.stringify([loserIds, winners.map((w) => w.id)]);
+  // Podio: todos fuera de golpe menos los dos mejores, que salen de uno en uno.
+  const bulk = style === "podium" ? Math.max(0, losers.length - 2) : 0;
   const [gone, setGone] = useState(0);
   const [crowned, setCrowned] = useState(false);
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
   const cardRefs = useRef(new Map<string, HTMLElement>());
   const [boxRef, box] = useElementSize<HTMLDivElement>();
+  const latest = useRef({ sound, onRevealEnd });
+  useEffect(() => {
+    latest.current = { sound, onRevealEnd };
+  });
 
   useEffect(() => {
     if (phase !== 1) return;
+    const [losers, winnerIds] = JSON.parse(plan) as [string[], string[]];
+    const bulk = style === "podium" ? Math.max(0, losers.length - 2) : 0;
     const timers: number[] = [];
-    // Rápido al principio; los dos últimos se hacen esperar.
-    const quick = Math.max(300, Math.min(900, 5200 / Math.max(1, losers.length)));
-    let t = 900;
-    losers.forEach((_, k) => {
-      const fromEnd = losers.length - k;
-      if (k > 0) t += fromEnd === 1 ? 2000 : fromEnd === 2 ? 1300 : quick;
-      timers.push(window.setTimeout(() => setGone(k + 1), t));
-    });
-    if (losers.length === 0) t = 400;
-    if (winners.length > 0) {
-      timers.push(
-        window.setTimeout(() => {
-          setCrowned(true);
-          if (!reduce) burstFrom(cardRefs.current.get(winners[0].id));
-        }, t + 900),
-      );
-    }
-    timers.push(
-      window.setTimeout(
-        () => {
-          const el = winners[0] && cardRefs.current.get(winners[0].id);
-          if (el) {
-            const r = el.getBoundingClientRect();
-            setOrigin({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-          }
-          onRevealEnd();
-        },
-        t + (winners.length > 0 ? 3200 : 700),
-      ),
-    );
-    return () => timers.forEach((id) => window.clearTimeout(id));
-  }, [phase, losers, winners, onRevealEnd, reduce]);
+    const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
+    const play = (fn: () => void) => {
+      if (latest.current.sound) fn();
+    };
+    let t: number;
 
-  const removedCount = phase === 2 ? losers.length : phase === 1 ? gone : 0;
+    if (style === "direct" || losers.length === 0) {
+      // Directo: un redoble y el ganador.
+      t = winnerIds.length > 0 ? 2600 : 400;
+    } else if (style === "podium") {
+      t = 800;
+      if (bulk > 0) {
+        at(t, () => {
+          setGone(bulk);
+          play(tick);
+        });
+      }
+      for (let k = bulk; k < losers.length; k++) {
+        t += bulk > 0 || k > bulk ? 2000 : 0;
+        const value = k + 1;
+        at(t, () => {
+          setGone(value);
+          play(tick);
+        });
+      }
+    } else {
+      // Rápido al principio; los dos últimos se hacen esperar.
+      const quick = Math.max(300, Math.min(900, 5200 / Math.max(1, losers.length)));
+      t = 900;
+      losers.forEach((_, k) => {
+        const fromEnd = losers.length - k;
+        if (k > 0) t += fromEnd === 1 ? 2000 : fromEnd === 2 ? 1300 : quick;
+        at(t, () => {
+          setGone(k + 1);
+          play(tick);
+        });
+      });
+    }
+
+    const hasWinner = winnerIds.length > 0;
+    let stopRoll = () => {};
+    if (latest.current.sound && hasWinner) stopRoll = drumroll((t + 900) / 1000);
+
+    if (hasWinner) {
+      at(t + 900, () => {
+        stopRoll();
+        setCrowned(true);
+        play(fanfare);
+        if (!reduce) burstFrom(cardRefs.current.get(winnerIds[0]));
+      });
+    }
+    at(t + (hasWinner ? 3200 : 700), () => {
+      const el = hasWinner ? cardRefs.current.get(winnerIds[0]) : undefined;
+      if (el) {
+        const r = el.getBoundingClientRect();
+        setOrigin({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      }
+      latest.current.onRevealEnd();
+    });
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+      stopRoll();
+    };
+  }, [phase, plan, reduce, style]);
+
+  const isCrowned = crowned || phase === 2;
+  let removedCount = phase === 2 ? losers.length : phase === 1 ? gone : 0;
+  if (style === "direct" && isCrowned) removedCount = losers.length;
   const removed = new Set(losers.slice(0, removedCount));
   const remaining = c.nominees.length - removed.size;
-  const isCrowned = crowned || phase === 2;
   const deserted = winners.length === 0 && phase >= 1;
   const finalists =
-    phase === 1 && !isCrowned && losers.length > 0 && remaining === winners.length + 1;
+    style === "eliminate" &&
+    phase === 1 &&
+    !isCrowned &&
+    losers.length > 0 &&
+    remaining === winners.length + 1;
+
+  /** Puesto en el podio de un nominado que ya ha salido. */
+  function placeOf(id: string) {
+    if (style !== "podium") return null;
+    const k = losers.indexOf(id);
+    if (k < bulk || !removed.has(id)) return null;
+    return losers.length - k === 2 ? "Tercero" : "Segundo";
+  }
 
   let heading = "Y el premio es para…";
   if (phase === 0) heading = "Los nominados";
   else if (deserted) heading = "Sin votos";
   else if (isCrowned) heading = winners.length > 1 ? "¡Empate!" : "¡Tenemos ganador!";
+  else if (style === "podium" && removedCount > bulk) {
+    heading = losers.length - removedCount === 0 ? "Segundo puesto" : "Tercer puesto";
+  } else if (style === "podium" && removedCount === bulk && bulk > 0) heading = "El podio";
   else if (finalists) heading = remaining === 2 ? "Mano a mano" : "Los finalistas";
 
-  const showCounter = phase === 1 && !isCrowned && !deserted && losers.length > 0;
+  const showCounter =
+    style === "eliminate" && phase === 1 && !isCrowned && !deserted && losers.length > 0;
   const layout = box
     ? fitCards(c.nominees.length, box.w, box.h, "auto", Math.min(440, box.h * 0.62))
     : null;
 
   return (
-    <div className="relative flex h-full flex-col p-[5vmin] pb-[10vmin]">
+    <div className="relative flex h-full flex-col p-[5vmin] pb-[14vmin]">
       <motion.div
         aria-hidden
         className="vignette pointer-events-none absolute inset-0"
@@ -832,17 +1424,28 @@ function NomineesSlide({
           >
             {c.nominees.map((n, i) => {
               const won = isCrowned && winners.includes(n);
-              const out = removed.has(n.id) || deserted;
-              const state = won ? "winner" : out ? "out" : finalists ? "finalist" : "idle";
+              const place = placeOf(n.id);
+              const out = (removed.has(n.id) && !place) || deserted;
+              const state = won
+                ? "winner"
+                : place
+                  ? "placed"
+                  : out
+                    ? "out"
+                    : finalists
+                      ? "finalist"
+                      : "idle";
               const label = won
                 ? "Ganador"
-                : out
-                  ? deserted
-                    ? "Sin votos"
-                    : "Fuera"
-                  : finalists
-                    ? "Finalista"
-                    : "Nominado";
+                : place
+                  ? place
+                  : out
+                    ? deserted
+                      ? "Sin votos"
+                      : "Fuera"
+                    : finalists
+                      ? "Finalista"
+                      : "Nominado";
               return (
                 <motion.li
                   key={n.id}
@@ -911,56 +1514,7 @@ function WinnerReveal({
   origin: { x: number; y: number } | null;
   reduce: boolean;
 }) {
-  useEffect(() => {
-    if (reduce || winners.length === 0) return;
-    const burst = (x: number, angle: number, count: number) =>
-      confetti({
-        particleCount: count,
-        angle,
-        spread: 70,
-        startVelocity: 64,
-        origin: { x, y: 0.95 },
-        colors: CONFETTI,
-        zIndex: 45,
-        disableForReducedMotion: true,
-      });
-    let frame = 0;
-    let rainUntil = 0;
-    const rain = () => {
-      if (performance.now() > rainUntil) return;
-      confetti({
-        particleCount: 2,
-        startVelocity: 0,
-        ticks: 320,
-        gravity: 0.55,
-        drift: Math.random() - 0.5,
-        origin: { x: Math.random(), y: -0.05 },
-        colors: CONFETTI,
-        scalar: 1.1,
-        zIndex: 45,
-        disableForReducedMotion: true,
-      });
-      frame = requestAnimationFrame(rain);
-    };
-    const timers = [
-      window.setTimeout(() => {
-        burst(0.08, 60, 120);
-        burst(0.92, 120, 120);
-      }, 550),
-      window.setTimeout(() => {
-        burst(0.25, 75, 70);
-        burst(0.75, 105, 70);
-      }, 1150),
-      window.setTimeout(() => {
-        rainUntil = performance.now() + 3200;
-        rain();
-      }, 1500),
-    ];
-    return () => {
-      timers.forEach((t) => window.clearTimeout(t));
-      cancelAnimationFrame(frame);
-    };
-  }, [reduce, winners.length]);
+  useCelebration(winners.length > 0, reduce);
 
   if (winners.length === 0) {
     return (
@@ -981,6 +1535,7 @@ function WinnerReveal({
   const at = origin ? `${origin.x}px ${origin.y}px` : "50% 55%";
   const tie = winners.length > 1;
   const single = winners[0];
+  const quotes = winners.flatMap((w) => w.reasons).slice(0, 3);
 
   return (
     <motion.div
@@ -989,13 +1544,14 @@ function WinnerReveal({
       animate={reduce ? { opacity: 1 } : { clipPath: `circle(150% at ${at})` }}
       transition={{ duration: reduce ? 0.4 : 1, ease: EASE_IN_OUT }}
     >
+      <Backdrop src={c.background} reduce={reduce} />
       {!reduce && (
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="light-rays top-1/2 left-1/2 lg:left-[30%]" />
         </div>
       )}
       <Embers count={32} reduce={reduce} />
-      <div className="relative grid h-full items-center gap-[6vmin] overflow-y-auto p-[6vmin] pb-[12vmin] lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <div className="relative grid h-full items-center gap-[6vmin] overflow-y-auto p-[6vmin] pb-[14vmin] lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <div className="relative flex items-start justify-center gap-[2.5vmin] pt-6">
           {winners.slice(0, 3).map((w, i) => (
             <motion.div
@@ -1019,7 +1575,7 @@ function WinnerReveal({
           <FadeIn delay={0.5} reduce={reduce}>
             <Kicker>{tie ? `Empate en ${c.title}` : `Se lleva ${c.title}`}</Kicker>
           </FadeIn>
-          <h2 className="title-serif mt-[2vmin] text-[clamp(52px,9vw,170px)] leading-[0.98] text-fg">
+          <h2 className="title-serif mt-[2vmin] text-[clamp(48px,9vw,170px)] leading-[0.98] text-fg">
             <MaskedWords
               text={joinNames(winners.map((w) => w.name))}
               delay={0.6}
@@ -1034,13 +1590,29 @@ function WinnerReveal({
               </p>
             </FadeIn>
           )}
-          <FadeIn delay={1.4} reduce={reduce}>
-            <p className="chip mt-[3vmin] min-h-11 bg-primary px-4 text-[16px] text-on-primary tabular">
-              <CountUp to={single.votes} delay={1.5} duration={1} reduce={reduce} />
-              {single.votes === 1 ? " voto" : " votos"} de {c.totalVotes}
-              {tie ? " cada uno" : ""}
-            </p>
-          </FadeIn>
+          {!c.hideVotes && (
+            <FadeIn delay={1.4} reduce={reduce}>
+              <p className="chip mt-[3vmin] min-h-11 bg-primary px-4 text-[16px] text-on-primary tabular">
+                <CountUp to={single.votes} delay={1.5} duration={1} reduce={reduce} />
+                {single.votes === 1 ? " voto" : " votos"} de {c.totalVotes}
+                {tie ? " cada uno" : ""}
+              </p>
+            </FadeIn>
+          )}
+          {quotes.length > 0 && (
+            <FadeIn delay={2} reduce={reduce}>
+              <p className="mt-[3vmin] text-[clamp(13px,1.2vw,18px)] font-extrabold tracking-[0.06em] text-primary uppercase">
+                Lo que dijisteis
+              </p>
+              <ul className="mt-2 max-w-[46ch] space-y-1.5">
+                {quotes.map((q, i) => (
+                  <li key={i} className="font-serif text-[clamp(18px,1.8vw,30px)] leading-snug text-fg">
+                    «{q}»
+                  </li>
+                ))}
+              </ul>
+            </FadeIn>
+          )}
         </div>
       </div>
     </motion.div>
@@ -1069,7 +1641,7 @@ function ResultsSlide({
   const gapY = Math.round(rowH * 0.22);
 
   return (
-    <div className="flex h-full flex-col p-[6vmin] pb-[11vmin]">
+    <div className="flex h-full flex-col p-[6vmin] pb-[14vmin]">
       <FadeIn reduce={reduce}>
         <Kicker>{c.title}</Kicker>
         <h2 className="title-serif mt-[1.5vmin] text-[clamp(36px,5vw,75px)] leading-[1.05]">
@@ -1154,13 +1726,201 @@ function ResultsSlide({
   );
 }
 
+/** Diapositiva de texto: una pausa, un brindis, un aviso. */
+function TextSlide({ slide, reduce }: { slide: ShowSlide; reduce: boolean }) {
+  return (
+    <div className="stage-warm relative h-full overflow-hidden">
+      <Embers count={20} reduce={reduce} />
+      <div
+        className={`relative grid h-full items-center gap-[6vmin] overflow-y-auto p-[6vmin] pb-[14vmin] ${
+          slide.image ? "lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]" : ""
+        }`}
+      >
+        <div>
+          <h2 className="title-serif text-[clamp(52px,9vw,170px)] leading-[0.98]">
+            <MaskedWords text={slide.title} delay={0.1} reduce={reduce} />
+          </h2>
+          <Sweep delay={0.6} reduce={reduce} />
+          {slide.body && (
+            <FadeIn delay={0.8} reduce={reduce}>
+              <p className="mt-[3vmin] max-w-[40ch] text-[clamp(18px,2vw,32px)] leading-snug whitespace-pre-line text-fg">
+                {slide.body}
+              </p>
+            </FadeIn>
+          )}
+        </div>
+        {slide.image && (
+          <motion.div
+            initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ delay: 0.3, duration: 0.9, ease: EASE_OUT }}
+          >
+            <div className="award-media kenburns mx-auto size-[min(62vh,80vw)] rounded-md shadow-glow lg:size-[min(70vh,38vw)]">
+              <AwardImage src={slide.image} name={slide.title} eager />
+            </div>
+          </motion.div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Pase de fotos de una carpeta del álbum, una cada pocos segundos. */
+function PhotosSlide({ slide, reduce }: { slide: ShowSlide; reduce: boolean }) {
+  const [shown, setShown] = useState(0);
+  const count = slide.photos.length;
+
+  useEffect(() => {
+    if (count < 2) return;
+    const id = window.setInterval(() => setShown((i) => (i + 1) % count), 4500);
+    return () => window.clearInterval(id);
+  }, [count]);
+
+  return (
+    <div className="relative h-full overflow-hidden bg-bg">
+      <AnimatePresence initial={false}>
+        {count > 0 && (
+          <motion.div
+            key={shown}
+            className="absolute inset-0"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 1.2, ease: "easeInOut" }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={slide.photos[shown]}
+              alt=""
+              aria-hidden
+              className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl"
+            />
+            <motion.img
+              src={slide.photos[shown]}
+              alt=""
+              className="absolute inset-0 h-full w-full object-contain"
+              initial={reduce ? false : { scale: 1.06 }}
+              animate={{ scale: 1 }}
+              transition={{ duration: 5, ease: "linear" }}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <div className="photos-shade absolute inset-0" />
+      <div className="absolute inset-x-0 bottom-0 p-[6vmin] pb-[14vmin]">
+        <FadeIn reduce={reduce}>
+          <Kicker>{count ? plural(count, "foto", "fotos") : "Álbum"}</Kicker>
+        </FadeIn>
+        <h2 className="title-serif mt-[1.5vmin] text-[clamp(44px,7vw,130px)] leading-[0.98]">
+          <MaskedWords text={slide.title} delay={0.1} reduce={reduce} />
+        </h2>
+        {slide.body && (
+          <FadeIn delay={0.6} reduce={reduce}>
+            <p className="mt-[2vmin] max-w-[44ch] text-[clamp(17px,1.8vw,28px)] leading-snug text-fg">
+              {slide.body}
+            </p>
+          </FadeIn>
+        )}
+        {count === 0 && (
+          <p className="mt-[2vmin] text-[clamp(16px,1.6vw,24px)] text-fg-mute">
+            Esta carpeta todavía no tiene fotos.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Premio especial: lo decide quien organiza, sin votación. */
+function AwardSlide({
+  slide,
+  phase,
+  sound,
+  reduce,
+}: {
+  slide: ShowSlide;
+  phase: Phase;
+  sound: boolean;
+  reduce: boolean;
+}) {
+  const revealed = phase >= 1;
+  const soundRef = useRef(sound);
+  useEffect(() => {
+    soundRef.current = sound;
+  });
+  useEffect(() => {
+    if (phase === 1 && soundRef.current) fanfare();
+  }, [phase]);
+  useCelebration(revealed, reduce);
+
+  return (
+    <div className={`relative h-full overflow-hidden ${revealed ? "stage-warm" : ""}`}>
+      {revealed && !reduce && (
+        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="light-rays top-1/2 left-1/2 lg:left-[30%]" />
+        </div>
+      )}
+      <Embers count={revealed ? 32 : 16} reduce={reduce} />
+      <div
+        className={`relative grid h-full items-center gap-[6vmin] overflow-y-auto p-[6vmin] pb-[14vmin] ${
+          revealed && slide.image ? "lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]" : ""
+        }`}
+      >
+        {revealed && slide.image && (
+          <motion.div
+            className="award-card mx-auto w-full max-w-[min(56vh,100%)]"
+            data-state="winner"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: 30 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ delay: 0.3, duration: 0.9, ease: EASE_OUT }}
+          >
+            <div className="award-frame">
+              <div className="award-media">
+                <AwardImage src={slide.image} name={slide.winnerName} eager />
+              </div>
+              <div className="award-bar text-[clamp(15px,1.5vw,22px)]">Premio especial</div>
+            </div>
+          </motion.div>
+        )}
+        <div key={revealed ? "won" : "intro"}>
+          <FadeIn reduce={reduce}>
+            <Kicker>{revealed ? `Se lleva ${slide.title}` : "Premio especial"}</Kicker>
+          </FadeIn>
+          <h2 className="title-serif mt-[2vmin] text-[clamp(48px,9vw,170px)] leading-[0.98]">
+            <MaskedWords
+              text={revealed ? slide.winnerName : slide.title}
+              delay={0.15}
+              reduce={reduce}
+            />
+          </h2>
+          <Sweep delay={0.6} reduce={reduce} />
+          {slide.body && (
+            <FadeIn delay={0.8} reduce={reduce}>
+              <p className="mt-[3vmin] max-w-[42ch] text-[clamp(18px,1.9vw,30px)] leading-snug whitespace-pre-line text-fg">
+                {slide.body}
+              </p>
+            </FadeIn>
+          )}
+          {!revealed && (
+            <FadeIn delay={1.1} reduce={reduce}>
+              <p className="mt-[3vmin] text-[clamp(14px,1.3vw,20px)] font-extrabold tracking-[0.06em] text-fg-mute uppercase">
+                Sin votación: lo decide la organización
+              </p>
+            </FadeIn>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function FinalSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
   const [boxRef, box] = useElementSize<HTMLDivElement>();
   const n = data.categories.length;
   const layout = box ? fitCards(n, box.w, box.h, "always", Math.min(380, box.h * 0.6)) : null;
 
   return (
-    <div className="flex h-full flex-col p-[5vmin] pb-[10vmin]">
+    <div className="flex h-full flex-col p-[5vmin] pb-[14vmin]">
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
         <h2 className="title-serif text-[clamp(44px,6.5vw,120px)] leading-[0.98]">
           <MaskedWords text="Palmarés" reduce={reduce} />
@@ -1232,6 +1992,70 @@ function FinalSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
   );
 }
 
+/** La porra: quién acertó más ganadores. */
+function PorraSlide({
+  entries,
+  players,
+  reduce,
+}: {
+  entries: PorraEntry[];
+  players: number;
+  reduce: boolean;
+}) {
+  const best = entries[0]?.points ?? 0;
+  const champions = best > 0 ? entries.filter((e) => e.points === best) : [];
+  const top = entries.slice(0, 8);
+  useCelebration(champions.length > 0, reduce);
+
+  return (
+    <div className="stage-warm relative h-full overflow-hidden">
+      <Embers count={24} reduce={reduce} />
+      <div className="relative grid h-full items-center gap-[6vmin] overflow-y-auto p-[6vmin] pb-[14vmin] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div>
+          <FadeIn reduce={reduce}>
+            <Kicker>La porra · {plural(players, "jugador", "jugadores")}</Kicker>
+          </FadeIn>
+          <h2 className="title-serif mt-[2vmin] text-[clamp(44px,7vw,130px)] leading-[0.98]">
+            <MaskedWords
+              text={champions.length > 1 ? "Pitonisos del año" : "Pitoniso del año"}
+              delay={0.1}
+              reduce={reduce}
+            />
+          </h2>
+          <Sweep delay={0.6} reduce={reduce} />
+          <FadeIn delay={0.9} reduce={reduce}>
+            <p className="mt-[3vmin] font-serif text-[clamp(40px,6vw,110px)] leading-none text-primary">
+              {champions.length ? joinNames(champions.map((c) => c.name)) : "Nadie acertó"}
+            </p>
+            {champions.length > 0 && (
+              <p className="mt-3 text-[clamp(16px,1.6vw,26px)] text-fg">
+                {plural(best, "acierto", "aciertos")}
+              </p>
+            )}
+          </FadeIn>
+        </div>
+        {top.length > 0 && (
+          <ol className="space-y-[1.4vmin]">
+            {top.map((e, i) => (
+              <motion.li
+                key={e.name}
+                className="grid grid-cols-[2.2em_minmax(0,1fr)_auto] items-center gap-4 rounded-md bg-surface/80 px-5 py-[1.4vmin] text-[clamp(16px,1.6vw,26px)]"
+                initial={reduce ? { opacity: 0 } : { opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 1 + i * 0.08, duration: 0.5, ease: EASE_OUT }}
+              >
+                <span className="font-serif text-primary tabular">{i + 1}</span>
+                <span className="truncate font-extrabold uppercase">{e.name}</span>
+                <span className="font-serif text-[1.3em] leading-none text-fg tabular">{e.points}</span>
+              </motion.li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function OutroSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
   // Fuegos artificiales de despedida durante unos segundos.
   useEffect(() => {
@@ -1260,7 +2084,7 @@ function OutroSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
     <div className="stage-warm relative h-full overflow-hidden">
       <PhotoWall photos={data.photos} reduce={reduce} />
       <Embers count={36} reduce={reduce} />
-      <div className="relative grid h-full place-items-center overflow-y-auto p-[6vmin] text-center">
+      <div className="relative grid h-full place-items-center overflow-y-auto p-[6vmin] pb-[14vmin] text-center">
         <div className="flex flex-col items-center">
           <motion.div
             initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.6, rotate: -8 }}

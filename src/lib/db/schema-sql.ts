@@ -104,4 +104,90 @@ CREATE UNIQUE INDEX IF NOT EXISTS album_folders_name_idx ON album_folders (lower
 ALTER TABLE photos ADD COLUMN IF NOT EXISTS folder_id uuid REFERENCES album_folders(id) ON DELETE SET NULL;
 
 CREATE INDEX IF NOT EXISTS photos_folder_idx ON photos (folder_id);
+
+-- ───── Gala en directo ─────
+-- gala_live: los móviles siguen la diapositiva que marca el admin (gala_key y
+-- gala_step). gala_version sube con cada cambio para ordenar las órdenes.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS gala_live boolean NOT NULL DEFAULT false;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS gala_key text NOT NULL DEFAULT 'intro';
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS gala_step integer NOT NULL DEFAULT 0;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS gala_version integer NOT NULL DEFAULT 0;
+-- Nominaciones abiertas: el grupo propone nominados y categorías.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS proposals_open boolean NOT NULL DEFAULT false;
+
+-- ───── Categorías a medida para la gala ─────
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS presenter text NOT NULL DEFAULT '';
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS reveal_style text NOT NULL DEFAULT 'eliminate'
+  CHECK (reveal_style IN ('eliminate', 'direct', 'podium'));
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS hide_votes boolean NOT NULL DEFAULT false;
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS notes text NOT NULL DEFAULT '';
+-- Votación en directo: no sale en Votar, se vota en mitad de la gala.
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS live_vote boolean NOT NULL DEFAULT false;
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS background_photo_id uuid REFERENCES photos(id) ON DELETE SET NULL;
+-- Orden en la gala (puede ser distinto del orden de la votación).
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS gala_position integer;
+UPDATE categories SET gala_position = position WHERE gala_position IS NULL;
+
+-- Nominados que son fotos del álbum (para «Foto del año»).
+ALTER TABLE nominees ADD COLUMN IF NOT EXISTS photo_id uuid REFERENCES photos(id) ON DELETE CASCADE;
+
+-- Un «por qué» opcional y anónimo con cada voto.
+ALTER TABLE votes ADD COLUMN IF NOT EXISTS reason text;
+
+-- La porra: quién crees que ganará (aparte de a quién votas).
+CREATE TABLE IF NOT EXISTS predictions (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  category_id uuid NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  nominee_id uuid NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, category_id),
+  FOREIGN KEY (nominee_id, category_id) REFERENCES nominees (id, category_id) ON DELETE CASCADE
+);
+
+-- Propuestas del grupo: un nominado para una categoría o una categoría nueva.
+CREATE TABLE IF NOT EXISTS proposals (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('nominee', 'category')),
+  category_id uuid REFERENCES categories(id) ON DELETE CASCADE,
+  title text NOT NULL,
+  reason text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS proposals_status_idx ON proposals (status, created_at);
+
+-- Diapositivas propias de la gala: texto, pase de fotos o premio especial.
+CREATE TABLE IF NOT EXISTS gala_slides (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  kind text NOT NULL CHECK (kind IN ('text', 'photos', 'award')),
+  title text NOT NULL,
+  body text NOT NULL DEFAULT '',
+  folder_id uuid REFERENCES album_folders(id) ON DELETE SET NULL,
+  image_id uuid REFERENCES images(id) ON DELETE SET NULL,
+  winner_name text NOT NULL DEFAULT '',
+  gala_position integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Reacciones que se lanzan desde el móvil durante la gala.
+CREATE TABLE IF NOT EXISTS gala_reactions (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS gala_reactions_user_idx ON gala_reactions (user_id, created_at DESC);
+
+-- Ediciones pasadas: resultados guardados al empezar otra edición.
+-- image_ids evita que se borren las fotos que salen en el histórico.
+CREATE TABLE IF NOT EXISTS editions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  data jsonb NOT NULL,
+  image_ids uuid[] NOT NULL DEFAULT '{}',
+  closed_at timestamptz NOT NULL DEFAULT now()
+);
 `;

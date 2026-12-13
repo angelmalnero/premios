@@ -4,14 +4,25 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser, hashPassword } from "@/lib/auth";
-import { isUuid } from "@/lib/data";
-import { getDb, schema, type Database } from "@/lib/db";
+import { buildEditionSnapshot, isUuid } from "@/lib/data";
+import { deleteUnusedImages, nextGalaPosition } from "@/lib/admin-helpers";
+import { getDb, schema } from "@/lib/db";
 import { randomCode } from "@/lib/random";
 import type { ActionResult } from "@/lib/types";
 
-const { categories, nominees, settings, users } = schema;
-
-type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+const {
+  categories,
+  editions,
+  galaReactions,
+  galaSlides,
+  nominees,
+  photos,
+  predictions,
+  proposals,
+  settings,
+  users,
+  votes,
+} = schema;
 
 const NOT_ADMIN = {
   ok: false as const,
@@ -29,26 +40,6 @@ function refreshAll() {
   revalidatePath("/", "layout");
 }
 
-/** Borra las imágenes indicadas (y subidas abandonadas de hace más de un día) si nadie las usa. */
-async function deleteUnusedImages(tx: Tx | Database, candidates: string[]) {
-  const explicit = candidates.length
-    ? sql`i.id in (${sql.join(
-        candidates.map((id) => sql`${id}::uuid`),
-        sql`, `,
-      )})`
-    : sql`false`;
-
-  await tx.execute(sql`
-    delete from images i
-    where (${explicit} or i.created_at < now() - interval '1 day')
-      and not exists (select 1 from categories c where c.thumbnail_id = i.id)
-      and not exists (select 1 from nominees n where n.image_id = i.id)
-      and not exists (
-        select 1 from photos p where p.image_id = i.id or p.thumb_id = i.id
-      )
-  `);
-}
-
 const nomineeSchema = z.object({
   id: z.uuid().optional(),
   name: z
@@ -61,6 +52,7 @@ const nomineeSchema = z.object({
     .trim()
     .max(500, "«Qué hizo» puede tener hasta 500 caracteres."),
   imageId: z.uuid().nullable(),
+  photoId: z.uuid().nullable().optional(),
 });
 
 const categorySchema = z.object({
@@ -75,6 +67,12 @@ const categorySchema = z.object({
     .trim()
     .max(1000, "La descripción puede tener hasta 1000 caracteres."),
   thumbnailId: z.uuid().nullable(),
+  presenter: z.string().trim().max(80, "«Entrega el premio» puede tener hasta 80 caracteres."),
+  revealStyle: z.enum(["eliminate", "direct", "podium"]),
+  hideVotes: z.boolean(),
+  notes: z.string().trim().max(2000, "Las notas pueden tener hasta 2000 caracteres."),
+  liveVote: z.boolean(),
+  backgroundPhotoId: z.uuid().nullable(),
   nominees: z
     .array(nomineeSchema)
     .min(2, "Añade al menos 2 nominados.")
@@ -98,6 +96,28 @@ export async function saveCategory(
   const data = parsed.data;
   const db = await getDb();
 
+  const photoIds = [
+    ...data.nominees.map((n) => n.photoId).filter((id): id is string => Boolean(id)),
+    ...(data.backgroundPhotoId ? [data.backgroundPhotoId] : []),
+  ];
+  if (photoIds.length) {
+    const found = await db
+      .select({ id: photos.id })
+      .from(photos)
+      .where(inArray(photos.id, photoIds));
+    if (new Set(found.map((p) => p.id)).size < new Set(photoIds).size) {
+      return { ok: false, error: "Una de las fotos ya no está en el álbum. Quítala y vuelve a guardar." };
+    }
+  }
+  const extra = {
+    presenter: data.presenter,
+    revealStyle: data.revealStyle,
+    hideVotes: data.hideVotes,
+    notes: data.notes,
+    liveVote: data.liveVote,
+    backgroundPhotoId: data.backgroundPhotoId,
+  };
+
   try {
     const id = await db.transaction(async (tx) => {
       const replaced: string[] = [];
@@ -105,11 +125,15 @@ export async function saveCategory(
 
       if (categoryId) {
         const [existing] = await tx
-          .select({ thumbnailId: categories.thumbnailId })
+          .select({ thumbnailId: categories.thumbnailId, liveVote: categories.liveVote })
           .from(categories)
           .where(eq(categories.id, categoryId))
           .limit(1);
         if (!existing) throw new UserError("Esta categoría ya no existe.");
+        // Pasa a votarse en directo: los votos de antes no cuentan.
+        if (data.liveVote && !existing.liveVote) {
+          await tx.delete(votes).where(eq(votes.categoryId, categoryId));
+        }
         if (existing.thumbnailId && existing.thumbnailId !== data.thumbnailId) {
           replaced.push(existing.thumbnailId);
         }
@@ -119,6 +143,7 @@ export async function saveCategory(
             title: data.title,
             description: data.description,
             thumbnailId: data.thumbnailId,
+            ...extra,
           })
           .where(eq(categories.id, categoryId));
       } else {
@@ -136,6 +161,8 @@ export async function saveCategory(
             description: data.description,
             thumbnailId: data.thumbnailId,
             position: (row?.max ?? -1) + 1,
+            galaPosition: await nextGalaPosition(tx),
+            ...extra,
           })
           .returning({ id: categories.id });
         categoryId = created.id;
@@ -160,7 +187,8 @@ export async function saveCategory(
             .set({
               name: n.name,
               achievement: n.achievement,
-              imageId: n.imageId,
+              imageId: n.photoId ? null : n.imageId,
+              photoId: n.photoId ?? null,
               position,
             })
             .where(eq(nominees.id, previous.id));
@@ -169,7 +197,8 @@ export async function saveCategory(
             categoryId,
             name: n.name,
             achievement: n.achievement,
-            imageId: n.imageId,
+            imageId: n.photoId ? null : n.imageId,
+            photoId: n.photoId ?? null,
             position,
           });
         }
@@ -184,6 +213,11 @@ export async function saveCategory(
           ),
         );
         for (const n of removed) if (n.imageId) replaced.push(n.imageId);
+      }
+
+      // Las categorías en directo no entran en la porra.
+      if (data.liveVote) {
+        await tx.delete(predictions).where(eq(predictions.categoryId, categoryId));
       }
 
       await deleteUnusedImages(tx, replaced);
@@ -298,16 +332,213 @@ export async function updateSettings(
   return { ok: true };
 }
 
-export async function setPresentationUnlocked(
-  unlocked: boolean,
+/**
+ * Cómo está la presentación: cerrada (solo el admin), en directo (todos
+ * siguen el mando del admin) o abierta (cada uno a su ritmo, para después).
+ */
+export async function setGalaMode(
+  mode: "closed" | "live" | "open",
 ): Promise<ActionResult> {
   if (!(await isAdmin())) return NOT_ADMIN;
 
   const db = await getDb();
   await db
     .update(settings)
-    .set({ presentationUnlocked: unlocked })
+    .set({
+      galaLive: mode === "live",
+      presentationUnlocked: mode === "open",
+      galaVersion: sql`${settings.galaVersion} + 1`,
+    })
     .where(eq(settings.id, 1));
+
+  refreshAll();
+  return { ok: true };
+}
+
+/** Vuelve a poner la gala en la portada. */
+export async function restartGala(): Promise<ActionResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+
+  const db = await getDb();
+  await db
+    .update(settings)
+    .set({ galaKey: "intro", galaStep: 0, galaVersion: sql`${settings.galaVersion} + 1` })
+    .where(eq(settings.id, 1));
+  return { ok: true };
+}
+
+/* ───────────── Diapositivas propias y orden de la gala ───────────── */
+
+const slideSchema = z
+  .object({
+    id: z.uuid().optional(),
+    kind: z.enum(["text", "photos", "award"]),
+    title: z
+      .string()
+      .trim()
+      .min(1, "Ponle un título a la diapositiva.")
+      .max(100, "El título puede tener hasta 100 caracteres."),
+    body: z.string().trim().max(600, "El texto puede tener hasta 600 caracteres."),
+    folderId: z.uuid().nullable(),
+    imageId: z.uuid().nullable(),
+    winnerName: z.string().trim().max(80, "El nombre puede tener hasta 80 caracteres."),
+  })
+  .refine((s) => s.kind !== "award" || s.winnerName.length > 0, {
+    message: "Escribe quién se lleva el premio especial.",
+  });
+
+export type GalaSlideInput = z.input<typeof slideSchema>;
+
+export async function saveGalaSlide(input: GalaSlideInput): Promise<ActionResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const parsed = slideSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa la diapositiva." };
+  }
+  const { id, ...data } = parsed.data;
+  const values = {
+    ...data,
+    folderId: data.kind === "photos" ? data.folderId : null,
+    winnerName: data.kind === "award" ? data.winnerName : "",
+  };
+
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    if (id) {
+      const [old] = await tx
+        .select({ imageId: galaSlides.imageId })
+        .from(galaSlides)
+        .where(eq(galaSlides.id, id))
+        .limit(1);
+      await tx.update(galaSlides).set(values).where(eq(galaSlides.id, id));
+      if (old?.imageId && old.imageId !== values.imageId) {
+        await deleteUnusedImages(tx, [old.imageId]);
+      }
+    } else {
+      await tx.insert(galaSlides).values({ ...values, galaPosition: await nextGalaPosition(tx) });
+    }
+  });
+
+  refreshAll();
+  return { ok: true };
+}
+
+export async function deleteGalaSlide(id: string): Promise<ActionResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  if (!isUuid(id)) return { ok: false, error: "Esa diapositiva no existe." };
+
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    const [old] = await tx
+      .delete(galaSlides)
+      .where(eq(galaSlides.id, id))
+      .returning({ imageId: galaSlides.imageId });
+    if (old?.imageId) await deleteUnusedImages(tx, [old.imageId]);
+  });
+
+  refreshAll();
+  return { ok: true };
+}
+
+/** Sube o baja una categoría o diapositiva en el orden de la gala. */
+export async function moveGalaItem(
+  item: { type: "category" | "slide"; id: string },
+  direction: -1 | 1,
+): Promise<ActionResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    const [cats, extra] = await Promise.all([
+      tx
+        .select({
+          id: categories.id,
+          pos: sql<number>`coalesce(${categories.galaPosition}, ${categories.position})`.mapWith(Number),
+          createdAt: categories.createdAt,
+        })
+        .from(categories),
+      tx
+        .select({ id: galaSlides.id, pos: galaSlides.galaPosition, createdAt: galaSlides.createdAt })
+        .from(galaSlides),
+    ]);
+    const list = [
+      ...cats.map((c) => ({ type: "category" as const, ...c })),
+      ...extra.map((x) => ({ type: "slide" as const, ...x })),
+    ].sort((a, b) => a.pos - b.pos || a.createdAt.getTime() - b.createdAt.getTime());
+
+    const from = list.findIndex((x) => x.type === item.type && x.id === item.id);
+    const to = from + direction;
+    if (from === -1 || to < 0 || to >= list.length) return;
+    [list[from], list[to]] = [list[to], list[from]];
+
+    for (const [position, x] of list.entries()) {
+      if (x.type === "category") {
+        await tx.update(categories).set({ galaPosition: position }).where(eq(categories.id, x.id));
+      } else {
+        await tx.update(galaSlides).set({ galaPosition: position }).where(eq(galaSlides.id, x.id));
+      }
+    }
+  });
+
+  refreshAll();
+  return { ok: true };
+}
+
+/* ───────────── Ediciones ───────────── */
+
+const editionSchema = z.object({
+  nextName: z
+    .string()
+    .trim()
+    .min(1, "Ponle nombre a la próxima edición.")
+    .max(60, "El nombre puede tener hasta 60 caracteres."),
+  clearNominees: z.boolean(),
+});
+
+/**
+ * Cierra el año: guarda el palmarés como edición pasada y deja la web lista
+ * para la siguiente (sin votos, porra, propuestas ni reacciones). Las
+ * cuentas, las categorías y el álbum se quedan.
+ */
+export async function closeEdition(input: z.input<typeof editionSchema>): Promise<ActionResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const parsed = editionSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los datos." };
+  }
+  const { nextName, clearNominees } = parsed.data;
+  const { summary, imageIds } = await buildEditionSnapshot();
+  const db = await getDb();
+
+  await db.transaction(async (tx) => {
+    await tx.insert(editions).values({ name: summary.eventName, data: summary, imageIds });
+    await tx.delete(votes);
+    await tx.delete(predictions);
+    await tx.delete(proposals);
+    await tx.delete(galaReactions);
+    if (clearNominees) {
+      const old = await tx.select({ imageId: nominees.imageId }).from(nominees);
+      await tx.delete(nominees);
+      await deleteUnusedImages(
+        tx,
+        old.map((n) => n.imageId).filter((id): id is string => Boolean(id)),
+      );
+    }
+    await tx
+      .update(settings)
+      .set({
+        eventName: nextName,
+        opensAt: null,
+        closesAt: null,
+        presentationUnlocked: false,
+        galaLive: false,
+        galaKey: "intro",
+        galaStep: 0,
+        galaVersion: sql`${settings.galaVersion} + 1`,
+        proposalsOpen: false,
+      })
+      .where(eq(settings.id, 1));
+  });
 
   refreshAll();
   return { ok: true };

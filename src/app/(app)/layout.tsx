@@ -4,7 +4,7 @@ import { logout } from "@/app/actions/auth";
 import { BrandMark, Wordmark } from "@/components/brand-mark";
 import { MobileMenu, NavLinks } from "@/components/nav-links";
 import { requireUser } from "@/lib/auth";
-import { getSettings } from "@/lib/data";
+import { galaMode, getSettings, hasEditions } from "@/lib/data";
 
 export default async function AppLayout({
   children,
@@ -12,11 +12,14 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const user = await requireUser();
-  const settings = await getSettings();
+  const [settings, hasWinners] = await Promise.all([getSettings(), hasEditions()]);
   const isAdmin = user.role === "admin";
+  const mode = galaMode(settings);
   const nav = {
     isAdmin,
-    presentationUnlocked: settings.presentationUnlocked,
+    galaMode: mode,
+    proposalsOpen: settings.proposalsOpen,
+    hasWinners,
   };
 
   return (
@@ -34,10 +37,10 @@ export default async function AppLayout({
             <BrandMark size={40} />
           </Link>
 
-          <NavLinks {...nav} className="hidden md:flex" />
+          <NavLinks {...nav} className="hidden lg:flex" />
 
           <div className="ml-auto flex items-center gap-2">
-            <span className="hidden items-center gap-2 text-[16px] font-bold text-fg uppercase md:inline-flex">
+            <span className="hidden items-center gap-2 text-[16px] font-bold text-fg uppercase lg:inline-flex">
               {user.displayName}
               {isAdmin && <span className="chip min-h-6 px-2 text-[11px]">Admin</span>}
             </span>
@@ -67,7 +70,13 @@ export default async function AppLayout({
             <nav aria-label="Pie" className="mt-10 flex flex-wrap gap-x-9 gap-y-3 text-[16px] font-bold text-fg uppercase">
               <Link href="/votar" className="hover:text-primary">Votar</Link>
               <Link href="/album" className="hover:text-primary">Álbum</Link>
-              <Link href="/presentacion" className="hover:text-primary">Presentación</Link>
+              {settings.proposalsOpen && !isAdmin && (
+                <Link href="/proponer" className="hover:text-primary">Proponer</Link>
+              )}
+              <Link href="/presentacion" className="hover:text-primary">Gala</Link>
+              {(mode === "open" || hasWinners || isAdmin) && (
+                <Link href="/ganadores" className="hover:text-primary">Ganadores</Link>
+              )}
               {isAdmin && <Link href="/creacion" className="hover:text-primary">Creación</Link>}
             </nav>
           </div>

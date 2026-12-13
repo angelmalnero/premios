@@ -1,4 +1,4 @@
-import type { ShowData } from "@/lib/types";
+import type { RevealStyle, ShowData, ShowItem, ShowSlide } from "@/lib/types";
 
 // Datos inventados para ver la presentación sin votos reales.
 // Las "fotos" son ilustraciones SVG generadas aquí mismo.
@@ -65,6 +65,11 @@ function snapshot(i: number) {
 type Draft = {
   title: string;
   description: string;
+  presenter?: string;
+  revealStyle?: RevealStyle;
+  hideVotes?: boolean;
+  /** Frases anónimas para el ganador. */
+  reasons?: string[];
   nominees: [name: string, achievement: string, votes: number][];
 };
 
@@ -74,6 +79,8 @@ const DRAFTS: Draft[] = [
     title: "Tirado del año",
     description:
       "El que más sale, más bebe, más gasta y peor acaba. Todas. Las. Noches.",
+    presenter: "Lucía",
+    reasons: ["Lo de la boda no se olvida", "Cuatro bares, un martes", "Leyenda viva"],
     nominees: [
       ["Javi", "Cerró tres bares en una sola noche y abrió el cuarto.", 5],
       ["Álvaro", "Dijo «una y a casa» y apareció el domingo.", 4],
@@ -97,6 +104,8 @@ const DRAFTS: Draft[] = [
   {
     title: "Mejor momento del año",
     description: "El momento que más veces hemos vuelto a contar en la sobremesa.",
+    revealStyle: "podium",
+    reasons: ["Todavía me duele la garganta de reír"],
     nominees: [
       ["Lucía", "Se subió al karaoke a las once y no se bajó hasta el cierre.", 6],
       ["Marcos", "Llegó al aeropuerto con el DNI caducado y aun así embarcó.", 4],
@@ -108,6 +117,8 @@ const DRAFTS: Draft[] = [
   {
     title: "Peor puntualidad",
     description: "Para quien siempre está «a cinco minutos».",
+    revealStyle: "direct",
+    hideVotes: true,
     nominees: [
       ["Pablo", "Llegó a su propio cumpleaños cuando ya se había cortado la tarta.", 7],
       ["Irene", "Tres trenes perdidos en el mismo mes.", 5],
@@ -127,28 +138,88 @@ const DRAFTS: Draft[] = [
   },
 ];
 
+const SLIDES: ShowSlide[] = [
+  {
+    id: "demo-slide-0",
+    kind: "text",
+    title: "Brindis",
+    body: "Antes de seguir: todos arriba y copa en alto.",
+    image: null,
+    winnerName: "",
+    photos: [],
+  },
+  {
+    id: "demo-slide-1",
+    kind: "photos",
+    title: "El año en fotos",
+    body: "Lo mejor del álbum, en bucle.",
+    image: null,
+    winnerName: "",
+    photos: [],
+  },
+  {
+    id: "demo-slide-2",
+    kind: "award",
+    title: "Premio a toda una vida",
+    body: "Sin votación: lo decide la organización.",
+    image: null,
+    winnerName: "Noelia",
+    photos: [],
+  },
+];
+
 export function buildDemoData(eventName: string): ShowData {
   let photo = 0;
+  const wall = Array.from({ length: 24 }, (_, i) => snapshot(i));
+  const categories = DRAFTS.map((d, ci) => {
+    const top = Math.max(...d.nominees.map(([, , votes]) => votes));
+    const nominees = d.nominees.map(([name, achievement, votes], ni) => ({
+      id: `demo-${ci}-${ni}`,
+      name,
+      achievement,
+      image: portrait(name, photo++),
+      votes,
+      reasons: votes === top ? (d.reasons ?? []) : [],
+    }));
+    return {
+      id: `demo-${ci}`,
+      title: d.title,
+      description: d.description,
+      image: poster(ci),
+      background: null,
+      presenter: d.presenter ?? "",
+      revealStyle: d.revealStyle ?? "eliminate",
+      hideVotes: d.hideVotes ?? false,
+      liveVote: false,
+      notes: "",
+      nominees,
+      totalVotes: nominees.reduce((sum, n) => sum + n.votes, 0),
+    };
+  });
+  const slides = SLIDES.map((x) => (x.kind === "photos" ? { ...x, photos: wall.slice(0, 8) } : x));
+  const order: ShowItem[] = [
+    { type: "category", id: categories[0].id },
+    { type: "slide", id: slides[0].id },
+    { type: "category", id: categories[1].id },
+    { type: "slide", id: slides[1].id },
+    { type: "category", id: categories[2].id },
+    { type: "category", id: categories[3].id },
+    { type: "slide", id: slides[2].id },
+  ];
   return {
     eventName,
     voterCount: 17,
-    photos: Array.from({ length: 24 }, (_, i) => snapshot(i)),
-    categories: DRAFTS.map((d, ci) => {
-      const nominees = d.nominees.map(([name, achievement, votes], ni) => ({
-        id: `demo-${ci}-${ni}`,
-        name,
-        achievement,
-        image: portrait(name, photo++),
-        votes,
-      }));
-      return {
-        id: `demo-${ci}`,
-        title: d.title,
-        description: d.description,
-        image: poster(ci),
-        nominees,
-        totalVotes: nominees.reduce((sum, n) => sum + n.votes, 0),
-      };
-    }),
+    photos: wall,
+    categories,
+    slides,
+    order,
+    porra: [
+      { name: "Ana", points: 3 },
+      { name: "Hugo", points: 2 },
+      { name: "Sara", points: 2 },
+      { name: "Diego", points: 1 },
+      { name: "Paula", points: 0 },
+    ],
+    porraPlayers: 5,
   };
 }
