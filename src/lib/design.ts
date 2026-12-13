@@ -13,6 +13,30 @@ export type ImageRef =
   | { kind: "image"; id: string }
   | { kind: "photo"; id: string; thumb: string };
 
+/** Cómo entra un elemento en la gala. */
+export const ENTRANCES = ["fade", "rise", "drop", "left", "right", "zoom", "pop", "blur", "spin", "wipe"] as const;
+export type Entrance = (typeof ENTRANCES)[number];
+
+/** Movimiento que no para mientras la diapositiva está en pantalla. */
+export const LOOPS = ["float", "pulse", "swing", "spin", "glow"] as const;
+export type LoopEffect = (typeof LOOPS)[number];
+
+export type Animation = {
+  fx: Entrance;
+  /** 0: sale con la diapositiva. 1, 2, 3…: sale en ese clic. */
+  click: number;
+  /** Espera antes de entrar, en segundos (desde la diapositiva o desde su clic). */
+  delay: number;
+  /** Lo que tarda en entrar, en segundos. */
+  dur: number;
+};
+
+export const TRANSITIONS = ["slide", "fade", "zoom", "rise", "blur", "none"] as const;
+export type Transition = (typeof TRANSITIONS)[number];
+
+/** Vídeo o GIF subido a la gala (va a trozos, como las canciones). */
+export type MediaRef = { id: string; mime: string; parts: number };
+
 type Box = {
   id: string;
   x: number;
@@ -24,6 +48,10 @@ type Box = {
   /** 0 a 1. */
   opacity: number;
   locked: boolean;
+  /** Entrada animada (sin ella, está desde el principio). */
+  anim?: Animation | null;
+  /** Movimiento continuo. */
+  loop?: LoopEffect | null;
 };
 
 export type TextElement = Box & {
@@ -63,6 +91,17 @@ export type ShapeElement = Box & {
 
 export type EmojiElement = Box & { t: "emoji"; emoji: string };
 
+export type VideoElement = Box & {
+  t: "video";
+  media: MediaRef;
+  fit: "cover" | "contain";
+  radius: number;
+  /** Repetir el vídeo al acabar. */
+  repeat: boolean;
+  /** Con sonido (solo en la pantalla grande). */
+  sound: boolean;
+};
+
 export type CountdownElement = Box & {
   t: "countdown";
   /** Segundos que cuenta desde que sale la diapositiva. */
@@ -76,7 +115,8 @@ export type DesignElement =
   | ImageElement
   | ShapeElement
   | EmojiElement
-  | CountdownElement;
+  | CountdownElement
+  | VideoElement;
 
 export type DesignBackground = {
   color: string;
@@ -98,6 +138,8 @@ export type DesignDoc = {
   els: DesignElement[];
   /** Notas para quien presenta (salen en el mando). */
   notes: string;
+  /** Cómo entra la diapositiva (por defecto, deslizando). */
+  transition?: Transition;
 };
 
 /** Colores de la gala, para elegir rápido. */
@@ -273,10 +315,46 @@ export function imageDefaults(src: ImageRef, ratio: number): Omit<ImageElement, 
   };
 }
 
+export function isGif(media: MediaRef) {
+  return media.mime === "image/gif";
+}
+
+export function videoDefaults(media: MediaRef, ratio: number): Omit<VideoElement, "id"> {
+  const box = imageDefaults({ kind: "image", id: "" }, ratio);
+  return {
+    ...BOX,
+    t: "video",
+    media,
+    fit: "cover",
+    radius: 8,
+    repeat: true,
+    sound: false,
+    x: box.x,
+    y: box.y,
+    w: box.w,
+    h: box.h,
+  };
+}
+
+/**
+ * Clics que tiene una diapositiva: cada número de clic distinto es un paso,
+ * aunque haya huecos (1, 3, 7 son tres clics).
+ */
+export function clickSteps(doc: DesignDoc) {
+  return [...new Set(doc.els.map((el) => el.anim?.click ?? 0).filter((c) => c > 0))].sort((a, b) => a - b);
+}
+
+/** En qué paso sale cada elemento (0: con la diapositiva). */
+export function stepOfElement(el: DesignElement, steps: number[]) {
+  const click = el.anim?.click ?? 0;
+  return click > 0 ? steps.indexOf(click) + 1 : 0;
+}
+
 /** Fotos que usa un diseño (para no borrarlas mientras sigan ahí). */
 export function designRefs(doc: DesignDoc) {
   const imageIds = new Set<string>();
   const photoIds = new Set<string>();
+  const mediaIds = new Set<string>();
   const add = (ref: ImageRef | null) => {
     if (!ref) return;
     if (ref.kind === "image") imageIds.add(ref.id);
@@ -286,8 +364,11 @@ export function designRefs(doc: DesignDoc) {
     }
   };
   add(doc.bg.image);
-  for (const el of doc.els) if (el.t === "image") add(el.src);
-  return { imageIds: [...imageIds], photoIds: [...photoIds] };
+  for (const el of doc.els) {
+    if (el.t === "image") add(el.src);
+    if (el.t === "video") mediaIds.add(el.media.id);
+  }
+  return { imageIds: [...imageIds], photoIds: [...photoIds], mediaIds: [...mediaIds] };
 }
 
 /** "5:00" a partir de segundos. */

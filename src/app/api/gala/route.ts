@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { key?: unknown; step?: unknown } | null;
   const key = typeof body?.key === "string" ? body.key : "";
   const step = typeof body?.step === "number" ? Math.trunc(body.step) : -1;
-  if (!/^[a-z]+(:[0-9a-f-]{36})?$/.test(key) || step < 0 || step > 4) {
+  if (!/^[a-z]+(:[0-9a-f-]{36})?$/.test(key) || step < 0 || step > 60) {
     return Response.json({ error: "Diapositiva no válida." }, { status: 400 });
   }
 

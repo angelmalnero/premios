@@ -226,6 +226,12 @@ export function formatBytes(bytes: number) {
 export const SONG_PART_BYTES = 3_500_000;
 export const MAX_SONG_BYTES = 15_000_000;
 export const MAX_SONGS = 20;
+
+/** Vídeos y GIF de las diapositivas libres: también a trozos, en el mismo almacén. */
+export const MAX_CLIP_BYTES = 25_000_000;
+export const MAX_CLIPS = 20;
+export const MAX_CLIP_PARTS = Math.ceil(MAX_CLIP_BYTES / 3_500_000);
+export const CLIP_TYPES = ["video/mp4", "video/webm", "image/gif"] as const;
 export const SONG_TYPES = [
   "audio/mpeg",
   "audio/mp3",

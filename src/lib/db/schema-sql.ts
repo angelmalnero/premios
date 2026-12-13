@@ -285,4 +285,13 @@ BEGIN
       CHECK (kind IN ('text', 'photos', 'award', 'year', 'design'));
   END IF;
 END $$;
+
+-- Parte 2 del editor: vídeos y GIF de las diapositivas libres.
+ALTER TABLE songs ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'song';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'songs_kind_check') THEN
+    ALTER TABLE songs ADD CONSTRAINT songs_kind_check CHECK (kind IN ('song','clip'));
+  END IF;
+END $$;
+ALTER TABLE gala_slides ADD COLUMN IF NOT EXISTS media_ids uuid[] NOT NULL DEFAULT '{}';
 `;

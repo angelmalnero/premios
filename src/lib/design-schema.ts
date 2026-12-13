@@ -1,5 +1,15 @@
 import { z } from "zod";
-import { CANVAS_H, CANVAS_W, type DesignDoc, MAX_DESIGN_CHARS, MAX_ELEMENTS } from "./design";
+import {
+  CANVAS_H,
+  CANVAS_W,
+  type DesignDoc,
+  ENTRANCES,
+  LOOPS,
+  MAX_DESIGN_CHARS,
+  MAX_ELEMENTS,
+  TRANSITIONS,
+} from "./design";
+import { CLIP_TYPES, MAX_CLIP_PARTS } from "./types";
 
 // Validación de lo que llega del editor: nada se guarda sin pasar por aquí.
 
@@ -20,6 +30,16 @@ const box = {
   rot: num(-360, 360),
   opacity: num(0, 1),
   locked: z.boolean(),
+  anim: z
+    .object({
+      fx: z.enum(ENTRANCES),
+      click: z.number().int().min(0).max(40),
+      delay: num(0, 30),
+      dur: num(0.1, 10),
+    })
+    .nullable()
+    .optional(),
+  loop: z.enum(LOOPS).nullable().optional(),
 };
 
 const element = z.discriminatedUnion("t", [
@@ -58,6 +78,19 @@ const element = z.discriminatedUnion("t", [
   z.object({ ...box, t: z.literal("emoji"), emoji: z.string().min(1).max(16) }),
   z.object({
     ...box,
+    t: z.literal("video"),
+    media: z.object({
+      id: z.uuid(),
+      mime: z.enum(CLIP_TYPES),
+      parts: z.number().int().min(1).max(MAX_CLIP_PARTS),
+    }),
+    fit: z.enum(["cover", "contain"]),
+    radius: num(0, 1000),
+    repeat: z.boolean(),
+    sound: z.boolean(),
+  }),
+  z.object({
+    ...box,
     t: z.literal("countdown"),
     seconds: z.number().int().min(1).max(24 * 3600),
     font: z.enum(["serif", "sans"]),
@@ -78,6 +111,7 @@ const designSchema = z.object({
   }),
   els: z.array(element).max(MAX_ELEMENTS),
   notes: z.string().max(2000),
+  transition: z.enum(TRANSITIONS).optional(),
 });
 
 /** Comprueba un diseño. Devuelve el diseño limpio o un mensaje de error. */

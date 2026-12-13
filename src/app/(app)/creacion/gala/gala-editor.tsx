@@ -26,6 +26,7 @@ import {
 } from "@/app/actions/admin";
 import { createDesignSlide, duplicateDesignSlide } from "@/app/actions/design";
 import { DesignThumb } from "@/components/design/design-view";
+import { TEMPLATES } from "@/lib/design-templates";
 import { SubBand } from "@/components/sub-band";
 import type { DesignDoc } from "@/lib/design";
 import { plural } from "@/lib/format";
@@ -121,6 +122,9 @@ export function GalaEditor({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [template, setTemplate] = useState("blank");
+  // Miniaturas de las plantillas (se crean una vez, solo en el navegador).
+  const [previews] = useState(() => TEMPLATES.map((t) => ({ id: t.id, name: t.name, doc: t.build("") })));
   const [error, setError] = useState<string | null>(null);
 
   function move(item: Item, direction: -1 | 1) {
@@ -145,7 +149,7 @@ export function GalaEditor({
     setError(null);
     startTransition(async () => {
       if (draft.kind === "design") {
-        const created = await createDesignSlide(draft.title);
+        const created = await createDesignSlide(draft.title, template);
         if (!created.ok) {
           setError(created.error);
           return;
@@ -541,6 +545,32 @@ export function GalaEditor({
                 </div>
                 )}
               </div>
+              {draft.kind === "design" && (
+                <fieldset className="sm:col-span-2">
+                  <legend className="label">Empezar desde</legend>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {previews.map((t) => (
+                      <label
+                        key={t.id}
+                        className={`cursor-pointer rounded-md border-2 p-1.5 transition-colors duration-150 ${
+                          template === t.id ? "border-primary bg-surface-deep" : "border-slate"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="slide-template"
+                          value={t.id}
+                          checked={template === t.id}
+                          onChange={() => setTemplate(t.id)}
+                          className="sr-only"
+                        />
+                        <DesignThumb doc={t.doc} className="pointer-events-none rounded-sm" />
+                        <span className="mt-1 block text-[14px] font-bold text-fg">{t.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
               {draft.kind !== "photos" && draft.kind !== "year" && draft.kind !== "design" && (
                 <div>
                   <span className="label">Foto</span>

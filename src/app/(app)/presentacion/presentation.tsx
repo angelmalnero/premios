@@ -32,7 +32,7 @@ import {
   songFor,
   winnersOf,
 } from "@/lib/gala";
-import { useGalaMusic } from "@/lib/music";
+import { loadSong, useGalaMusic } from "@/lib/music";
 import { drumroll, fanfare, tick, unlockAudio, useSoundSetting } from "@/lib/sound";
 import {
   type GalaPoll,
@@ -45,6 +45,7 @@ import {
   type ShowSlide,
 } from "@/lib/types";
 import { DesignView, FitStage } from "@/components/design/design-view";
+import type { Transition } from "@/lib/design";
 import { CreditsSlide, Envelope, LobbySlide, YearSlide } from "./extra-slides";
 import {
   Backdrop,
@@ -233,6 +234,18 @@ export function Presentation({
     .slice(index, index + 4)
     .flatMap((s) => [songFor(s, 0, show.music)?.id, songFor(s, 2, show.music)?.id])
     .filter((id): id is string => Boolean(id));
+  // Vídeos de las diapositivas libres que vienen: se descargan antes.
+  const upcomingClips = slides
+    .slice(index, index + 3)
+    .flatMap((s) => (s.kind === "custom" && s.slide.design ? s.slide.design.els : []))
+    .flatMap((el) => (el.t === "video" ? [el.media] : []));
+  const clipsKey = upcomingClips.map((m) => m.id).join(",");
+  useEffect(() => {
+    if (demo) return;
+    for (const m of upcomingClips) loadSong({ id: m.id, title: "", mime: m.mime, parts: m.parts }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clipsKey, demo]);
+
   const music = useGalaMusic({
     want,
     songs: show.music.songs,
@@ -275,7 +288,9 @@ export function Presentation({
   function go(delta: 1 | -1) {
     if (mode === "follow") return;
     // Pulsar durante el destape salta directamente al ganador.
-    if (delta === 1 && phase === 1) {
+    const reveals =
+      slide.kind === "nominees" || (slide.kind === "custom" && slide.slide.kind === "award");
+    if (delta === 1 && phase === 1 && reveals) {
       setPhase(2);
       return;
     }
@@ -423,11 +438,10 @@ export function Presentation({
 
   const onRevealEnd = () => setPhase(2);
 
-  const variants = {
-    enter: (dir: number) => ({ opacity: 0, x: reduce ? 0 : dir * 56 }),
-    center: { opacity: 1, x: 0 },
-    exit: (dir: number) => ({ opacity: 0, x: reduce ? 0 : dir * -56 }),
-  };
+  // Las diapositivas libres eligen cómo entran.
+  const transition =
+    slide.kind === "custom" && slide.slide.kind === "design" ? (slide.slide.design?.transition ?? "slide") : "slide";
+  const variants = slideVariants(reduce ? "fade" : transition);
 
   const hideControls = idle && mode !== "follow";
 
@@ -456,13 +470,14 @@ export function Presentation({
           initial="enter"
           animate="center"
           exit="exit"
-          transition={{ duration: 0.45, ease: EASE_OUT }}
+          transition={{ duration: transition === "none" ? 0 : transition === "zoom" ? 0.6 : 0.45, ease: EASE_OUT }}
           className="absolute inset-0"
         >
           <SlideView
             slide={slide}
             data={show}
             phase={phase}
+            step={at.step}
             mode={mode}
             sound={sound}
             reduce={reduce}
@@ -624,10 +639,45 @@ export function Presentation({
   );
 }
 
+/** Cómo entra y sale una diapositiva. */
+function slideVariants(kind: Transition) {
+  switch (kind) {
+    case "fade":
+      return { enter: { opacity: 0 }, center: { opacity: 1 }, exit: { opacity: 0 } };
+    case "zoom":
+      return {
+        enter: { opacity: 0, scale: 1.15 },
+        center: { opacity: 1, scale: 1 },
+        exit: { opacity: 0, scale: 0.92 },
+      };
+    case "rise":
+      return {
+        enter: { opacity: 0, y: 120 },
+        center: { opacity: 1, y: 0 },
+        exit: { opacity: 0, y: -60 },
+      };
+    case "blur":
+      return {
+        enter: { opacity: 0, filter: "blur(30px)" },
+        center: { opacity: 1, filter: "blur(0px)" },
+        exit: { opacity: 0, filter: "blur(30px)" },
+      };
+    case "none":
+      return { enter: { opacity: 1 }, center: { opacity: 1 }, exit: { opacity: 0 } };
+    default:
+      return {
+        enter: (dir: number) => ({ opacity: 0, x: dir * 56 }),
+        center: { opacity: 1, x: 0 },
+        exit: (dir: number) => ({ opacity: 0, x: dir * -56 }),
+      };
+  }
+}
+
 function SlideView({
   slide,
   data,
   phase,
+  step,
   mode,
   sound,
   reduce,
@@ -639,6 +689,7 @@ function SlideView({
   slide: Slide;
   data: ShowData;
   phase: Phase;
+  step: number;
   mode: PresentationMode;
   sound: boolean;
   reduce: boolean;
@@ -684,7 +735,13 @@ function SlideView({
       if (slide.slide.kind === "design" && slide.slide.design) {
         return (
           <FitStage className="h-full bg-black">
-            <DesignView doc={slide.slide.design} live reduce={reduce} />
+            <DesignView
+              doc={slide.slide.design}
+              live
+              reduce={reduce}
+              step={step}
+              muted={mode === "follow" || !sound || demo}
+            />
           </FitStage>
         );
       }

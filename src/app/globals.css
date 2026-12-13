@@ -869,8 +869,52 @@ dialog::backdrop {
   display: none;
 }
 
+/* Diapositivas libres: movimientos en bucle que elige el admin. */
+.design-loop-float {
+  animation: design-float 3.2s ease-in-out infinite alternate;
+}
+.design-loop-pulse {
+  animation: design-pulse 1.6s ease-in-out infinite alternate;
+}
+.design-loop-swing {
+  transform-origin: 50% 0;
+  animation: design-swing 2.4s ease-in-out infinite alternate;
+}
+.design-loop-spin {
+  animation: design-spin 12s linear infinite;
+}
+.design-loop-glow {
+  animation: design-glow 2s ease-in-out infinite alternate;
+}
+@keyframes design-float {
+  from { transform: translateY(-12px); }
+  to { transform: translateY(12px); }
+}
+@keyframes design-pulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+@keyframes design-swing {
+  from { transform: rotate(-5deg); }
+  to { transform: rotate(5deg); }
+}
+@keyframes design-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes design-glow {
+  from { filter: drop-shadow(0 0 0 rgb(242 163 102 / 0)); }
+  to { filter: drop-shadow(0 0 28px rgb(242 163 102 / 0.85)); }
+}
+
 /* Movimiento reducido: sin desplazamientos ni brillos en bucle. */
 @media (prefers-reduced-motion: reduce) {
+  .design-loop-float,
+  .design-loop-pulse,
+  .design-loop-swing,
+  .design-loop-spin,
+  .design-loop-glow {
+    animation: none;
+  }
   .btn:active:not(:disabled) {
     transform: none;
   }

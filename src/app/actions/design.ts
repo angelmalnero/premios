@@ -1,17 +1,18 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { nextGalaPosition } from "@/lib/admin-helpers";
 import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
-import { blankDesign, designRefs } from "@/lib/design";
+import { designRefs } from "@/lib/design";
+import { buildTemplate } from "@/lib/design-templates";
 import { parseDesign } from "@/lib/design-schema";
 import type { ActionResult } from "@/lib/types";
 
-const { categories, galaSlides } = schema;
+const { categories, galaSlides, songs } = schema;
 
 const NOT_ADMIN = { ok: false as const, error: "Solo el admin puede hacer esto." };
 const NO_SLIDE = { ok: false as const, error: "Esa diapositiva ya no existe." };
@@ -27,7 +28,10 @@ const titleSchema = z
   .max(100, "El nombre puede tener hasta 100 caracteres.");
 
 /** Crea una diapositiva libre al final de la gala. Devuelve su id. */
-export async function createDesignSlide(title: string): Promise<ActionResult<{ id: string }>> {
+export async function createDesignSlide(
+  title: string,
+  template = "blank",
+): Promise<ActionResult<{ id: string }>> {
   if (!(await isAdmin())) return NOT_ADMIN;
   const parsed = titleSchema.safeParse(title);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
@@ -39,7 +43,7 @@ export async function createDesignSlide(title: string): Promise<ActionResult<{ i
       .values({
         kind: "design",
         title: parsed.data,
-        design: blankDesign(parsed.data),
+        design: buildTemplate(typeof template === "string" ? template : "blank", parsed.data),
         galaPosition: await nextGalaPosition(tx),
       })
       .returning({ id: galaSlides.id });
@@ -65,11 +69,26 @@ export async function saveSlideDesign(
   const parsed = parseDesign(design);
   if (!parsed.ok) return parsed;
 
-  const { imageIds, photoIds } = designRefs(parsed.doc);
+  const { imageIds, photoIds, mediaIds } = designRefs(parsed.doc);
   const db = await getDb();
+  if (mediaIds.length) {
+    // Cada vídeo tiene que existir, estar subido entero y coincidir con lo guardado.
+    const rows = await db
+      .select({ id: songs.id, mime: songs.mime, parts: songs.partCount })
+      .from(songs)
+      .where(and(inArray(songs.id, mediaIds), eq(songs.kind, "clip"), eq(songs.ready, true)));
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const el of parsed.doc.els) {
+      if (el.t !== "video") continue;
+      const row = byId.get(el.media.id);
+      if (!row || row.mime !== el.media.mime || row.parts !== el.media.parts) {
+        return { ok: false, error: "Un vídeo de la diapositiva ya no está. Quítalo y vuelve a ponerlo." };
+      }
+    }
+  }
   const saved = await db
     .update(galaSlides)
-    .set({ title: name.data, design: parsed.doc, imageIds, photoIds })
+    .set({ title: name.data, design: parsed.doc, imageIds, photoIds, mediaIds })
     .where(and(eq(galaSlides.id, id), eq(galaSlides.kind, "design")))
     .returning({ id: galaSlides.id });
   if (saved.length === 0) return NO_SLIDE;
@@ -137,6 +156,7 @@ export async function duplicateDesignSlide(id: string): Promise<ActionResult<{ i
         design: old.design,
         imageIds: old.imageIds,
         photoIds: old.photoIds,
+        mediaIds: old.mediaIds,
         songId: old.songId,
         galaPosition: await nextGalaPosition(tx),
       })

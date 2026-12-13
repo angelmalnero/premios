@@ -6,7 +6,9 @@ import {
   Check,
   Circle,
   CloudOff,
+  Film,
   Image as ImageIcon,
+  LayoutTemplate,
   LoaderCircle,
   Minus,
   Play,
@@ -28,6 +30,7 @@ import { saveSlideDesign, setGalaOrder } from "@/app/actions/design";
 import { AlbumPicker } from "@/components/album-picker";
 import { DesignThumb, DesignView, FitStage } from "@/components/design/design-view";
 import {
+  clickSteps,
   countdownDefaults,
   type DesignDoc,
   type DesignElement,
@@ -39,11 +42,14 @@ import {
   newElementId,
   shapeDefaults,
   textDefaults,
+  videoDefaults,
 } from "@/lib/design";
+import { TEMPLATES } from "@/lib/design-templates";
 import { compressImage } from "@/lib/image-client";
 import { EditorCanvas } from "./canvas";
 import { cloneEls, editorReducer, initEditor, patchEls, removeEls } from "./editor-state";
 import { type ImageChooser, Inspector } from "./inspector";
+import { type Clip, MediaDialog } from "./media-dialog";
 
 type GuionItem = {
   type: "category" | "slide";
@@ -60,11 +66,13 @@ export function SlideEditor({
   title: initialTitle,
   design,
   guion,
+  clips,
 }: {
   id: string;
   title: string;
   design: DesignDoc;
   guion: GuionItem[];
+  clips: Clip[];
 }) {
   const router = useRouter();
   const [state, dispatch] = useReducer(editorReducer, design, initEditor);
@@ -74,7 +82,9 @@ export function SlideEditor({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [menu, setMenu] = useState<"shape" | "emoji" | null>(null);
+  const [menu, setMenu] = useState<"shape" | "emoji" | "template" | null>(null);
+  const [mediaOpen, setMediaOpen] = useState(false);
+  const [templates] = useState(() => TEMPLATES.map((t) => ({ id: t.id, name: t.name, doc: t.build("") })));
   const [preview, setPreview] = useState(false);
   const [imageRequest, setImageRequest] = useState<((ref: ImageRef, ratio: number) => void) | null>(null);
   const clipboard = useRef<DesignElement[]>([]);
@@ -167,8 +177,19 @@ export function SlideEditor({
 
   /* ───── Teclado ───── */
 
+  function applyTemplate(templateId: string) {
+    const template = TEMPLATES.find((t) => t.id === templateId);
+    if (!template) return;
+    const next = template.build(title);
+    dispatch({ type: "change", fn: (d) => ({ ...next, notes: d.notes }) });
+    dispatch({ type: "select", ids: [] });
+    setEditing(null);
+    setMenu(null);
+    toast("Plantilla puesta. Si no te convence, Ctrl+Z la quita.");
+  }
+
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (preview || imageRequest) return;
+    if (preview || imageRequest || mediaOpen) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -333,9 +354,39 @@ export function SlideEditor({
             </Popover>
           )}
         </div>
+        <ToolButton label="Vídeo o GIF" onClick={() => setMediaOpen(true)}>
+          <Film size={17} aria-hidden />
+        </ToolButton>
         <ToolButton label="Cuenta atrás" onClick={() => add(countdownDefaults())}>
           <Timer size={17} aria-hidden />
         </ToolButton>
+        <div className="relative">
+          <ToolButton
+            label="Plantillas"
+            onClick={() => setMenu(menu === "template" ? null : "template")}
+            active={menu === "template"}
+          >
+            <LayoutTemplate size={17} aria-hidden />
+          </ToolButton>
+          {menu === "template" && (
+            <Popover onClose={() => setMenu(null)}>
+              <p className="px-2 pt-1 pb-2 text-[12px] text-fg-mute">Cambia la diapositiva entera (se puede deshacer).</p>
+              <div className="grid w-[420px] grid-cols-3 gap-2 p-1">
+                {templates.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className="rounded-sm p-1 text-left hover:bg-slate"
+                    onClick={() => applyTemplate(t.id)}
+                  >
+                    <DesignThumb doc={t.doc} className="pointer-events-none rounded-sm" />
+                    <span className="mt-1 block truncate text-[12px] font-bold">{t.name}</span>
+                  </button>
+                ))}
+              </div>
+            </Popover>
+          )}
+        </div>
 
         <div className="mx-2 h-6 w-px bg-slate" />
         <ToolButton label="Deshacer (Ctrl+Z)" onClick={() => dispatch({ type: "undo" })} disabled={!state.past.length}>
@@ -385,6 +436,16 @@ export function SlideEditor({
       </div>
 
       {preview && <Preview doc={doc} onClose={() => setPreview(false)} />}
+      {mediaOpen && (
+        <MediaDialog
+          clips={clips}
+          onClose={() => setMediaOpen(false)}
+          onPick={(media, ratio) => {
+            setMediaOpen(false);
+            add(videoDefaults(media, ratio));
+          }}
+        />
+      )}
       {imageRequest && (
         <ImageDialog
           onClose={() => setImageRequest(null)}
@@ -576,6 +637,19 @@ const KIND_NAME: Record<string, string> = {
 
 function Preview({ doc, onClose }: { doc: DesignDoc; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const clicks = clickSteps(doc).length;
+  const [step, setStep] = useState(0);
+  const [round, setRound] = useState(0);
+  function step1(delta: 1 | -1) {
+    if (delta === 1 && step >= clicks) {
+      // Al acabar, vuelve a empezar desde el principio.
+      setStep(0);
+      setRound((r) => r + 1);
+      return;
+    }
+    setStep((s) => Math.max(0, Math.min(clicks, s + delta)));
+  }
+  const advance = useEffectEvent(step1);
   function exit() {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     onClose();
@@ -586,6 +660,13 @@ function Preview({ doc, onClose }: { doc: DesignDoc; onClose: () => void }) {
     node?.requestFullscreen?.().catch(() => {});
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
+      else if (["ArrowRight", "ArrowDown", " ", "Enter", "PageDown"].includes(e.key)) {
+        e.preventDefault();
+        advance(1);
+      } else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(e.key)) {
+        e.preventDefault();
+        advance(-1);
+      }
     };
     const onFull = () => {
       if (!document.fullscreenElement) close();
@@ -598,15 +679,25 @@ function Preview({ doc, onClose }: { doc: DesignDoc; onClose: () => void }) {
     };
   }, []);
   return (
-    <div ref={ref} className="stage-night fixed inset-0 z-[60] bg-black" onClick={exit}>
+    <div ref={ref} className="stage-night fixed inset-0 z-[60] bg-black" onClick={() => step1(1)}>
       <FitStage className="h-full w-full">
-        <DesignView doc={doc} live />
+        <DesignView key={round} doc={doc} live step={step} muted={false} />
       </FitStage>
+      <p className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-4 py-1.5 text-[13px] text-white/80">
+        {clicks === 0
+          ? "Clic para repetir. Esc para salir."
+          : step < clicks
+            ? `Clic o flecha: siguiente efecto (${step + 1} de ${clicks}). Esc para salir.`
+            : "Clic para repetir desde el principio. Esc para salir."}
+      </p>
       <button
         type="button"
         className="absolute top-4 right-4 grid size-10 place-items-center rounded-full bg-black/60 text-white"
         aria-label="Cerrar la vista previa"
-        onClick={exit}
+        onClick={(e) => {
+          e.stopPropagation();
+          exit();
+        }}
       >
         <X size={20} aria-hidden />
       </button>

@@ -17,6 +17,7 @@ import {
   ChevronUp,
   Circle,
   Copy,
+  Film,
   Image as ImageIcon,
   Lock,
   LockOpen,
@@ -28,12 +29,20 @@ import {
 } from "lucide-react";
 import { useId } from "react";
 import {
+  clickSteps,
   type DesignBackground,
   type DesignDoc,
   type DesignElement,
   EMOJIS,
+  type Entrance,
+  ENTRANCES,
   type ImageRef,
+  isGif,
+  type LoopEffect,
+  LOOPS,
   SWATCHES,
+  type Transition,
+  TRANSITIONS,
 } from "@/lib/design";
 import { align, type EditorAction, patchEls, reorder } from "./editor-state";
 
@@ -297,6 +306,19 @@ function SlidePanel({ doc, dispatch, chooseImage }: Props) {
           </>
         )}
       </Section>
+      <Section title="Al entrar en la gala">
+        <SelectRow
+          label="Transición"
+          value={doc.transition ?? "slide"}
+          options={TRANSITIONS.map((t) => ({ value: t, label: TRANSITION_LABEL[t] }))}
+          onChange={(transition) => dispatch({ type: "change", fn: (d) => ({ ...d, transition }) })}
+        />
+        <p className="text-[12px] leading-snug text-fg-mute">
+          {clickSteps(doc).length === 0
+            ? "Sin clics: se ve todo de una vez."
+            : `Tiene ${clickSteps(doc).length} ${clickSteps(doc).length === 1 ? "clic" : "clics"}: en el mando sale «Siguiente efecto».`}
+        </p>
+      </Section>
       <Section title="Foto de fondo">
         <div className="flex gap-2">
           <button
@@ -359,7 +381,8 @@ function SlidePanel({ doc, dispatch, chooseImage }: Props) {
 
 /* ───── Un elemento ───── */
 
-function ElementPanel({ el, dispatch, chooseImage, onDuplicate, onDelete }: Props & { el: DesignElement }) {
+function ElementPanel(props: Props & { el: DesignElement }) {
+  const { el, dispatch, chooseImage, onDuplicate, onDelete } = props;
   const set = (patch: Partial<DesignElement>, key?: string) =>
     dispatch({
       type: "change",
@@ -626,6 +649,36 @@ function ElementPanel({ el, dispatch, chooseImage, onDuplicate, onDelete }: Prop
         </Section>
       )}
 
+      {el.t === "video" && (
+        <Section title={isGif(el.media) ? "GIF" : "Vídeo"}>
+          <Segmented
+            label="Encaje"
+            value={el.fit}
+            options={[
+              { value: "cover", label: "Llenar", title: "Llenar el hueco (recorta)" },
+              { value: "contain", label: "Entero", title: "Entero" },
+            ]}
+            onChange={(fit) => set({ fit })}
+          />
+          <Slider
+            label="Esquinas redondeadas"
+            value={el.radius}
+            min={0}
+            max={Math.round(Math.min(el.w, el.h) / 2)}
+            step={1}
+            onChange={(radius) => set({ radius }, "radius")}
+          />
+          {!isGif(el.media) && (
+            <>
+              <Toggle label="Repetir al acabar" checked={el.repeat} onChange={(repeat) => set({ repeat })} />
+              <Toggle label="Con sonido (en la pantalla grande)" checked={el.sound} onChange={(sound) => set({ sound })} />
+            </>
+          )}
+        </Section>
+      )}
+
+      <AnimationPanel el={el} doc={props.doc} dispatch={dispatch} />
+
       <Section title="Posición">
         <div className="grid grid-cols-2 gap-2">
           <NumberInput label="X" value={el.x} onChange={(x) => set({ x }, "x")} />
@@ -648,7 +701,161 @@ function ElementPanel({ el, dispatch, chooseImage, onDuplicate, onDelete }: Prop
   );
 }
 
+const ENTRANCE_LABEL: Record<Entrance, string> = {
+  fade: "Aparecer",
+  rise: "Subir",
+  drop: "Caer",
+  left: "Desde la izquierda",
+  right: "Desde la derecha",
+  zoom: "Acercar",
+  pop: "Saltar",
+  blur: "Enfocar",
+  spin: "Girar",
+  wipe: "Barrido",
+};
+
+const LOOP_LABEL: Record<LoopEffect, string> = {
+  float: "Flotar",
+  pulse: "Latir",
+  swing: "Balancearse",
+  spin: "Girar sin parar",
+  glow: "Brillar",
+};
+
+const TRANSITION_LABEL: Record<Transition, string> = {
+  slide: "Deslizar",
+  fade: "Fundido",
+  zoom: "Acercar",
+  rise: "Subir",
+  blur: "Desenfoque",
+  none: "Sin transición",
+};
+
+function SelectRow<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <label htmlFor={id} className="text-[13px] text-fg-mute">
+        {label}
+      </label>
+      <select
+        id={id}
+        className="field h-8 w-40 px-2 py-0 text-[13px]"
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/** Entrada, cuándo sale y movimiento continuo. */
+function AnimationPanel({
+  el,
+  doc,
+  dispatch,
+}: {
+  el: DesignElement;
+  doc: DesignDoc;
+  dispatch: (action: EditorAction) => void;
+}) {
+  const anim = el.anim ?? null;
+  const setAnim = (patch: Partial<NonNullable<DesignElement["anim"]>> | null, key?: string) =>
+    dispatch({
+      type: "change",
+      key: key ? `${el.id}:anim:${key}` : undefined,
+      at: now(),
+      fn: patchEls([el.id], (x) => ({
+        ...x,
+        anim: patch === null ? null : { fx: "fade", click: 0, delay: 0, dur: 0.7, ...x.anim, ...patch },
+      })),
+    });
+  const used = clickSteps(doc);
+  const nextClick = (used.at(-1) ?? 0) + 1;
+  return (
+    <Section title="Animación">
+      <SelectRow
+        label="Entrada"
+        value={anim?.fx ?? "none"}
+        options={[{ value: "none", label: "Ninguna" }, ...ENTRANCES.map((f) => ({ value: f, label: ENTRANCE_LABEL[f] }))]}
+        onChange={(fx) => setAnim(fx === "none" ? null : { fx })}
+      />
+      {anim && (
+        <>
+          <Segmented
+            label="Cuándo"
+            value={anim.click > 0 ? "click" : "auto"}
+            options={[
+              { value: "auto", label: "Al salir", title: "Con la diapositiva" },
+              { value: "click", label: "Al clic", title: "Al hacer clic" },
+            ]}
+            onChange={(v) => setAnim({ click: v === "click" ? (anim.click || nextClick) : 0 })}
+          />
+          {anim.click > 0 && (
+            <Row label="Clic número">
+              <div className="w-24">
+                <NumberInput
+                  label=""
+                  value={anim.click}
+                  min={1}
+                  max={40}
+                  onChange={(click) => setAnim({ click: Math.round(click) }, "click")}
+                />
+              </div>
+            </Row>
+          )}
+          <Slider
+            label="Espera"
+            value={anim.delay}
+            min={0}
+            max={5}
+            step={0.1}
+            format={(n) => `${n.toFixed(1)} s`}
+            onChange={(delay) => setAnim({ delay }, "delay")}
+          />
+          <Slider
+            label="Duración"
+            value={anim.dur}
+            min={0.2}
+            max={3}
+            step={0.1}
+            format={(n) => `${n.toFixed(1)} s`}
+            onChange={(dur) => setAnim({ dur }, "dur")}
+          />
+        </>
+      )}
+      <SelectRow
+        label="En bucle"
+        value={el.loop ?? "none"}
+        options={[{ value: "none", label: "Quieto" }, ...LOOPS.map((l) => ({ value: l, label: LOOP_LABEL[l] }))]}
+        onChange={(loop) =>
+          dispatch({ type: "change", fn: patchEls([el.id], { loop: loop === "none" ? null : loop }) })
+        }
+      />
+      <p className="text-[12px] leading-snug text-fg-mute">
+        Se ve al pulsar «Ver a pantalla completa» y en la gala.
+      </p>
+    </Section>
+  );
+}
+
 const KIND_LABEL: Record<DesignElement["t"], string> = {
+  video: "Vídeo o GIF",
   text: "Texto",
   image: "Foto",
   shape: "Forma",
@@ -657,6 +864,7 @@ const KIND_LABEL: Record<DesignElement["t"], string> = {
 };
 
 const KIND_ICON: Record<DesignElement["t"], typeof Type> = {
+  video: Film,
   text: Type,
   image: ImageIcon,
   shape: Square,
@@ -739,6 +947,14 @@ function Layers({ doc, sel, dispatch }: Props) {
               >
                 <Icon size={14} aria-hidden className="shrink-0" />
                 <span className="truncate">{name}</span>
+                {el.anim && el.anim.click > 0 && (
+                  <span
+                    className="ml-auto shrink-0 rounded-full bg-primary px-1.5 text-[10px] font-bold text-on-primary"
+                    title={`Sale en el clic ${el.anim.click}`}
+                  >
+                    {el.anim.click}
+                  </span>
+                )}
               </button>
               <button
                 type="button"

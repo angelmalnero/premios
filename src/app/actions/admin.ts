@@ -401,7 +401,7 @@ export async function setGalaSong(
     const [song] = await db
       .select({ ready: songs.ready })
       .from(songs)
-      .where(eq(songs.id, songId))
+      .where(and(eq(songs.id, songId), eq(songs.kind, "song")))
       .limit(1);
     if (!song?.ready) return { ok: false, error: "Esa canción no está subida entera." };
   }

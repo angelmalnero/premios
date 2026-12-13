@@ -36,7 +36,12 @@ function categoryOf(slide: Slide | undefined): ShowCategory | null {
 /** Qué hace el botón grande de avanzar desde aquí. */
 function nextLabel(slide: Slide, step: number, isLast: boolean) {
   if (slide.kind === "lobby") return "Empezar la gala";
-  if (step < stepsOf(slide) - 1) return "Abrir el sobre";
+  if (step < stepsOf(slide) - 1) {
+    if (slide.kind === "custom" && slide.slide.kind === "design") {
+      return `Siguiente efecto (${step + 1} de ${stepsOf(slide) - 1})`;
+    }
+    return "Abrir el sobre";
+  }
   return isLast ? "Fin" : "Siguiente";
 }
 
@@ -183,7 +188,11 @@ export function Remote({
         </h2>
         {stepsOf(slide) > 1 && (
           <p className="mt-1 text-[16px] text-fg-mute">
-            {step === 0 ? "Sin destapar todavía" : "Ya destapado"}
+            {slide.kind === "custom" && slide.slide.kind === "design"
+              ? `Efectos al hacer clic: ${step} de ${stepsOf(slide) - 1}`
+              : step === 0
+                ? "Sin destapar todavía"
+                : "Ya destapado"}
           </p>
         )}
 

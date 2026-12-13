@@ -1,6 +1,7 @@
 // Guion de la gala: qué diapositivas hay, en qué orden y cómo se avanza.
 // Lo usan la presentación, el mando y el servidor (para saber qué resultados
 // se pueden enseñar ya), así que no depende de nada del navegador ni del servidor.
+import { clickSteps } from "./design";
 import type {
   GalaPoll,
   GalaReveal,
@@ -74,6 +75,10 @@ export function galaCategories(data: Pick<ShowData, "categories" | "order">) {
 export function stepsOf(slide: Slide) {
   if (slide.kind === "nominees") return 2;
   if (slide.kind === "custom" && slide.slide.kind === "award") return 2;
+  // Diapositiva libre: un paso más por cada clic con animación.
+  if (slide.kind === "custom" && slide.slide.kind === "design" && slide.slide.design) {
+    return 1 + clickSteps(slide.slide.design).length;
+  }
   return 1;
 }
 

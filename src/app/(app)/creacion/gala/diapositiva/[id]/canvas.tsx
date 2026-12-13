@@ -283,6 +283,23 @@ export function EditorCanvas({
                 ) : (
                   <ElementContent el={el} live={false} />
                 )}
+                {el.anim && el.anim.click > 0 && (
+                  <span
+                    aria-hidden
+                    title={`Sale en el clic ${el.anim.click}`}
+                    className="pointer-events-none absolute grid place-items-center rounded-full bg-[#3b9eff] font-bold text-white"
+                    style={{
+                      left: -10 / scale,
+                      top: -10 / scale,
+                      width: 22 / scale,
+                      height: 22 / scale,
+                      fontSize: 12 / scale,
+                      transform: el.rot ? `rotate(${-el.rot}deg)` : undefined,
+                    }}
+                  >
+                    {el.anim.click}
+                  </span>
+                )}
               </div>
             );
           })}

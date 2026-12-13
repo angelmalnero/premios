@@ -541,7 +541,7 @@ async function readySongs(): Promise<ShowSong[]> {
   return db
     .select({ id: songs.id, title: songs.title, parts: songs.partCount, mime: songs.mime })
     .from(songs)
-    .where(eq(songs.ready, true))
+    .where(and(eq(songs.ready, true), eq(songs.kind, "song")))
     .orderBy(asc(songs.createdAt));
 }
 
@@ -860,6 +860,7 @@ export async function getGalaEditor() {
     db
       .select({ id: songs.id, title: songs.title, bytes: songs.bytes, ready: songs.ready, parts: songs.partCount, mime: songs.mime })
       .from(songs)
+      .where(eq(songs.kind, "song"))
       .orderBy(asc(songs.createdAt)),
     getMembers(),
     getSettings(),
@@ -909,7 +910,16 @@ export async function getGalaEditor() {
 /** Editor de una diapositiva libre: ella y el guion entero (para la columna de miniaturas). */
 export async function getDesignEditor(id: string) {
   if (!isUuid(id)) return null;
-  const [cats, extra] = await Promise.all([loadCategoriesWithNominees(), loadGalaSlides()]);
+  const db = await getDb();
+  const [cats, extra, clips] = await Promise.all([
+    loadCategoriesWithNominees(),
+    loadGalaSlides(),
+    db
+      .select({ id: songs.id, title: songs.title, mime: songs.mime, parts: songs.partCount, bytes: songs.bytes })
+      .from(songs)
+      .where(and(eq(songs.kind, "clip"), eq(songs.ready, true)))
+      .orderBy(asc(songs.createdAt)),
+  ]);
   const slide = extra.find((x) => x.id === id && x.kind === "design" && x.design);
   if (!slide?.design) return null;
   const byCat = new Map(cats.map((c) => [c.id, c]));
@@ -921,7 +931,7 @@ export async function getDesignEditor(id: string) {
     const x = bySlide.get(item.id)!;
     return { type: "slide" as const, id: x.id, title: x.title, kind: x.kind, design: x.kind === "design" ? x.design : null };
   });
-  return { id: slide.id, title: slide.title, design: slide.design, guion };
+  return { id: slide.id, title: slide.title, design: slide.design, guion, clips };
 }
 
 /* ───────────── Propuestas ───────────── */

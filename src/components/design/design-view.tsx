@@ -3,18 +3,25 @@
 // Dibuja una diapositiva libre. Todo se coloca en un lienzo fijo de 1600×900
 // que luego se escala entero a la pantalla: se ve igual en el proyector, en
 // el portátil, en el móvil y en el editor.
+import { Film } from "lucide-react";
+import { motion, type TargetAndTransition, type Transition as MotionTransition } from "motion/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Embers } from "@/app/(app)/presentacion/stage";
+import { EASE_OUT, Embers } from "@/app/(app)/presentacion/stage";
 import {
   CANVAS_H,
   CANVAS_W,
+  clickSteps,
   clock,
   type DesignBackground,
   type DesignDoc,
   type DesignElement,
+  type Entrance,
   imageRefThumb,
   imageRefUrl,
+  isGif,
+  stepOfElement,
 } from "@/lib/design";
+import { loadSong } from "@/lib/music";
 
 const FONTS = {
   serif: "var(--font-serif)",
@@ -170,8 +177,100 @@ function Countdown({ el, live }: { el: Extract<DesignElement, { t: "countdown" }
   );
 }
 
+/** Vídeo o GIF: se descarga a trozos y se mueve (o suena) cuando se ve. */
+function VideoContent({
+  el,
+  live,
+  active,
+  muted,
+}: {
+  el: Extract<DesignElement, { t: "video" }>;
+  live: boolean;
+  active: boolean;
+  muted: boolean;
+}) {
+  const [url, setUrl] = useState<{ id: string; src: string } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const { id, mime, parts } = el.media;
+
+  useEffect(() => {
+    let cancelled = false;
+    loadSong({ id, title: "", mime, parts })
+      .then((src) => {
+        if (!cancelled) setUrl({ id, src });
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(id);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, mime, parts]);
+
+  const src = url?.id === id ? url.src : null;
+  const playing = live && active;
+  useEffect(() => {
+    const node = video.current;
+    if (!node || !src) return;
+    if (playing) {
+      node.currentTime = 0;
+      void node.play().catch(() => {
+        // Sin permiso para sonar: que se vea, aunque sea sin sonido.
+        node.muted = true;
+        void node.play().catch(() => {});
+      });
+    } else {
+      node.pause();
+    }
+  }, [playing, src]);
+
+  const shape = { borderRadius: el.radius, objectFit: el.fit } as const;
+  if (!src) {
+    return (
+      <div
+        className="grid size-full place-items-center bg-[#141f21] text-white/40"
+        style={{ borderRadius: el.radius }}
+      >
+        {failed === id ? (
+          <span className="text-[28px]">No se pudo cargar</span>
+        ) : (
+          <Film size={Math.min(el.w, el.h) * 0.25} aria-hidden />
+        )}
+      </div>
+    );
+  }
+  if (isGif(el.media)) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={src} alt="" draggable={false} className="block size-full" style={shape} />;
+  }
+  return (
+    <video
+      ref={video}
+      src={src}
+      className="block size-full bg-black"
+      style={shape}
+      muted={muted || !el.sound}
+      loop={el.repeat}
+      playsInline
+      preload="auto"
+    />
+  );
+}
+
 /** Lo de dentro de cada elemento (sin la posición). */
-export function ElementContent({ el, live }: { el: DesignElement; live: boolean }) {
+export function ElementContent({
+  el,
+  live,
+  active = true,
+  muted = true,
+}: {
+  el: DesignElement;
+  live: boolean;
+  /** Ya está a la vista (los de «al hacer clic» esperan a su clic). */
+  active?: boolean;
+  muted?: boolean;
+}) {
   switch (el.t) {
     case "text":
       return <div style={textStyle(el)}>{el.text || " "}</div>;
@@ -227,8 +326,72 @@ export function ElementContent({ el, live }: { el: DesignElement; live: boolean 
         </div>
       );
     case "countdown":
-      return <Countdown el={el} live={live} />;
+      // Empieza a contar cuando aparece.
+      return <Countdown key={active ? "on" : "off"} el={el} live={live && active} />;
+    case "video":
+      return <VideoContent el={el} live={live} active={active} muted={muted} />;
   }
+}
+
+/* ───── Animaciones ───── */
+
+const HIDDEN: Record<Entrance, TargetAndTransition> = {
+  fade: { opacity: 0 },
+  rise: { opacity: 0, y: 80 },
+  drop: { opacity: 0, y: -80 },
+  left: { opacity: 0, x: -180 },
+  right: { opacity: 0, x: 180 },
+  zoom: { opacity: 0, scale: 0.6 },
+  pop: { opacity: 0, scale: 0.3 },
+  blur: { opacity: 0, scale: 1.08, filter: "blur(24px)" },
+  spin: { opacity: 0, scale: 0.4, rotate: -180 },
+  wipe: { clipPath: "inset(0% 100% 0% 0%)" },
+};
+
+const SHOWN: Record<Entrance, TargetAndTransition> = {
+  fade: { opacity: 1 },
+  rise: { opacity: 1, y: 0 },
+  drop: { opacity: 1, y: 0 },
+  left: { opacity: 1, x: 0 },
+  right: { opacity: 1, x: 0 },
+  zoom: { opacity: 1, scale: 1 },
+  pop: { opacity: 1, scale: 1 },
+  blur: { opacity: 1, scale: 1, filter: "blur(0px)" },
+  spin: { opacity: 1, scale: 1, rotate: 0 },
+  wipe: { clipPath: "inset(0% 0% 0% 0%)" },
+};
+
+/** Envuelve un elemento con su entrada y su movimiento en bucle. */
+function Motion({
+  el,
+  visible,
+  live,
+  reduce,
+  children,
+}: {
+  el: DesignElement;
+  visible: boolean;
+  live: boolean;
+  reduce: boolean;
+  children: React.ReactNode;
+}) {
+  const loop = live && !reduce && el.loop ? `design-loop-${el.loop}` : "";
+  const inner = loop ? <div className={`size-full ${loop}`}>{children}</div> : children;
+  if (!live || !el.anim) return visible ? <>{inner}</> : null;
+  const fx = reduce ? "fade" : el.anim.fx;
+  const enter: MotionTransition =
+    fx === "pop"
+      ? { type: "spring", bounce: 0.45, duration: Math.max(0.3, el.anim.dur), delay: el.anim.delay }
+      : { duration: el.anim.dur, delay: el.anim.delay, ease: EASE_OUT };
+  return (
+    <motion.div
+      className="size-full"
+      initial={HIDDEN[fx]}
+      animate={visible ? { ...SHOWN[fx], transition: enter } : { ...HIDDEN[fx], transition: { duration: 0.25 } }}
+    >
+      {inner}
+    </motion.div>
+  );
 }
 
 /**
@@ -239,19 +402,31 @@ export function DesignView({
   doc,
   live = false,
   reduce = false,
+  step = Number.POSITIVE_INFINITY,
+  muted = true,
 }: {
   doc: DesignDoc;
   live?: boolean;
   reduce?: boolean;
+  /** Clics dados: lo de clics posteriores aún no se ve. */
+  step?: number;
+  /** Los vídeos no suenan (en los móviles). */
+  muted?: boolean;
 }) {
+  const steps = clickSteps(doc);
   return (
     <div className="absolute inset-0 overflow-hidden" style={{ width: CANVAS_W, height: CANVAS_H }}>
       <DesignBackdrop bg={doc.bg} live={live} reduce={reduce} />
-      {doc.els.map((el) => (
-        <div key={el.id} style={elementBox(el)}>
-          <ElementContent el={el} live={live} />
-        </div>
-      ))}
+      {doc.els.map((el) => {
+        const visible = !live || stepOfElement(el, steps) <= step;
+        return (
+          <div key={el.id} style={elementBox(el)}>
+            <Motion el={el} visible={visible} live={live} reduce={reduce}>
+              <ElementContent el={el} live={live} active={visible} muted={muted} />
+            </Motion>
+          </div>
+        );
+      })}
     </div>
   );
 }

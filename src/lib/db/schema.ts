@@ -140,6 +140,7 @@ export const galaSlides = pgTable("gala_slides", {
   /** Fotos que usa el diseño (para no borrarlas). */
   imageIds: uuid("image_ids").array().notNull().default([]),
   photoIds: uuid("photo_ids").array().notNull().default([]),
+  mediaIds: uuid("media_ids").array().notNull().default([]),
   galaPosition: integer("gala_position").notNull().default(0),
   createdAt: createdAt(),
 });
@@ -199,6 +200,8 @@ export const songs = pgTable("songs", {
   mime: text("mime").notNull(),
   bytes: integer("bytes").notNull(),
   partCount: integer("part_count").notNull(),
+  /** song: música de la gala. clip: vídeo o GIF de una diapositiva libre. */
+  kind: text("kind", { enum: ["song", "clip"] }).notNull().default("song"),
   ready: boolean("ready").notNull().default(false),
   createdAt: createdAt(),
 });

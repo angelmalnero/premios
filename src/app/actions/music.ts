@@ -1,6 +1,6 @@
 "use server";
 
-import { count, eq, sum } from "drizzle-orm";
+import { count, eq, sql, sum } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/data";
@@ -8,7 +8,7 @@ import { getDb, schema } from "@/lib/db";
 import { removeSongs } from "@/lib/song-files";
 import type { ActionResult } from "@/lib/types";
 
-const { songParts, songs } = schema;
+const { galaSlides, songParts, songs } = schema;
 
 const NOT_ADMIN = { ok: false as const, error: "Solo el admin puede hacer esto." };
 const NO_SONG = { ok: false as const, error: "Esa canción ya no está." };
@@ -47,6 +47,15 @@ export async function finishSong(songId: string): Promise<ActionResult> {
 export async function deleteSong(songId: string): Promise<ActionResult> {
   if (!(await isAdmin())) return NOT_ADMIN;
   if (!isUuid(songId)) return NO_SONG;
+  const db = await getDb();
+  const [used] = await db
+    .select({ title: galaSlides.title })
+    .from(galaSlides)
+    .where(sql`${songId}::uuid = any(${galaSlides.mediaIds})`)
+    .limit(1);
+  if (used) {
+    return { ok: false, error: `Sale en la diapositiva «${used.title}». Quítalo de ahí antes de borrarlo.` };
+  }
   await removeSongs([songId]);
   revalidatePath("/", "layout");
   return { ok: true };
