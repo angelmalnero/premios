@@ -384,4 +384,7 @@ CREATE TABLE IF NOT EXISTS capsule_notes (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS capsule_notes_sealed_idx ON capsule_notes (user_id) WHERE state = 'sealed';
+
+-- Créditos finales editables.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS credits jsonb;
 `;

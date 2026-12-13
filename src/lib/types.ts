@@ -1,4 +1,5 @@
 import type { DesignDoc, DesignFields } from "./design";
+import type { CreditsConfig } from "./credits";
 // Tipos que viajan del servidor a los componentes de cliente.
 
 export const MAX_USERS = 17;
@@ -137,6 +138,8 @@ export type ShowData = {
   host: string | null;
   /** Quién ha subido fotos al álbum, para los créditos. */
   photographers: { name: string; count: number }[];
+  /** Créditos editados a mano: bloques tuyos, qué se oculta y el «Gracias». */
+  credits: CreditsConfig;
   /** Música: la de la sala de espera, la de los créditos y todas las canciones. */
   music: { lobby: string | null; credits: string | null; songs: ShowSong[] };
   /** Portada, entrada de cada premio y despedida diseñadas (null: automáticas). */

@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { DesignDoc } from "../design";
 import type { QuizSpec } from "../types";
+import type { CreditsConfig } from "../credits";
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
   dataType() {
@@ -55,6 +56,8 @@ export const settings = pgTable("settings", {
   creditsSongId: uuid("credits_song_id"),
   /** Cuándo se movió la gala por última vez (para el reloj del quiz). */
   galaMovedAt: timestamp("gala_moved_at", { withTimezone: true }),
+  /** Créditos finales editados a mano (null: los automáticos tal cual). */
+  credits: jsonb("credits").$type<Partial<CreditsConfig>>(),
 });
 
 export const categories = pgTable("categories", {

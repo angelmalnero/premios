@@ -392,6 +392,46 @@ export async function setGalaStart(iso: string | null): Promise<ActionResult> {
   return { ok: true };
 }
 
+const creditsSchema = z.object({
+  blocks: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(40),
+        kind: z.enum(["lines", "sponsors", "joke"]),
+        role: z.string().trim().max(60, "El título de cada bloque, como mucho 60 letras."),
+        lines: z
+          .array(z.string().trim().max(120, "Cada línea, como mucho 120 letras."))
+          .transform((lines) => lines.filter(Boolean))
+          .pipe(z.array(z.string()).min(1, "Cada bloque necesita al menos una línea.").max(40, "Como mucho 40 líneas por bloque.")),
+        place: z.enum(["start", "middle", "end", "after"]),
+        logos: z
+          .array(
+            z.object({
+              name: z.string().trim().min(1, "Pon nombre a cada patrocinador.").max(60, "El nombre de cada patrocinador, como mucho 60 letras."),
+              imageId: z.uuid().nullable(),
+            }),
+          )
+          .max(24, "Como mucho 24 patrocinadores por bloque.")
+          .optional(),
+      }),
+    )
+    .max(20, "Como mucho 20 bloques."),
+  hidden: z.array(z.enum(["people", "winners", "facts", "porra", "bloopers", "photo", "host"])),
+  thanks: z.string().trim().min(1, "Escribe la despedida.").max(40, "La despedida, como mucho 40 letras."),
+  thanksSub: z.string().trim().max(80, "La frase de debajo, como mucho 80 letras."),
+});
+
+/** Guarda los créditos finales editados a mano. */
+export async function saveCredits(input: unknown): Promise<ActionResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const parsed = creditsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los créditos." };
+  const db = await getDb();
+  await db.update(settings).set({ credits: parsed.data }).where(eq(settings.id, 1));
+  refreshAll();
+  return { ok: true };
+}
+
 /** Qué canción suena en un momento de la gala (o ninguna). */
 export async function setGalaSong(
   target: { type: "lobby" | "credits" } | { type: "category" | "slide"; id: string },

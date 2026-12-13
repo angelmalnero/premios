@@ -4,6 +4,7 @@ import { cache } from "react";
 import type { SessionUser } from "./auth";
 import { getDb, schema } from "./db";
 import type { DesignFields } from "./design";
+import { creditsOf } from "./credits";
 import {
   categoryFields,
   defaultFixedDesign,
@@ -682,6 +683,7 @@ export async function getPresentationData({
     people: credits.people,
     host: credits.host,
     photographers: credits.photographers,
+    credits: creditsOf(s.credits),
     music: {
       lobby: playable(s.lobbySongId),
       credits: playable(s.creditsSongId),
@@ -1163,6 +1165,7 @@ export async function getGalaEditor() {
     people,
     lobbySongId: s.lobbySongId,
     creditsSongId: s.creditsSongId,
+    credits: creditsOf(s.credits),
     designs: await loadGalaDesigns(),
   };
 }

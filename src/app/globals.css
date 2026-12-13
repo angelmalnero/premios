@@ -1086,3 +1086,34 @@ dialog::backdrop {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Créditos: patrocinadores como logos de mentira, cada uno con su estilo. */
+.credit-logo {
+  padding: 1.4vmin 2.6vmin;
+  border: 2px solid var(--color-fg-faint);
+  border-radius: var(--radius-md);
+  color: var(--color-fg);
+  font-size: clamp(20px, 2.4vw, 40px);
+  line-height: 1.1;
+}
+.credit-logo-0 {
+  font-family: var(--font-serif);
+  font-style: italic;
+}
+.credit-logo-1 {
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.credit-logo-2 {
+  font-family: var(--font-serif);
+  border-radius: 999px;
+}
+.credit-logo-3 {
+  font-weight: 300;
+  letter-spacing: 0.18em;
+  text-transform: lowercase;
+  border-style: dashed;
+}

@@ -27,6 +27,12 @@ export async function deleteUnusedImages(tx: Tx | Database, candidates: string[]
       and not exists (select 1 from gala_slides g where g.image_id = i.id or i.id = any(g.image_ids))
       and not exists (select 1 from gala_designs d where i.id = any(d.image_ids))
       and not exists (select 1 from editions e where i.id = any(e.image_ids))
+      and not exists (
+        select 1 from settings s,
+          jsonb_array_elements(coalesce(s.credits -> 'blocks', '[]'::jsonb)) b,
+          jsonb_array_elements(coalesce(b -> 'logos', '[]'::jsonb)) l
+        where l ->> 'imageId' = i.id::text
+      )
   `);
 }
 

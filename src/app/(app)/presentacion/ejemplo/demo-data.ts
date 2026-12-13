@@ -313,6 +313,39 @@ export function buildDemoData(eventName: string): ShowData {
     categories,
     slides,
     order,
+    credits: {
+      hidden: [],
+      thanks: "Gracias",
+      thanksSub: "por un año más.",
+      blocks: [
+        {
+          id: "demo-sponsors",
+          kind: "sponsors",
+          role: "Patrocinado por",
+          lines: ["Bar Manolo", "Kebab El Sultán", "El Wi-Fi del vecino"],
+          logos: [
+            { name: "Bar Manolo", imageId: null },
+            { name: "Kebab El Sultán", imageId: null },
+            { name: "El Wi-Fi del vecino", imageId: null },
+          ],
+          place: "middle",
+        },
+        {
+          id: "demo-crew",
+          kind: "lines",
+          role: "Equipo técnico",
+          lines: ["Catering: La abuela de Hugo", "Seguridad: El perro de Sara", "Peluquería: Nadie, y se nota"],
+          place: "end",
+        },
+        {
+          id: "demo-joke",
+          kind: "joke",
+          role: "",
+          lines: ["Ningún Diego resultó herido durante la grabación de esta gala."],
+          place: "after",
+        },
+      ],
+    },
     capsule: [
       { name: "Sara", text: "Hugo por fin aprenderá a aparcar a la primera." },
       { name: "Diego", text: "Este año ganaré yo la porra. Apuntadlo." },

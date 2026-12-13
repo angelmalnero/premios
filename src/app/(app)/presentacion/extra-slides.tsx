@@ -6,9 +6,10 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { QrCode } from "@/components/qr-code";
-import { joinNames, winnersOf } from "@/lib/gala";
+import { joinNames } from "@/lib/gala";
 import { initials, plural } from "@/lib/format";
 import type { CreditStats, Selfie, ShowData, ShowSlide } from "@/lib/types";
+import { type Block, creditBlocks, toBlock, type CreditRanking, DEMO_STATS, type QuizBoard } from "./credit-blocks";
 import { RedCarpet, SelfieButton } from "./red-carpet";
 import {
   EASE_OUT,
@@ -429,11 +430,6 @@ export function YearSlide({ slide, reduce }: { slide: ShowSlide; reduce: boolean
 
 /* ───────────── Créditos ───────────── */
 
-type Block =
-  | { kind: "lines"; role: string; lines: string[]; wide?: boolean }
-  | { kind: "winners"; role: string; rows: { title: string; name: string; image: string | null; quote: string | null }[] }
-  | { kind: "bloopers"; role: string; photos: { photo: string; n: number }[] };
-
 let creditsRequest: Promise<CreditStats | null> | null = null;
 
 /** Pide las cifras de la noche una vez (se adelanta antes de llegar a los créditos). */
@@ -442,101 +438,6 @@ export function prefetchCredits() {
     .then((r) => (r.ok ? (r.json() as Promise<CreditStats>) : null))
     .catch(() => null);
   return creditsRequest;
-}
-
-const DEMO_STATS: CreditStats = {
-  senders: [
-    { name: "Pepe", emoji: "😂", n: 47 },
-    { name: "Lucía", emoji: "🔥", n: 21 },
-  ],
-  totalReactions: 312,
-  moments: [],
-  tagged: { name: "Marta", n: 40 },
-  bloopers: [],
-};
-
-/** Cifras locas: quién mandó más de cada emoji, quién sumó más votos… */
-function nightFacts(
-  data: ShowData,
-  stats: CreditStats | null,
-  labels: Map<string, string>,
-  ranking: CreditRanking,
-  quizBoard: QuizBoard,
-) {
-  const facts: string[] = [];
-  const quizTop = quizBoard[0];
-  if (quizTop && quizTop.points > 0) facts.push(`Campeón del quiz: ${quizTop.name}, con ${quizTop.points} puntos`);
-  for (const s of stats?.senders ?? []) facts.push(`${s.name} mandó ${s.n} ${s.emoji}`);
-  if (stats && stats.totalReactions > 0) facts.push(`${stats.totalReactions} reacciones desde los móviles`);
-  const moment = stats?.moments.find((m) => labels.has(m.key));
-  if (moment) facts.push(`Lo que más se celebró: ${labels.get(moment.key)} (${plural(moment.n, "reacción", "reacciones")})`);
-
-  const votes = new Map<string, number>();
-  const nominations = new Map<string, number>();
-  for (const c of data.categories) {
-    for (const n of c.nominees) {
-      votes.set(n.name, (votes.get(n.name) ?? 0) + n.votes);
-      nominations.set(n.name, (nominations.get(n.name) ?? 0) + 1);
-    }
-  }
-  const mostVoted = [...votes].sort((a, b) => b[1] - a[1])[0];
-  if (mostVoted && mostVoted[1] > 1) facts.push(`${mostVoted[0]} se llevó ${mostVoted[1]} votos en toda la noche`);
-  const mostNominated = [...nominations].sort((a, b) => b[1] - a[1])[0];
-  if (mostNominated && mostNominated[1] > 1) facts.push(`${mostNominated[0]}, nominado ${mostNominated[1]} veces`);
-  const best = ranking.find((r) => r.hits > 0);
-  if (best) facts.push(`${best.name} es quien mejor conoce al grupo: ${plural(best.hits, "acierto", "aciertos")}`);
-  if (stats?.tagged) facts.push(`${stats.tagged.name} sale en ${stats.tagged.n} fotos del álbum`);
-  return facts;
-}
-
-type CreditRanking = { name: string; hits: number }[];
-type QuizBoard = { name: string; points: number }[];
-
-/** Lo que sale en los créditos, de arriba abajo. */
-function creditBlocks(
-  data: ShowData,
-  stats: CreditStats | null,
-  labels: Map<string, string>,
-  ranking: CreditRanking,
-  quizBoard: QuizBoard,
-): Block[] {
-  const blocks: Block[] = [];
-  if (data.people.length) {
-    blocks.push({ kind: "lines", role: "Con la participación de", lines: data.people, wide: true });
-  }
-  const winners = data.categories.flatMap((c) => {
-    const top = winnersOf(c);
-    if (!top.length) return [];
-    const quote = top.flatMap((w) => w.reasons).find((r) => r.trim().length >= 4) ?? null;
-    return [{ title: c.title, name: joinNames(top.map((w) => w.name)), image: top[0].image, quote }];
-  });
-  const awards = data.slides
-    .filter((x) => x.kind === "award" && x.winnerName)
-    .map((x) => ({ title: x.title, name: x.winnerName, image: x.image, quote: null }));
-  if (winners.length || awards.length) blocks.push({ kind: "winners", role: "Los ganadores", rows: [...winners, ...awards] });
-
-  const facts = nightFacts(data, stats, labels, ranking, quizBoard);
-  if (facts.length) blocks.push({ kind: "lines", role: "Las cifras de la noche", lines: facts });
-
-  const best = data.porra[0]?.points ?? 0;
-  if (best > 0) {
-    blocks.push({
-      kind: "lines",
-      role: "Pitoniso del año",
-      lines: [joinNames(data.porra.filter((p) => p.points === best).map((p) => p.name))],
-    });
-  }
-  if (stats?.bloopers.length) blocks.push({ kind: "bloopers", role: "Tomas falsas", photos: stats.bloopers });
-  if (data.photographers.length) {
-    blocks.push({
-      kind: "lines",
-      role: "Fotografía",
-      lines: data.photographers.map((p) => `${p.name} (${plural(p.count, "foto", "fotos")})`),
-      wide: data.photographers.length > 6,
-    });
-  }
-  if (data.host) blocks.push({ kind: "lines", role: "Organiza", lines: [data.host] });
-  return blocks;
 }
 
 /**
@@ -575,6 +476,7 @@ export function CreditsSlide({
 
   const ready = stats !== undefined;
   const blocks = ready ? creditBlocks(data, stats, labels, ranking, quizBoard) : [];
+  const after: Block[] = data.credits.blocks.filter((b) => b.place === "after").map(toBlock);
   const viewRef = useRef<HTMLDivElement>(null);
   const rollRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ view: number; roll: number } | null>(null);
@@ -623,12 +525,17 @@ export function CreditsSlide({
                 {data.eventName}
               </h2>
             </div>
-            {blocks.map((b) => (
-              <section key={b.role} className="py-[5vh]">
-                <p className="text-[clamp(14px,1.4vw,22px)] font-extrabold tracking-[0.08em] text-primary uppercase">
-                  {b.role}
-                </p>
-                {b.kind === "lines" && (
+            {blocks.map((b, i) => (
+              <section key={i} className="py-[5vh]">
+                {b.role && (
+                  <p className="text-[clamp(14px,1.4vw,22px)] font-extrabold tracking-[0.08em] text-primary uppercase">
+                    {b.role}
+                  </p>
+                )}
+                {(b.kind === "sponsors" || b.kind === "joke" || (b.kind === "lines" && b.lines.some(isPair))) && (
+                  <CustomBlock block={b} />
+                )}
+                {b.kind === "lines" && !b.lines.some(isPair) && (
                   <ul
                     className={`mt-[2vmin] gap-x-[5vmin] gap-y-[1vmin] font-serif text-[clamp(24px,2.8vw,48px)] leading-tight text-fg ${
                       b.wide ? "columns-2" : ""
@@ -683,13 +590,91 @@ export function CreditsSlide({
               </section>
             ))}
             <div className="py-[10vh]">
-              <p className="title-serif text-[clamp(48px,7vw,130px)] leading-[0.98]">Gracias</p>
-              <p className="mt-[2vmin] text-[clamp(18px,1.8vw,28px)] text-fg-mute">por un año más.</p>
+              <p className="title-serif text-[clamp(48px,7vw,130px)] leading-[0.98]">{data.credits.thanks}</p>
+              {data.credits.thanksSub && (
+                <p className="mt-[2vmin] text-[clamp(18px,1.8vw,28px)] text-fg-mute">{data.credits.thanksSub}</p>
+              )}
             </div>
+            {after.length > 0 && (
+              // Escena post-créditos: cuando ya parecía que se acababa.
+              <div className="pt-[60vh] pb-[10vh]">
+                {after.map((b, i) => (
+                  <section key={i} className="py-[5vh]">
+                    {b.role && (
+                      <p className="text-[clamp(14px,1.4vw,22px)] font-extrabold tracking-[0.08em] text-primary uppercase">
+                        {b.role}
+                      </p>
+                    )}
+                    <CustomBlock block={b} />
+                  </section>
+                ))}
+              </div>
+            )}
           </motion.div>
         )}
       </div>
     </div>
+  );
+}
+
+/** «Puesto: Nombre» en una lista de créditos. */
+function isPair(line: string) {
+  const at = line.indexOf(":");
+  return at > 0 && at < line.length - 1;
+}
+
+/** Bloques escritos a mano: lista a dos columnas, patrocinadores como logos o una frase enorme. */
+function CustomBlock({ block }: { block: Block }) {
+  if (block.kind === "sponsors") {
+    return (
+      <ul className="mt-[3vmin] flex flex-wrap items-center justify-center gap-[2.5vmin]">
+        {block.logos.map((logo, i) =>
+          logo.image ? (
+            <li key={i} className="flex flex-col items-center gap-[1vmin]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={logo.image}
+                alt={logo.name}
+                decoding="async"
+                className="h-[min(18vh,16vw)] w-auto max-w-[min(26vw,320px)] rounded-md object-contain shadow-float"
+              />
+              <span className="text-[clamp(14px,1.4vw,22px)] font-bold text-fg-mute">{logo.name}</span>
+            </li>
+          ) : (
+            <li key={i} className={`credit-logo credit-logo-${i % 4}`}>
+              {logo.name}
+            </li>
+          ),
+        )}
+      </ul>
+    );
+  }
+  if (block.kind === "joke") {
+    return (
+      <div className="mt-[2vmin] space-y-[2vmin]">
+        {block.lines.map((line, i) => (
+          <p key={i} className="title-serif text-[clamp(32px,4.4vw,80px)] leading-[1.05] text-fg">
+            {line}
+          </p>
+        ))}
+      </div>
+    );
+  }
+  if (block.kind !== "lines") return null;
+  return (
+    <dl className="mt-[2vmin] grid grid-cols-2 items-baseline gap-x-[3vmin] gap-y-[1.2vmin] text-[clamp(20px,2.4vw,42px)] leading-tight">
+      {block.lines.map((line, i) => {
+        const at = line.indexOf(":");
+        const job = isPair(line) ? line.slice(0, at).trim() : "";
+        const name = isPair(line) ? line.slice(at + 1).trim() : line;
+        return (
+          <div key={i} className="contents">
+            <dt className="text-right text-[0.7em] font-bold text-fg-mute uppercase">{job}</dt>
+            <dd className="text-left font-serif text-fg">{name}</dd>
+          </div>
+        );
+      })}
+    </dl>
   );
 }
 

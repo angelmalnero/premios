@@ -435,6 +435,13 @@ export function GalaEditor({
           {categoryCount > 0 && <FixedRow label="Palmarés con todos los ganadores" />}
           <FixedRow label="La porra (si alguien jugó)" />
           <FixedRow label="Créditos finales y despedida">
+            <Link
+              href="/creacion/gala/creditos"
+              className="btn btn-outline btn-sm my-2 flex w-fit"
+            >
+              <Pencil size={15} aria-hidden />
+              Editar créditos: coñas, patrocinadores…
+            </Link>
             <SongSelect target={{ type: "credits" }} value={creditsSongId} songs={songs} label="Música" />
           </FixedRow>
         </ol>
