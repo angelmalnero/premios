@@ -34,7 +34,7 @@ import {
   winnersOf,
 } from "@/lib/gala";
 import { loadSong, useGalaMusic } from "@/lib/music";
-import { drumroll, fanfare, tick, unlockAudio, useSoundSetting } from "@/lib/sound";
+import { drumroll, fanfare, heartbeat, tick, unlockAudio, useSoundSetting } from "@/lib/sound";
 import {
   type GalaPoll,
   type GalaReveal,
@@ -48,6 +48,7 @@ import {
 import { DesignView, FitStage } from "@/components/design/design-view";
 import type { DesignDoc, DesignFields, Transition } from "@/lib/design";
 import { categoryFields, introFields, outroFields } from "@/lib/design-fields";
+import { buzz, DramaLayer, heartbeatTimes, YouWon } from "./drama";
 import { CreditsSlide, Envelope, LobbySlide, YearSlide } from "./extra-slides";
 import {
   Backdrop,
@@ -177,9 +178,12 @@ export function Presentation({
   preview,
   exitHref,
   demo = false,
+  me = null,
 }: {
   data: ShowData;
   mode?: PresentationMode;
+  /** Quién mira (para el móvil del ganador). */
+  me?: string | null;
   /** En directo: dónde va la gala y lo destapado al cargar la página. */
   initialPoll?: GalaPoll | null;
   preview: boolean;
@@ -485,6 +489,7 @@ export function Presentation({
             liveVote={liveVote}
             present={present}
             demo={demo}
+            me={me}
             onRevealEnd={onRevealEnd}
           />
         </motion.section>
@@ -718,6 +723,7 @@ function SlideView({
   liveVote,
   present,
   demo,
+  me,
   onRevealEnd,
 }: {
   slide: Slide;
@@ -730,9 +736,11 @@ function SlideView({
   liveVote: GalaPoll["liveVote"];
   present: string[] | null;
   demo: boolean;
+  me: string | null;
   onRevealEnd: () => void;
 }) {
   const total = data.categories.length;
+  const phone = mode === "follow";
   // Diseñada a mano: se pinta su diseño, con los campos rellenos.
   const design = designOf(slide);
   if (design && slide.kind !== "custom") {
@@ -788,6 +796,8 @@ function SlideView({
           onRevealEnd={onRevealEnd}
           sound={sound}
           reduce={reduce}
+          phone={phone}
+          me={me}
         />
       );
     case "results":
@@ -807,6 +817,8 @@ function SlideView({
             phase={phase}
             sound={sound}
             reduce={reduce}
+            phone={phone}
+            me={me}
             onRevealEnd={onRevealEnd}
           />
         );
@@ -1142,12 +1154,16 @@ function NomineesSlide({
   onRevealEnd,
   sound,
   reduce,
+  phone,
+  me,
 }: {
   category: ShowCategory;
   phase: Phase;
   onRevealEnd: () => void;
   sound: boolean;
   reduce: boolean;
+  phone: boolean;
+  me: string | null;
 }) {
   const style = c.revealStyle;
   const winners = winnersOf(c);
@@ -1170,13 +1186,17 @@ function NomineesSlide({
   const [gone, setGone] = useState(0);
   const [crowned, setCrowned] = useState(false);
   const [envelope, setEnvelope] = useState<"hidden" | "in" | "open">("hidden");
+  // Modo dramático: sala a oscuras, latidos y cuenta atrás.
+  const [dark, setDark] = useState(false);
+  const [beat, setBeat] = useState(0);
+  const [count, setCount] = useState<number | null>(null);
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
   const cardRefs = useRef(new Map<string, HTMLElement>());
   const envelopeCard = useRef<HTMLDivElement>(null);
   const [boxRef, box] = useElementSize<HTMLDivElement>();
-  const latest = useRef({ sound, onRevealEnd });
+  const latest = useRef({ sound, onRevealEnd, phone });
   useEffect(() => {
-    latest.current = { sound, onRevealEnd };
+    latest.current = { sound, onRevealEnd, phone };
   });
 
   useEffect(() => {
@@ -1234,15 +1254,35 @@ function NomineesSlide({
     if (!hasWinner) {
       at(t + 700, () => latest.current.onRevealEnd());
     } else {
-      // El sobre entra, tiembla con el redoble y se abre.
-      const open = t + 2400;
-      if (latest.current.sound) stopRoll = drumroll(open / 1000);
-      at(t, () => setEnvelope("in"));
+      // Se apagan las luces y late el corazón, cada vez más deprisa.
+      at(0, () => setDark(true));
+      const beats = heartbeatTimes(250, t);
+      beats.forEach((ms, k) =>
+        at(ms, () => {
+          setBeat((b) => b + 1);
+          play(() => heartbeat(k / Math.max(1, beats.length)));
+          if (latest.current.phone) buzz([45, 110, 35]);
+        }),
+      );
+      // El sobre entra, tiembla con el redoble, cuenta atrás y se abre.
+      const open = t + 3400;
+      at(t, () => {
+        setEnvelope("in");
+        if (latest.current.sound) stopRoll = drumroll((open - t) / 1000);
+      });
+      for (const n of [3, 2, 1]) {
+        at(open - n * 1000, () => {
+          setCount(n);
+          if (latest.current.phone) buzz(n === 1 ? 420 : 220);
+        });
+      }
       at(open, () => {
         stopRoll();
+        setCount(null);
         setEnvelope("open");
       });
       at(open + 900, () => {
+        setDark(false);
         setCrowned(true);
         play(fanfare);
         if (!reduce) burstFrom(envelopeCard.current ?? undefined);
@@ -1452,8 +1492,14 @@ function NomineesSlide({
         )}
       </AnimatePresence>
 
+      {phase === 1 && <DramaLayer beat={beat} count={count} dark={dark} reduce={reduce} />}
+
       {phase === 2 && (
         <WinnerReveal category={c} winners={winners} origin={origin} reduce={reduce} />
+      )}
+
+      {phone && me && isCrowned && winners.some((w) => w.userId === me) && (
+        <YouWon id={c.id} title={c.title} reduce={reduce} />
       )}
     </div>
   );
@@ -1793,36 +1839,48 @@ function AwardSlide({
   phase,
   sound,
   reduce,
+  phone,
+  me,
   onRevealEnd,
 }: {
   slide: ShowSlide;
   phase: Phase;
   sound: boolean;
   reduce: boolean;
+  phone: boolean;
+  me: string | null;
   onRevealEnd: () => void;
 }) {
   const revealed = phase === 2;
   const [open, setOpen] = useState(false);
+  const [count, setCount] = useState<number | null>(null);
   const envelopeCard = useRef<HTMLDivElement>(null);
-  const latest = useRef({ sound, onRevealEnd });
+  const latest = useRef({ sound, onRevealEnd, phone });
   useEffect(() => {
-    latest.current = { sound, onRevealEnd };
+    latest.current = { sound, onRevealEnd, phone };
   });
   useEffect(() => {
     if (phase !== 1) return;
     const timers: number[] = [];
     const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
     let stopRoll = () => {};
-    if (latest.current.sound) stopRoll = drumroll(2.6);
-    at(2600, () => {
+    if (latest.current.sound) stopRoll = drumroll(3.6);
+    for (const n of [3, 2, 1]) {
+      at(3600 - n * 1000, () => {
+        setCount(n);
+        if (latest.current.phone) buzz(n === 1 ? 420 : 220);
+      });
+    }
+    at(3600, () => {
       stopRoll();
+      setCount(null);
       setOpen(true);
     });
-    at(3500, () => {
+    at(4500, () => {
       if (latest.current.sound) fanfare();
       if (!reduce) burstFrom(envelopeCard.current ?? undefined);
     });
-    at(5600, () => latest.current.onRevealEnd());
+    at(6600, () => latest.current.onRevealEnd());
     return () => {
       timers.forEach((id) => window.clearTimeout(id));
       stopRoll();
@@ -1899,6 +1957,10 @@ function AwardSlide({
           />
         )}
       </AnimatePresence>
+      {phase === 1 && <DramaLayer beat={0} count={count} dark={!open} reduce={reduce} />}
+      {phone && me && (open || revealed) && slide.winnerUserId === me && (
+        <YouWon id={slide.id} title={slide.title} reduce={reduce} />
+      )}
     </div>
   );
 }

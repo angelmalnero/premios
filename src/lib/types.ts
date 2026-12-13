@@ -84,6 +84,8 @@ export type ShowSlide = {
   body: string;
   image: string | null;
   winnerName: string;
+  /** Si quien gana el premio especial es del grupo. */
+  winnerUserId: string | null;
   /** Pase de fotos: fotos grandes de la carpeta elegida. */
   photos: string[];
   /** El año en un minuto: fotos de cada mes, del más antiguo al más reciente. */
@@ -169,7 +171,7 @@ export type GalaPoll = GalaState & {
   reveal: GalaReveal;
   porra: PorraEntry[] | null;
   /** Premios especiales ya destapados: quién se lo lleva. */
-  awards: Record<string, { winnerName: string; image: string | null }>;
+  awards: Record<string, { winnerName: string; winnerUserId: string | null; image: string | null }>;
   /** Reacciones nuevas; las tuyas ya las has visto al lanzarlas. */
   reactions: { id: number; emoji: string; mine: boolean }[];
   lastReaction: number;

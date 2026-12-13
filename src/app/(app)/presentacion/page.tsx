@@ -50,6 +50,7 @@ export default async function PresentationPage() {
         key="live"
         data={data}
         mode={isAdmin ? "control" : "follow"}
+        me={user.id}
         initialPoll={poll}
         preview={false}
         exitHref={exitHref}

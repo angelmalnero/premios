@@ -961,3 +961,25 @@ dialog::backdrop {
     transform: none;
   }
 }
+
+/* Modo dramático: pulso de luz en cada latido y pantalla dorada del ganador. */
+.drama-pulse {
+  background: radial-gradient(ellipse 60% 55% at 50% 55%, rgb(242 163 102 / 0.22), transparent 70%);
+}
+.you-won {
+  color: #2a1a06;
+  background:
+    radial-gradient(circle at 50% 35%, rgb(255 246 214 / 0.95), transparent 55%),
+    linear-gradient(160deg, #f9d77e, #d9a23b 55%, #a86f1c);
+  animation: you-won-shine 2.4s ease-in-out infinite alternate;
+}
+@keyframes you-won-shine {
+  to {
+    filter: brightness(1.12) saturate(1.1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .you-won {
+    animation: none;
+  }
+}

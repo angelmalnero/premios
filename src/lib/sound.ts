@@ -176,3 +176,26 @@ export function useSoundSetting(fallback: boolean) {
   }, []);
   return [on, set] as const;
 }
+
+/** Un latido (pum-pum), grave y corto. `strength` de 0 a 1. */
+export function heartbeat(strength = 0.6) {
+  const ac = audio();
+  if (!ac) return;
+  const t = ac.currentTime + 0.01;
+  for (const [offset, gain] of [
+    [0, 0.5],
+    [0.16, 0.34],
+  ] as const) {
+    const osc = ac.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(78, t + offset);
+    osc.frequency.exponentialRampToValueAtTime(42, t + offset + 0.14);
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0.0001, t + offset);
+    env.gain.exponentialRampToValueAtTime(gain * (0.4 + strength), t + offset + 0.012);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + offset + 0.2);
+    osc.connect(env).connect(ac.destination);
+    osc.start(t + offset);
+    osc.stop(t + offset + 0.22);
+  }
+}

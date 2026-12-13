@@ -639,6 +639,7 @@ export async function getPresentationData({
       // Sin resultados, el premio especial también va tapado hasta su momento.
       image: x.imageId && (withResults || x.kind !== "award") ? imageUrl(x.imageId) : null,
       winnerName: withResults ? x.winnerName : "",
+      winnerUserId: withResults ? (x.winnerUserId ?? null) : null,
       photos: x.kind === "photos" ? await slidePhotos(x.folderId, lite) : [],
       months: x.kind === "year" ? await yearMonths(x.folderId) : [],
       song: playable(x.songId),
@@ -832,12 +833,18 @@ export async function getGalaPoll(user: SessionUser, since: number | null): Prom
     : revealedAwardIds(slides, at);
   if (awardIds.length) {
     const rows = await db
-      .select({ id: galaSlides.id, winnerName: galaSlides.winnerName, imageId: galaSlides.imageId })
+      .select({
+        id: galaSlides.id,
+        winnerName: galaSlides.winnerName,
+        winnerUserId: galaSlides.winnerUserId,
+        imageId: galaSlides.imageId,
+      })
       .from(galaSlides)
       .where(inArray(galaSlides.id, awardIds));
     for (const row of rows) {
       poll.awards[row.id] = {
         winnerName: row.winnerName,
+        winnerUserId: row.winnerUserId,
         image: row.imageId ? imageUrl(row.imageId) : null,
       };
     }
