@@ -28,6 +28,7 @@ import {
   type PhotoReaction,
   type AlbumPhoto,
   type CategoryCardView,
+  type CreditStats,
   type GalaPoll,
   type GalaReveal,
   imageUrl,
@@ -1632,5 +1633,65 @@ export async function getKeepsake(): Promise<Keepsake> {
       height: p.height,
       loves: p.loves,
     })),
+  };
+}
+
+/** Cifras locas de la noche y tomas falsas, para los créditos de la gala. */
+export async function getCreditStats(): Promise<CreditStats> {
+  const db = await getDb();
+  const [senders, moments, [tagged], bloopers] = await Promise.all([
+    db
+      .select({ name: users.displayName, emoji: galaReactions.emoji, n: count() })
+      .from(galaReactions)
+      .innerJoin(users, eq(users.id, galaReactions.userId))
+      .groupBy(users.displayName, galaReactions.emoji),
+    db
+      .select({ key: galaMoments.galaKey, n: sql<number>`sum(${galaMoments.n})`.mapWith(Number) })
+      .from(galaMoments)
+      .groupBy(galaMoments.galaKey)
+      .orderBy(desc(sql`sum(${galaMoments.n})`))
+      .limit(3),
+    db
+      .select({ name: users.displayName, n: count() })
+      .from(photoPeople)
+      .innerJoin(users, eq(users.id, photoPeople.userId))
+      .groupBy(users.displayName)
+      .orderBy(desc(count()))
+      .limit(1),
+    db
+      .select({
+        id: photos.id,
+        blobPath: photos.blobPath,
+        imageId: photos.imageId,
+        n: count(),
+      })
+      .from(photoReactions)
+      .innerJoin(photos, eq(photos.id, photoReactions.photoId))
+      .where(eq(photoReactions.emoji, "😂"))
+      .groupBy(photos.id, photos.blobPath, photos.imageId)
+      .orderBy(desc(count()), desc(photos.takenAt))
+      .limit(6),
+  ]);
+
+  // Por emoji, quién más lo mandó; primero los emojis más usados.
+  const byEmoji = new Map<string, { total: number; top: { name: string; n: number } }>();
+  let totalReactions = 0;
+  for (const r of senders) {
+    totalReactions += r.n;
+    const entry = byEmoji.get(r.emoji) ?? { total: 0, top: { name: r.name, n: 0 } };
+    entry.total += r.n;
+    if (r.n > entry.top.n) entry.top = { name: r.name, n: r.n };
+    byEmoji.set(r.emoji, entry);
+  }
+  return {
+    senders: [...byEmoji]
+      .sort((a, b) => b[1].total - a[1].total)
+      .filter(([, e]) => e.top.n >= 3)
+      .slice(0, 3)
+      .map(([emoji, e]) => ({ name: e.top.name, emoji, n: e.top.n })),
+    totalReactions,
+    moments,
+    tagged: tagged && tagged.n >= 3 ? tagged : null,
+    bloopers: bloopers.map((b) => ({ photo: photoFullUrl(b), n: b.n })),
   };
 }

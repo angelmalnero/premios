@@ -8,7 +8,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { QrCode } from "@/components/qr-code";
 import { joinNames, winnersOf } from "@/lib/gala";
 import { initials, plural } from "@/lib/format";
-import type { Selfie, ShowData, ShowSlide } from "@/lib/types";
+import type { CreditStats, Selfie, ShowData, ShowSlide } from "@/lib/types";
 import { RedCarpet, SelfieButton } from "./red-carpet";
 import {
   EASE_OUT,
@@ -429,45 +429,135 @@ export function YearSlide({ slide, reduce }: { slide: ShowSlide; reduce: boolean
 
 /* ───────────── Créditos ───────────── */
 
-type Block = { role: string; lines: string[]; wide?: boolean };
+type Block =
+  | { kind: "lines"; role: string; lines: string[]; wide?: boolean }
+  | { kind: "winners"; role: string; rows: { title: string; name: string; image: string | null; quote: string | null }[] }
+  | { kind: "bloopers"; role: string; photos: { photo: string; n: number }[] };
+
+let creditsRequest: Promise<CreditStats | null> | null = null;
+
+/** Pide las cifras de la noche una vez (se adelanta antes de llegar a los créditos). */
+export function prefetchCredits() {
+  creditsRequest ??= fetch("/api/gala/credits", { cache: "no-store" })
+    .then((r) => (r.ok ? (r.json() as Promise<CreditStats>) : null))
+    .catch(() => null);
+  return creditsRequest;
+}
+
+const DEMO_STATS: CreditStats = {
+  senders: [
+    { name: "Pepe", emoji: "😂", n: 47 },
+    { name: "Lucía", emoji: "🔥", n: 21 },
+  ],
+  totalReactions: 312,
+  moments: [],
+  tagged: { name: "Marta", n: 40 },
+  bloopers: [],
+};
+
+/** Cifras locas: quién mandó más de cada emoji, quién sumó más votos… */
+function nightFacts(data: ShowData, stats: CreditStats | null, labels: Map<string, string>, ranking: CreditRanking) {
+  const facts: string[] = [];
+  for (const s of stats?.senders ?? []) facts.push(`${s.name} mandó ${s.n} ${s.emoji}`);
+  if (stats && stats.totalReactions > 0) facts.push(`${stats.totalReactions} reacciones desde los móviles`);
+  const moment = stats?.moments.find((m) => labels.has(m.key));
+  if (moment) facts.push(`Lo que más se celebró: ${labels.get(moment.key)} (${plural(moment.n, "reacción", "reacciones")})`);
+
+  const votes = new Map<string, number>();
+  const nominations = new Map<string, number>();
+  for (const c of data.categories) {
+    for (const n of c.nominees) {
+      votes.set(n.name, (votes.get(n.name) ?? 0) + n.votes);
+      nominations.set(n.name, (nominations.get(n.name) ?? 0) + 1);
+    }
+  }
+  const mostVoted = [...votes].sort((a, b) => b[1] - a[1])[0];
+  if (mostVoted && mostVoted[1] > 1) facts.push(`${mostVoted[0]} se llevó ${mostVoted[1]} votos en toda la noche`);
+  const mostNominated = [...nominations].sort((a, b) => b[1] - a[1])[0];
+  if (mostNominated && mostNominated[1] > 1) facts.push(`${mostNominated[0]}, nominado ${mostNominated[1]} veces`);
+  const best = ranking.find((r) => r.hits > 0);
+  if (best) facts.push(`${best.name} es quien mejor conoce al grupo: ${plural(best.hits, "acierto", "aciertos")}`);
+  if (stats?.tagged) facts.push(`${stats.tagged.name} sale en ${stats.tagged.n} fotos del álbum`);
+  return facts;
+}
+
+type CreditRanking = { name: string; hits: number }[];
 
 /** Lo que sale en los créditos, de arriba abajo. */
-function creditBlocks(data: ShowData): Block[] {
+function creditBlocks(data: ShowData, stats: CreditStats | null, labels: Map<string, string>, ranking: CreditRanking): Block[] {
   const blocks: Block[] = [];
   if (data.people.length) {
-    blocks.push({ role: "Con la participación de", lines: data.people, wide: true });
+    blocks.push({ kind: "lines", role: "Con la participación de", lines: data.people, wide: true });
   }
-  const winners = data.categories
-    .map((c) => ({ title: c.title, names: winnersOf(c).map((w) => w.name) }))
-    .filter((c) => c.names.length > 0);
-  if (winners.length) {
-    blocks.push({ role: "Los ganadores", lines: winners.map((w) => `${w.title}: ${joinNames(w.names)}`) });
-  }
-  const awards = data.slides.filter((x) => x.kind === "award" && x.winnerName);
-  if (awards.length) {
-    blocks.push({ role: "Premios especiales", lines: awards.map((x) => `${x.title}: ${x.winnerName}`) });
-  }
+  const winners = data.categories.flatMap((c) => {
+    const top = winnersOf(c);
+    if (!top.length) return [];
+    const quote = top.flatMap((w) => w.reasons).find((r) => r.trim().length >= 4) ?? null;
+    return [{ title: c.title, name: joinNames(top.map((w) => w.name)), image: top[0].image, quote }];
+  });
+  const awards = data.slides
+    .filter((x) => x.kind === "award" && x.winnerName)
+    .map((x) => ({ title: x.title, name: x.winnerName, image: x.image, quote: null }));
+  if (winners.length || awards.length) blocks.push({ kind: "winners", role: "Los ganadores", rows: [...winners, ...awards] });
+
+  const facts = nightFacts(data, stats, labels, ranking);
+  if (facts.length) blocks.push({ kind: "lines", role: "Las cifras de la noche", lines: facts });
+
   const best = data.porra[0]?.points ?? 0;
   if (best > 0) {
     blocks.push({
+      kind: "lines",
       role: "Pitoniso del año",
       lines: [joinNames(data.porra.filter((p) => p.points === best).map((p) => p.name))],
     });
   }
+  if (stats?.bloopers.length) blocks.push({ kind: "bloopers", role: "Tomas falsas", photos: stats.bloopers });
   if (data.photographers.length) {
     blocks.push({
+      kind: "lines",
       role: "Fotografía",
       lines: data.photographers.map((p) => `${p.name} (${plural(p.count, "foto", "fotos")})`),
       wide: data.photographers.length > 6,
     });
   }
-  if (data.host) blocks.push({ role: "Organiza", lines: [data.host] });
+  if (data.host) blocks.push({ kind: "lines", role: "Organiza", lines: [data.host] });
   return blocks;
 }
 
-/** Créditos que suben como al final de una película. */
-export function CreditsSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
-  const blocks = creditBlocks(data);
+/**
+ * Créditos como al final de una película: ganadores con su foto y la mejor
+ * frase, las cifras más locas de la noche y las tomas falsas del álbum.
+ */
+export function CreditsSlide({
+  data,
+  reduce,
+  demo,
+  labels,
+  ranking,
+}: {
+  data: ShowData;
+  reduce: boolean;
+  demo: boolean;
+  labels: Map<string, string>;
+  ranking: CreditRanking;
+}) {
+  // undefined: aún llegando las cifras (como mucho 2,5 s; luego sale sin ellas).
+  const [stats, setStats] = useState<CreditStats | null | undefined>(demo ? DEMO_STATS : undefined);
+  useEffect(() => {
+    if (demo) return;
+    let done = false;
+    const timer = window.setTimeout(() => {
+      if (!done) setStats((s) => (s === undefined ? null : s));
+    }, 2500);
+    void prefetchCredits().then((result) => {
+      done = true;
+      setStats(result);
+    });
+    return () => window.clearTimeout(timer);
+  }, [demo]);
+
+  const ready = stats !== undefined;
+  const blocks = ready ? creditBlocks(data, stats, labels, ranking) : [];
   const viewRef = useRef<HTMLDivElement>(null);
   const rollRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ view: number; roll: number } | null>(null);
@@ -475,7 +565,7 @@ export function CreditsSlide({ data, reduce }: { data: ShowData; reduce: boolean
   useEffect(() => {
     const view = viewRef.current;
     const roll = rollRef.current;
-    if (!view || !roll) return;
+    if (!view || !roll || !ready) return;
     const measure = () => {
       const next = { view: view.clientHeight, roll: roll.scrollHeight };
       setSize((s) => (s && s.view === next.view && s.roll === next.roll ? s : next));
@@ -484,7 +574,7 @@ export function CreditsSlide({ data, reduce }: { data: ShowData; reduce: boolean
     observer.observe(view);
     observer.observe(roll);
     return () => observer.disconnect();
-  }, []);
+  }, [ready]);
 
   // Una pantalla cada 9 segundos; termina con el «Gracias» en el centro.
   const from = size ? size.view : 0;
@@ -502,42 +592,85 @@ export function CreditsSlide({ data, reduce }: { data: ShowData; reduce: boolean
         </>
       )}
       <div ref={viewRef} className={`absolute inset-0 ${reduce ? "overflow-y-auto" : ""}`}>
-        <motion.div
-          ref={rollRef}
-          className="mx-auto max-w-[min(70ch,62vw)] px-6 text-center"
-          initial={false}
-          animate={reduce || !size ? { y: reduce ? 0 : from } : { y: [from, to] }}
-          transition={reduce || !size ? { duration: 0 } : { duration: seconds, ease: "linear" }}
-        >
-          <div className="py-[8vh]">
-            <BrandMark size={64} tone="primary" />
-            <h2 className="title-serif mt-[3vmin] text-[clamp(48px,7vw,130px)] leading-[0.98]">
-              {data.eventName}
-            </h2>
-          </div>
-          {blocks.map((b) => (
-            <section key={b.role} className="py-[5vh]">
-              <p className="text-[clamp(14px,1.4vw,22px)] font-extrabold tracking-[0.08em] text-primary uppercase">
-                {b.role}
-              </p>
-              <ul
-                className={`mt-[2vmin] gap-x-[5vmin] gap-y-[1vmin] font-serif text-[clamp(24px,2.8vw,48px)] leading-tight text-fg ${
-                  b.wide ? "columns-2" : ""
-                }`}
-              >
-                {b.lines.map((line, i) => (
-                  <li key={i} className="break-inside-avoid py-[0.4vmin]">
-                    {line}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-          <div className="py-[10vh]">
-            <p className="title-serif text-[clamp(48px,7vw,130px)] leading-[0.98]">Gracias</p>
-            <p className="mt-[2vmin] text-[clamp(18px,1.8vw,28px)] text-fg-mute">por un año más.</p>
-          </div>
-        </motion.div>
+        {ready && (
+          <motion.div
+            ref={rollRef}
+            className="mx-auto max-w-[min(70ch,62vw)] px-6 text-center"
+            initial={false}
+            animate={reduce || !size ? { y: reduce ? 0 : from } : { y: [from, to] }}
+            transition={reduce || !size ? { duration: 0 } : { duration: seconds, ease: "linear" }}
+          >
+            <div className="py-[8vh]">
+              <BrandMark size={64} tone="primary" />
+              <h2 className="title-serif mt-[3vmin] text-[clamp(48px,7vw,130px)] leading-[0.98]">
+                {data.eventName}
+              </h2>
+            </div>
+            {blocks.map((b) => (
+              <section key={b.role} className="py-[5vh]">
+                <p className="text-[clamp(14px,1.4vw,22px)] font-extrabold tracking-[0.08em] text-primary uppercase">
+                  {b.role}
+                </p>
+                {b.kind === "lines" && (
+                  <ul
+                    className={`mt-[2vmin] gap-x-[5vmin] gap-y-[1vmin] font-serif text-[clamp(24px,2.8vw,48px)] leading-tight text-fg ${
+                      b.wide ? "columns-2" : ""
+                    }`}
+                  >
+                    {b.lines.map((line, i) => (
+                      <li key={i} className="break-inside-avoid py-[0.4vmin]">
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {b.kind === "winners" && (
+                  <ul className="mt-[4vmin] space-y-[6vh] text-left">
+                    {b.rows.map((w, i) => (
+                      <li key={i} className={`flex items-center gap-[4vmin] ${i % 2 ? "flex-row-reverse text-right" : ""}`}>
+                        {w.image && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={w.image}
+                            alt=""
+                            decoding="async"
+                            className="aspect-[4/5] w-[min(18vw,26vh)] shrink-0 rounded-md object-cover shadow-float"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-[clamp(14px,1.3vw,20px)] font-bold text-fg-mute">{w.title}</p>
+                          <p className="title-serif mt-[0.5vmin] text-[clamp(36px,4.4vw,80px)] leading-[1] text-fg">{w.name}</p>
+                          {w.quote && (
+                            <p className="mt-[1.5vmin] font-serif text-[clamp(18px,1.8vw,30px)] leading-snug text-fg-mute italic">
+                              «{w.quote}»
+                            </p>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {b.kind === "bloopers" && (
+                  <ul className="mt-[3vmin] grid grid-cols-3 gap-[2vmin]">
+                    {b.photos.map((p, i) => (
+                      <li key={i} className="relative" style={{ rotate: `${(rand(i, 21) - 0.5) * 7}deg` }}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={p.photo} alt="" decoding="async" className="aspect-square w-full rounded-md object-cover shadow-float" />
+                        <span className="absolute right-[1vmin] bottom-[1vmin] rounded-full bg-[rgb(0_0_0/0.65)] px-[1.2vmin] py-[0.4vmin] text-[clamp(14px,1.3vw,20px)] text-white">
+                          😂 {p.n}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            ))}
+            <div className="py-[10vh]">
+              <p className="title-serif text-[clamp(48px,7vw,130px)] leading-[0.98]">Gracias</p>
+              <p className="mt-[2vmin] text-[clamp(18px,1.8vw,28px)] text-fg-mute">por un año más.</p>
+            </div>
+          </motion.div>
+        )}
       </div>
     </div>
   );

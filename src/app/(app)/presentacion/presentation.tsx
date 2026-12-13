@@ -30,6 +30,7 @@ import {
   mergeReveal,
   moveGala,
   type Slide,
+  slideLabel,
   songFor,
   winnersOf,
 } from "@/lib/gala";
@@ -51,7 +52,7 @@ import { DesignView, FitStage } from "@/components/design/design-view";
 import type { DesignDoc, DesignFields, Transition } from "@/lib/design";
 import { categoryFields, introFields, outroFields } from "@/lib/design-fields";
 import { buzz, DramaLayer, heartbeatTimes, YouWon } from "./drama";
-import { CreditsSlide, Envelope, LobbySlide, YearSlide } from "./extra-slides";
+import { CreditsSlide, Envelope, LobbySlide, prefetchCredits, YearSlide } from "./extra-slides";
 import {
   Backdrop,
   burstFrom,
@@ -254,6 +255,12 @@ export function Presentation({
     .flatMap((s) => (s.kind === "custom" && s.slide.design ? s.slide.design.els : []))
     .flatMap((el) => (el.t === "video" ? [el.media] : []));
   const clipsKey = upcomingClips.map((m) => m.id).join(",");
+  // Las cifras de los créditos se piden un poco antes de llegar.
+  const creditsSoon = !demo && slides.slice(index, index + 3).some((s) => s.kind === "credits");
+  useEffect(() => {
+    if (creditsSoon) void prefetchCredits();
+  }, [creditsSoon]);
+  const labels = useMemo(() => new Map(slides.map((s) => [s.key, slideLabel(s)])), [slides]);
   useEffect(() => {
     if (demo) return;
     for (const m of upcomingClips) loadSong({ id: m.id, title: "", mime: m.mime, parts: m.parts }).catch(() => {});
@@ -537,6 +544,7 @@ export function Presentation({
             me={me}
             bets={bets}
             ranking={ranking}
+            labels={labels}
             onBet={bet}
             onRevealEnd={onRevealEnd}
           />
@@ -775,6 +783,7 @@ function SlideView({
   me,
   bets,
   ranking,
+  labels,
   onBet,
   onRevealEnd,
 }: {
@@ -792,6 +801,7 @@ function SlideView({
   me: string | null;
   bets: GalaBets | null;
   ranking: GalaPoll["ranking"];
+  labels: Map<string, string>;
   onBet: (categoryId: string, nomineeId: string) => void;
   onRevealEnd: () => void;
 }) {
@@ -897,7 +907,7 @@ function SlideView({
     case "porra":
       return <PorraSlide entries={data.porra} players={data.porraPlayers} reduce={reduce} />;
     case "credits":
-      return <CreditsSlide data={data} reduce={reduce} />;
+      return <CreditsSlide data={data} reduce={reduce} demo={demo} labels={labels} ranking={ranking} />;
     case "outro":
       return <OutroSlide data={data} reduce={reduce} />;
   }

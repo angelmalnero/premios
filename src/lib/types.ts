@@ -192,6 +192,19 @@ export type GalaPoll = GalaState & {
   ranking: { name: string; hits: number; me: boolean }[];
 };
 
+/** Cifras de la noche para los créditos finales. */
+export type CreditStats = {
+  /** Quién más mandó cada emoji (los que más se usaron). */
+  senders: { name: string; emoji: string; n: number }[];
+  totalReactions: number;
+  /** Diapositivas con más reacciones (por su clave en la gala). */
+  moments: { key: string; n: number }[];
+  /** Quién sale en más fotos del álbum. */
+  tagged: { name: string; n: number } | null;
+  /** Tomas falsas: las fotos con más 😂. */
+  bloopers: { photo: string; n: number }[];
+};
+
 export type Selfie = { name: string; photo: string; at: number };
 
 export type GalaBets = {
