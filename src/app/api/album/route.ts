@@ -1,4 +1,4 @@
-import { inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import {
   deleteAlbumFiles,
@@ -11,7 +11,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
 
-const { images, photoPeople, photos, users } = schema;
+const { albumFolders, images, photos } = schema;
 
 const ALLOWED = new Set(["image/webp", "image/jpeg"]);
 const MAX_FULL = 1024 * 1024;
@@ -69,10 +69,8 @@ export async function POST(request: Request) {
     takenAt = new Date(now);
   }
 
-  const people = String(form.get("people") ?? "")
-    .split(",")
-    .filter(isUuid)
-    .slice(0, 40);
+  const folder = String(form.get("folder") ?? "");
+  const folderId = isUuid(folder) ? folder : null;
 
   // Primer filtro rápido, antes de gastar una subida en Blob.
   const quota = await getAlbumQuota();
@@ -106,6 +104,15 @@ export async function POST(request: Request) {
         .values({ mime: thumb.type, data: new Uint8Array(thumbData) })
         .returning({ id: images.id });
 
+      // La carpeta puede haberse borrado mientras se subía: entonces, sin carpeta.
+      const [inFolder] = folderId
+        ? await tx
+            .select({ id: albumFolders.id })
+            .from(albumFolders)
+            .where(eq(albumFolders.id, folderId))
+            .limit(1)
+        : [];
+
       let imageId: string | null = null;
       if (!blobPath) {
         const [big] = await tx
@@ -125,21 +132,11 @@ export async function POST(request: Request) {
           width,
           height,
           bytes: fullData.byteLength,
+          folderId: inFolder?.id ?? null,
           takenAt,
         })
         .returning({ id: photos.id });
 
-      if (people.length) {
-        const valid = await tx
-          .select({ id: users.id })
-          .from(users)
-          .where(inArray(users.id, people));
-        if (valid.length) {
-          await tx
-            .insert(photoPeople)
-            .values(valid.map((v) => ({ photoId: photo.id, userId: v.id })));
-        }
-      }
       return photo.id;
     });
 

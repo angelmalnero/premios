@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Álbum · Premios" };
 
 export default async function AlbumPage() {
   const user = await requireUser();
-  const [{ photos, people }, quota] = await Promise.all([
+  const [{ photos, folders, people }, quota] = await Promise.all([
     getAlbum(),
     getAlbumQuota(),
   ]);
@@ -23,6 +23,7 @@ export default async function AlbumPage() {
       />
       <AlbumView
         photos={photos}
+        folders={folders}
         people={people}
         me={user.id}
         isAdmin={user.role === "admin"}

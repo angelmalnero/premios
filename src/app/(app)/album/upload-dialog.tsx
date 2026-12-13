@@ -5,21 +5,22 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { prepareAlbumPhoto } from "@/lib/image-client";
-import type { AlbumPerson } from "@/lib/types";
-import { Chip } from "./chip";
+import type { AlbumFolder } from "@/lib/types";
+import { FolderPicker } from "./folder-picker";
 
 const MAX_BATCH = 40;
 const PREVIEWS = 12;
 
 /** Sube varias fotos a la vez, de tres en tres. */
 export function UploadDialog({
-  people,
-  me,
+  folders,
+  initialFolder,
   left,
   onClose,
 }: {
-  people: AlbumPerson[];
-  me: string;
+  folders: AlbumFolder[];
+  /** Carpeta que se estaba viendo: se propone para la subida. */
+  initialFolder: string | null;
   /** Fotos que caben todavía en el álbum. */
   left: number;
   onClose: () => void;
@@ -28,7 +29,7 @@ export function UploadDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
   const [files, setFiles] = useState<File[]>([]);
-  const [tags, setTags] = useState<string[]>([]);
+  const [folder, setFolder] = useState<string | null>(initialFolder);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -43,12 +44,6 @@ export function UploadDialog({
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
-
-  // Quien sube suele salir en la foto: se ofrece primero.
-  const ordered = useMemo(
-    () => [...people].sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : 0)),
-    [people, me],
-  );
 
   function add(list: FileList | null) {
     const picked = Array.from(list ?? []).filter((f) => f.type.startsWith("image/"));
@@ -91,7 +86,7 @@ export function UploadDialog({
           body.append("width", String(photo.width));
           body.append("height", String(photo.height));
           body.append("takenAt", photo.takenAt.toISOString());
-          body.append("people", tags.join(","));
+          if (folder) body.append("folder", folder);
           const response = await fetch("/api/album", { method: "POST", body });
           if (!response.ok) {
             // Álbum lleno: no tiene sentido seguir intentando el resto.
@@ -218,28 +213,14 @@ export function UploadDialog({
           </div>
         )}
 
-        {people.length > 0 && (
-          <fieldset className="mt-6" disabled={busy}>
-            <legend className="label">¿Quién sale? (opcional)</legend>
-            <p className="mb-3 text-[14px] text-fg-mute">
-              Se marca en todas las fotos de esta subida. Luego puedes cambiarlo
-              en cada foto.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {ordered.map((p) => (
-                <Chip
-                  key={p.id}
-                  on={tags.includes(p.id)}
-                  onClick={() =>
-                    setTags((t) => (t.includes(p.id) ? t.filter((x) => x !== p.id) : [...t, p.id]))
-                  }
-                >
-                  {p.id === me ? `${p.displayName} (tú)` : p.displayName}
-                </Chip>
-              ))}
-            </div>
-          </fieldset>
-        )}
+        <fieldset className="mt-6" disabled={busy}>
+          <legend className="label">¿En qué carpeta van?</legend>
+          <p className="mb-3 text-[14px] text-fg-mute">
+            Elige una o crea otra nueva, por ejemplo «Cena de Navidad». Luego
+            puedes cambiar cada foto de carpeta.
+          </p>
+          <FolderPicker folders={folders} value={folder} onChange={setFolder} />
+        </fieldset>
 
         {progress && (
           <div className="mt-6" aria-live="polite">

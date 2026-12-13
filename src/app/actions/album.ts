@@ -1,25 +1,27 @@
 "use server";
 
-import { eq, inArray } from "drizzle-orm";
+import { count, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { getCurrentUser } from "@/lib/auth";
 import { deleteAlbumFiles } from "@/lib/album-storage";
+import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
-import type { ActionResult } from "@/lib/types";
+import { type ActionResult, FOLDER_NAME_MAX, MAX_FOLDERS } from "@/lib/types";
 
-const { images, photoPeople, photos, users } = schema;
+const { albumFolders, images, photos } = schema;
 
 const EXPIRED = {
   ok: false as const,
   error: "Tu sesión ha caducado. Vuelve a entrar.",
 };
+const NO_PHOTO = { ok: false as const, error: "Esa foto ya no está." };
+const NO_FOLDER = { ok: false as const, error: "Esa carpeta ya no existe." };
 
 /** Borra una foto del álbum. Solo quien la subió o el admin. */
 export async function deletePhoto(photoId: string): Promise<ActionResult> {
   const user = await getCurrentUser();
   if (!user) return EXPIRED;
-  if (!isUuid(photoId)) return { ok: false, error: "Esa foto ya no está." };
+  if (!isUuid(photoId)) return NO_PHOTO;
 
   const db = await getDb();
   const [photo] = await db
@@ -32,7 +34,7 @@ export async function deletePhoto(photoId: string): Promise<ActionResult> {
     .from(photos)
     .where(eq(photos.id, photoId))
     .limit(1);
-  if (!photo) return { ok: false, error: "Esa foto ya no está." };
+  if (!photo) return NO_PHOTO;
   if (user.role !== "admin" && photo.userId !== user.id) {
     return {
       ok: false,
@@ -50,42 +52,148 @@ export async function deletePhoto(photoId: string): Promise<ActionResult> {
   return { ok: true };
 }
 
-/** Cambia quién sale en una foto. Cualquiera del grupo puede etiquetar. */
-export async function setPhotoPeople(
+/** Mueve una foto a otra carpeta (o la deja sin carpeta). Cualquiera puede. */
+export async function setPhotoFolder(
   photoId: string,
-  userIds: string[],
+  folderId: string | null,
 ): Promise<ActionResult> {
   const user = await getCurrentUser();
   if (!user) return EXPIRED;
-  if (!isUuid(photoId)) return { ok: false, error: "Esa foto ya no está." };
+  if (!isUuid(photoId)) return NO_PHOTO;
+  if (folderId !== null && !isUuid(folderId)) return NO_FOLDER;
 
-  const ids = [...new Set(userIds.filter(isUuid))].slice(0, 40);
   const db = await getDb();
-
-  const done = await db.transaction(async (tx) => {
-    const [photo] = await tx
-      .select({ id: photos.id })
-      .from(photos)
-      .where(eq(photos.id, photoId))
+  if (folderId) {
+    const [folder] = await db
+      .select({ id: albumFolders.id })
+      .from(albumFolders)
+      .where(eq(albumFolders.id, folderId))
       .limit(1);
-    if (!photo) return false;
+    if (!folder) return NO_FOLDER;
+  }
 
-    await tx.delete(photoPeople).where(eq(photoPeople.photoId, photoId));
-    if (ids.length) {
-      const valid = await tx
-        .select({ id: users.id })
-        .from(users)
-        .where(inArray(users.id, ids));
-      if (valid.length) {
-        await tx
-          .insert(photoPeople)
-          .values(valid.map((v) => ({ photoId, userId: v.id })));
-      }
-    }
-    return true;
-  });
+  const updated = await db
+    .update(photos)
+    .set({ folderId })
+    .where(eq(photos.id, photoId))
+    .returning({ id: photos.id });
+  if (!updated.length) return NO_PHOTO;
 
-  if (!done) return { ok: false, error: "Esa foto ya no está." };
+  revalidatePath("/album");
+  return { ok: true };
+}
+
+function cleanName(raw: string): ActionResult<{ name: string }> {
+  const name = raw.replace(/\s+/g, " ").trim();
+  if (!name) return { ok: false, error: "Ponle nombre a la carpeta." };
+  if (name.length > FOLDER_NAME_MAX) {
+    return {
+      ok: false,
+      error: `El nombre puede tener hasta ${FOLDER_NAME_MAX} caracteres.`,
+    };
+  }
+  return { ok: true, name };
+}
+
+async function findByName(name: string) {
+  const db = await getDb();
+  return db
+    .select({ id: albumFolders.id })
+    .from(albumFolders)
+    .where(sql`lower(${albumFolders.name}) = lower(${name})`)
+    .limit(1);
+}
+
+/**
+ * Crea una carpeta. Si ya hay una con ese nombre, devuelve esa, para que
+ * escribir un nombre que ya existe simplemente la elija.
+ */
+export async function createFolder(
+  raw: string,
+): Promise<ActionResult<{ id: string; name: string }>> {
+  const user = await getCurrentUser();
+  if (!user) return EXPIRED;
+  const clean = cleanName(raw);
+  if (!clean.ok) return clean;
+
+  const [existing] = await findByName(clean.name);
+  if (existing) return { ok: true, id: existing.id, name: clean.name };
+
+  const db = await getDb();
+  const [total] = await db.select({ n: count() }).from(albumFolders);
+  if ((total?.n ?? 0) >= MAX_FOLDERS) {
+    return {
+      ok: false,
+      error: `Ya hay ${MAX_FOLDERS} carpetas, el máximo. Borra alguna que sobre.`,
+    };
+  }
+
+  try {
+    const [folder] = await db
+      .insert(albumFolders)
+      .values({ name: clean.name, createdBy: user.id })
+      .returning({ id: albumFolders.id, name: albumFolders.name });
+    revalidatePath("/album");
+    return { ok: true, ...folder };
+  } catch {
+    // Alguien la ha creado a la vez con el mismo nombre.
+    const [again] = await findByName(clean.name);
+    if (again) return { ok: true, id: again.id, name: clean.name };
+    return { ok: false, error: "No se pudo crear la carpeta." };
+  }
+}
+
+/** Quien creó la carpeta o el admin pueden renombrarla o borrarla. */
+async function canManageFolder(folderId: string): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return EXPIRED;
+  if (!isUuid(folderId)) return NO_FOLDER;
+  const db = await getDb();
+  const [folder] = await db
+    .select({ createdBy: albumFolders.createdBy })
+    .from(albumFolders)
+    .where(eq(albumFolders.id, folderId))
+    .limit(1);
+  if (!folder) return NO_FOLDER;
+  if (user.role !== "admin" && folder.createdBy !== user.id) {
+    return {
+      ok: false,
+      error: "Solo quien creó la carpeta o el admin pueden cambiarla.",
+    };
+  }
+  return { ok: true };
+}
+
+export async function renameFolder(
+  folderId: string,
+  raw: string,
+): Promise<ActionResult> {
+  const check = await canManageFolder(folderId);
+  if (!check.ok) return check;
+  const clean = cleanName(raw);
+  if (!clean.ok) return clean;
+
+  const [existing] = await findByName(clean.name);
+  if (existing && existing.id !== folderId) {
+    return { ok: false, error: "Ya hay una carpeta que se llama así." };
+  }
+
+  const db = await getDb();
+  await db
+    .update(albumFolders)
+    .set({ name: clean.name })
+    .where(eq(albumFolders.id, folderId));
+  revalidatePath("/album");
+  return { ok: true };
+}
+
+/** Borra una carpeta. Sus fotos no se borran: se quedan sin carpeta. */
+export async function deleteFolder(folderId: string): Promise<ActionResult> {
+  const check = await canManageFolder(folderId);
+  if (!check.ok) return check;
+
+  const db = await getDb();
+  await db.delete(albumFolders).where(eq(albumFolders.id, folderId));
   revalidatePath("/album");
   return { ok: true };
 }

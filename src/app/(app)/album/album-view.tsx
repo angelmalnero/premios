@@ -1,24 +1,29 @@
 "use client";
 
-import { ImagePlus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Folder, ImagePlus, Pencil, Trash2 } from "lucide-react";
+import { useMemo, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { deleteFolder, renameFolder } from "@/app/actions/album";
 import {
+  type AlbumFolder,
   type AlbumPerson,
   type AlbumPhoto,
   type AlbumQuota,
+  FOLDER_NAME_MAX,
   imageUrl,
   MAX_PHOTOS,
   MAX_PHOTOS_PER_MONTH,
 } from "@/lib/types";
 import { Chip } from "./chip";
+import { NewFolderChip, NewFolderForm } from "./folder-picker";
 import { Lightbox } from "./lightbox";
 import { UploadDialog } from "./upload-dialog";
 
 type Filter =
   | { kind: "all" }
   | { kind: "mine" }
-  | { kind: "untagged" }
-  | { kind: "person"; id: string };
+  | { kind: "loose" }
+  | { kind: "folder"; id: string };
 
 const monthFormat = new Intl.DateTimeFormat("es-ES", {
   timeZone: "Europe/Madrid",
@@ -44,48 +49,61 @@ function monthLabel(iso: string) {
 
 export function AlbumView({
   photos,
+  folders,
   people,
   me,
   isAdmin,
   quota,
 }: {
   photos: AlbumPhoto[];
+  folders: AlbumFolder[];
   people: AlbumPerson[];
   me: string;
   isAdmin: boolean;
   quota: AlbumQuota;
 }) {
-  const [filter, setFilter] = useState<Filter>({ kind: "all" });
+  const [chosen, setChosen] = useState<Filter>({ kind: "all" });
   const [openId, setOpenId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [creating, setCreating] = useState(false);
   const full = quota.left <= 0;
 
   const names = useMemo(
     () => new Map(people.map((p) => [p.id, p.displayName])),
     [people],
   );
+  const folderNames = useMemo(
+    () => new Map(folders.map((f) => [f.id, f.name])),
+    [folders],
+  );
 
-  // Cuántas fotos tiene cada persona, para los filtros.
-  const tagged = useMemo(() => {
-    const counts = new Map<string, number>();
+  // Si la carpeta elegida se ha borrado, se vuelve a ver todo.
+  const filter = useMemo<Filter>(
+    () =>
+      chosen.kind === "folder" && !folderNames.has(chosen.id) ? { kind: "all" } : chosen,
+    [chosen, folderNames],
+  );
+  const activeFolder =
+    filter.kind === "folder" ? folders.find((f) => f.id === filter.id) ?? null : null;
+
+  const counts = useMemo(() => {
+    const byFolder = new Map<string, number>();
+    let mine = 0;
+    let loose = 0;
     for (const photo of photos) {
-      for (const id of photo.people) counts.set(id, (counts.get(id) ?? 0) + 1);
+      if (photo.uploaderId === me) mine += 1;
+      if (photo.folderId) byFolder.set(photo.folderId, (byFolder.get(photo.folderId) ?? 0) + 1);
+      else loose += 1;
     }
-    return people
-      .filter((p) => counts.has(p.id))
-      .map((p) => ({ ...p, count: counts.get(p.id)! }))
-      .sort((a, b) => b.count - a.count || a.displayName.localeCompare(b.displayName));
-  }, [photos, people]);
-
-  const mineCount = photos.filter((p) => p.uploaderId === me).length;
-  const untaggedCount = photos.filter((p) => p.people.length === 0).length;
+    return { byFolder, mine, loose };
+  }, [photos, me]);
 
   const visible = useMemo(
     () =>
       photos.filter((p) => {
         if (filter.kind === "mine") return p.uploaderId === me;
-        if (filter.kind === "untagged") return p.people.length === 0;
-        if (filter.kind === "person") return p.people.includes(filter.id);
+        if (filter.kind === "loose") return p.folderId === null;
+        if (filter.kind === "folder") return p.folderId === filter.id;
         return true;
       }),
     [photos, filter, me],
@@ -108,14 +126,14 @@ export function AlbumView({
 
   const is = (f: Filter) =>
     f.kind === filter.kind &&
-    (f.kind !== "person" || (filter.kind === "person" && filter.id === f.id));
+    (f.kind !== "folder" || (filter.kind === "folder" && filter.id === f.id));
 
   const emptyFilter =
-    filter.kind === "person"
-      ? `Nadie ha marcado a ${names.get(filter.id) ?? "esa persona"} en ninguna foto todavía.`
+    filter.kind === "folder"
+      ? "Esta carpeta está vacía. Sube fotos y elígela, o mueve aquí alguna que ya esté en el álbum."
       : filter.kind === "mine"
         ? "Todavía no has subido ninguna foto."
-        : "Todas las fotos tienen a alguien marcado.";
+        : "Todas las fotos están en alguna carpeta.";
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
@@ -124,8 +142,8 @@ export function AlbumView({
           <h1 className="title-serif text-[clamp(40px,7vw,75px)] leading-[1.05]">Álbum</h1>
           <p className="mt-5 text-[18px] leading-snug text-fg md:text-[20px]">
             Las fotos del año, de todo el grupo. Se ordenan solas por la fecha
-            en que se hicieron, y si marcas quién sale, luego se encuentran
-            por persona.
+            en que se hicieron. Guárdalas en carpetas, como «Viaje a Asturias»
+            o «Cena de Navidad», y encontrarás cada cosa de un vistazo.
           </p>
           <p className="mt-3 text-[16px] text-fg-mute">
             Caben {MAX_PHOTOS} fotos en total.{" "}
@@ -155,39 +173,61 @@ export function AlbumView({
         </p>
       )}
 
-      {photos.length > 0 && (
-        <nav
-          aria-label="Filtrar fotos"
-          className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
-        >
-          <Chip on={is({ kind: "all" })} onClick={() => setFilter({ kind: "all" })}>
-            Todas <span className="tabular opacity-70">{photos.length}</span>
+      <nav
+        aria-label="Carpetas"
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+      >
+        <Chip on={is({ kind: "all" })} onClick={() => setChosen({ kind: "all" })}>
+          Todas <span className="tabular opacity-70">{photos.length}</span>
+        </Chip>
+        {counts.mine > 0 && (
+          <Chip on={is({ kind: "mine" })} onClick={() => setChosen({ kind: "mine" })}>
+            Mías <span className="tabular opacity-70">{counts.mine}</span>
           </Chip>
-          <Chip on={is({ kind: "mine" })} onClick={() => setFilter({ kind: "mine" })}>
-            Mías <span className="tabular opacity-70">{mineCount}</span>
+        )}
+        {folders.map((f) => (
+          <Chip
+            key={f.id}
+            on={is({ kind: "folder", id: f.id })}
+            onClick={() => setChosen({ kind: "folder", id: f.id })}
+          >
+            <Folder size={15} aria-hidden />
+            {f.name}{" "}
+            <span className="tabular opacity-70">{counts.byFolder.get(f.id) ?? 0}</span>
           </Chip>
-          {tagged.map((p) => (
-            <Chip
-              key={p.id}
-              on={is({ kind: "person", id: p.id })}
-              onClick={() => setFilter({ kind: "person", id: p.id })}
-            >
-              {p.displayName} <span className="tabular opacity-70">{p.count}</span>
-            </Chip>
-          ))}
-          {untaggedCount > 0 && (
-            <Chip
-              on={is({ kind: "untagged" })}
-              onClick={() => setFilter({ kind: "untagged" })}
-            >
-              Sin marcar <span className="tabular opacity-70">{untaggedCount}</span>
-            </Chip>
-          )}
-        </nav>
+        ))}
+        {counts.loose > 0 && folders.length > 0 && (
+          <Chip on={is({ kind: "loose" })} onClick={() => setChosen({ kind: "loose" })}>
+            Sin carpeta <span className="tabular opacity-70">{counts.loose}</span>
+          </Chip>
+        )}
+        {!creating && <NewFolderChip onClick={() => setCreating(true)} />}
+      </nav>
+      {creating && (
+        <div className="mt-3">
+          <NewFolderForm
+            onCreated={(folder) => {
+              setCreating(false);
+              setChosen({ kind: "folder", id: folder.id });
+              toast.success(`Carpeta «${folder.name}» lista`);
+            }}
+            onCancel={() => setCreating(false)}
+          />
+        </div>
+      )}
+
+      {activeFolder && (
+        <FolderBar
+          key={activeFolder.id}
+          folder={activeFolder}
+          count={counts.byFolder.get(activeFolder.id) ?? 0}
+          author={activeFolder.createdBy ? names.get(activeFolder.createdBy) : undefined}
+          canManage={isAdmin || activeFolder.createdBy === me}
+        />
       )}
 
       {photos.length === 0 ? (
-        <div className="panel mt-4 px-6 py-16 text-center">
+        <div className="panel mt-6 px-6 py-16 text-center">
           <h2 className="text-[24px] font-extrabold uppercase">Todavía no hay fotos</h2>
           <p className="mx-auto mt-3 max-w-[44ch] text-fg-mute">
             Sube las primeras: cenas, viajes, fiestas. Todo lo que haya pasado
@@ -215,10 +255,7 @@ export function AlbumView({
             </h2>
             <ul className="mt-5 columns-2 gap-3 sm:columns-3 sm:gap-4 lg:columns-4 xl:columns-5">
               {group.photos.map((photo) => {
-                const who = photo.people
-                  .map((id) => names.get(id))
-                  .filter(Boolean)
-                  .join(", ");
+                const folder = photo.folderId ? folderNames.get(photo.folderId) : undefined;
                 return (
                   <li key={photo.id} className="mb-3 break-inside-avoid sm:mb-4">
                     <button
@@ -226,7 +263,7 @@ export function AlbumView({
                       onClick={() => setOpenId(photo.id)}
                       className="album-tile group relative block w-full overflow-hidden rounded-md bg-surface"
                       style={{ aspectRatio: `${photo.width} / ${photo.height}` }}
-                      aria-label={who ? `Abrir foto. Salen: ${who}` : "Abrir foto"}
+                      aria-label={folder ? `Abrir foto de ${folder}` : "Abrir foto"}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -236,9 +273,9 @@ export function AlbumView({
                         decoding="async"
                         className="absolute inset-0 size-full object-cover"
                       />
-                      {who && (
+                      {folder && filter.kind !== "folder" && (
                         <span className="album-tile-tags absolute inset-x-0 bottom-0 truncate px-3 pt-8 pb-2.5 text-left text-[13px] font-bold text-fg uppercase">
-                          {who}
+                          {folder}
                         </span>
                       )}
                     </button>
@@ -256,18 +293,123 @@ export function AlbumView({
           openId={openId}
           onOpen={setOpenId}
           names={names}
-          people={people}
+          folders={folders}
           me={me}
           isAdmin={isAdmin}
         />
       )}
       {uploading && (
         <UploadDialog
-          people={people}
-          me={me}
+          folders={folders}
+          initialFolder={activeFolder?.id ?? null}
           left={quota.left}
           onClose={() => setUploading(false)}
         />
+      )}
+    </div>
+  );
+}
+
+/** Cabecera de la carpeta abierta: nombre, quién la creó, renombrar y borrar. */
+function FolderBar({
+  folder,
+  count,
+  author,
+  canManage,
+}: {
+  folder: AlbumFolder;
+  count: number;
+  author: string | undefined;
+  canManage: boolean;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState(folder.name);
+  const [pending, startTransition] = useTransition();
+
+  function rename(event: React.FormEvent) {
+    event.preventDefault();
+    startTransition(async () => {
+      const result = await renameFolder(folder.id, name);
+      if (result.ok) {
+        toast.success("Nombre cambiado");
+        setRenaming(false);
+      } else {
+        toast.error(result.error);
+      }
+    });
+  }
+
+  function remove() {
+    const ask =
+      count > 0
+        ? `¿Borrar la carpeta «${folder.name}»? Sus ${count} fotos no se borran: se quedan en el álbum, sin carpeta.`
+        : `¿Borrar la carpeta «${folder.name}»?`;
+    if (!window.confirm(ask)) return;
+    startTransition(async () => {
+      const result = await deleteFolder(folder.id);
+      if (result.ok) toast.success("Carpeta borrada");
+      else toast.error(result.error);
+    });
+  }
+
+  return (
+    <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-md border-l-4 border-primary bg-surface px-5 py-4">
+      {renaming ? (
+        <form onSubmit={rename} className="flex w-full flex-wrap items-center gap-2">
+          <input
+            className="field h-10 min-w-0 flex-1 py-0 sm:max-w-80"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={FOLDER_NAME_MAX}
+            aria-label="Nombre de la carpeta"
+            autoFocus
+            required
+          />
+          <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>
+            Guardar
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              setName(folder.name);
+              setRenaming(false);
+            }}
+          >
+            Cancelar
+          </button>
+        </form>
+      ) : (
+        <>
+          <div>
+            <p className="flex items-center gap-2 text-[22px] leading-tight font-extrabold uppercase">
+              <Folder size={20} className="text-primary" aria-hidden />
+              {folder.name}
+            </p>
+            {author && <p className="mt-1 text-[14px] text-fg-mute">Creada por {author}</p>}
+          </div>
+          {canManage && (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => setRenaming(true)}
+              >
+                <Pencil size={15} aria-hidden />
+                Renombrar
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm text-error"
+                onClick={remove}
+                disabled={pending}
+              >
+                <Trash2 size={15} aria-hidden />
+                Borrar carpeta
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

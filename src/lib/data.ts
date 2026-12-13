@@ -3,6 +3,7 @@ import { asc, count, desc, eq, sql } from "drizzle-orm";
 import { cache } from "react";
 import { getDb, schema } from "./db";
 import {
+  type AlbumFolder,
   type AlbumPerson,
   type AlbumPhoto,
   type CategoryCardView,
@@ -11,7 +12,7 @@ import {
   type ShowData,
 } from "./types";
 
-const { categories, nominees, photoPeople, photos, settings, users, votes } =
+const { albumFolders, categories, nominees, photos, settings, users, votes } =
   schema;
 
 const UUID_RE =
@@ -257,10 +258,11 @@ export async function getPresentationData(): Promise<ShowData> {
 
 export async function getAlbum(): Promise<{
   photos: AlbumPhoto[];
+  folders: AlbumFolder[];
   people: AlbumPerson[];
 }> {
   const db = await getDb();
-  const [rows, tags, people] = await Promise.all([
+  const [rows, folders, people] = await Promise.all([
     db
       .select({
         id: photos.id,
@@ -271,22 +273,23 @@ export async function getAlbum(): Promise<{
         height: photos.height,
         takenAt: photos.takenAt,
         uploaderId: photos.userId,
+        folderId: photos.folderId,
       })
       .from(photos)
       .orderBy(desc(photos.takenAt), desc(photos.createdAt)),
-    db.select().from(photoPeople),
+    db
+      .select({
+        id: albumFolders.id,
+        name: albumFolders.name,
+        createdBy: albumFolders.createdBy,
+      })
+      .from(albumFolders)
+      .orderBy(asc(albumFolders.createdAt)),
     db
       .select({ id: users.id, displayName: users.displayName })
       .from(users)
       .orderBy(asc(users.displayName)),
   ]);
-
-  const byPhoto = new Map<string, string[]>();
-  for (const tag of tags) {
-    const list = byPhoto.get(tag.photoId) ?? [];
-    list.push(tag.userId);
-    byPhoto.set(tag.photoId, list);
-  }
 
   return {
     photos: rows.map(({ blobPath, imageId, ...r }) => ({
@@ -294,8 +297,8 @@ export async function getAlbum(): Promise<{
       // Grande en Blob (producción) o en la base (desarrollo).
       full: blobPath || !imageId ? `/api/album/${r.id}` : imageUrl(imageId),
       takenAt: r.takenAt.toISOString(),
-      people: byPhoto.get(r.id) ?? [],
     })),
+    folders,
     people,
   };
 }

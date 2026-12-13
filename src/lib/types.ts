@@ -63,11 +63,16 @@ export type AlbumPhoto = {
   height: number;
   takenAt: string;
   uploaderId: string | null;
-  /** Ids de las personas que salen en la foto. */
-  people: string[];
+  folderId: string | null;
 };
 
 export type AlbumPerson = { id: string; displayName: string };
+
+export type AlbumFolder = { id: string; name: string; createdBy: string | null };
+
+/** Carpetas del álbum: largo máximo del nombre y cuántas puede haber. */
+export const FOLDER_NAME_MAX = 40;
+export const MAX_FOLDERS = 60;
 
 export type AlbumQuota = {
   /** Fotos que se pueden subir ahora (lo que queda del total o del mes). */

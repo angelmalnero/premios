@@ -89,12 +89,19 @@ CREATE TABLE IF NOT EXISTS photos (
 
 CREATE INDEX IF NOT EXISTS photos_taken_idx ON photos (taken_at DESC);
 
--- Quién sale en cada foto (para clasificarlas por persona).
-CREATE TABLE IF NOT EXISTS photo_people (
-  photo_id uuid NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
-  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  PRIMARY KEY (photo_id, user_id)
+-- Carpetas del álbum: las crea a mano cualquiera del grupo.
+CREATE TABLE IF NOT EXISTS album_folders (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS photo_people_user_idx ON photo_people (user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS album_folders_name_idx ON album_folders (lower(name));
+
+-- Cada foto va en una carpeta o en ninguna. Si se borra la carpeta, sus
+-- fotos se quedan en el álbum, sin carpeta.
+ALTER TABLE photos ADD COLUMN IF NOT EXISTS folder_id uuid REFERENCES album_folders(id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS photos_folder_idx ON photos (folder_id);
 `;

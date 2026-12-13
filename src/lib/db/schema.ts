@@ -83,15 +83,14 @@ export const photos = pgTable("photos", {
   width: integer("width").notNull(),
   height: integer("height").notNull(),
   bytes: integer("bytes").notNull().default(0),
+  folderId: uuid("folder_id"),
   takenAt: timestamp("taken_at", { withTimezone: true }).notNull(),
   createdAt: createdAt(),
 });
 
-export const photoPeople = pgTable(
-  "photo_people",
-  {
-    photoId: uuid("photo_id").notNull(),
-    userId: uuid("user_id").notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.photoId, t.userId] })],
-);
+export const albumFolders = pgTable("album_folders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  createdBy: uuid("created_by"),
+  createdAt: createdAt(),
+});

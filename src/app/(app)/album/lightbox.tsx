@@ -1,11 +1,11 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Download, Trash2, Users, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Folder, FolderInput, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { deletePhoto, setPhotoPeople } from "@/app/actions/album";
-import { type AlbumPerson, type AlbumPhoto, imageUrl } from "@/lib/types";
-import { Chip } from "./chip";
+import { deletePhoto, setPhotoFolder } from "@/app/actions/album";
+import { type AlbumFolder, type AlbumPhoto, imageUrl } from "@/lib/types";
+import { FolderPicker } from "./folder-picker";
 
 const dayFormat = new Intl.DateTimeFormat("es-ES", {
   timeZone: "Europe/Madrid",
@@ -14,13 +14,13 @@ const dayFormat = new Intl.DateTimeFormat("es-ES", {
   year: "numeric",
 });
 
-/** Visor a pantalla completa: flechas, deslizar, marcar quién sale y borrar. */
+/** Visor a pantalla completa: flechas, deslizar, cambiar de carpeta y borrar. */
 export function Lightbox({
   photos,
   openId,
   onOpen,
   names,
-  people,
+  folders,
   me,
   isAdmin,
 }: {
@@ -28,13 +28,15 @@ export function Lightbox({
   openId: string;
   onOpen: (id: string | null) => void;
   names: Map<string, string>;
-  people: AlbumPerson[];
+  folders: AlbumFolder[];
   me: string;
   isAdmin: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const touchX = useRef<number | null>(null);
-  const [editing, setEditing] = useState<{ id: string; tags: string[] } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; folderId: string | null } | null>(
+    null,
+  );
   const [pending, startTransition] = useTransition();
 
   const index = photos.findIndex((p) => p.id === openId);
@@ -56,6 +58,9 @@ export function Lightbox({
   const isEditing = editing?.id === photo.id;
   const canDelete = isAdmin || photo.uploaderId === me;
   const uploader = photo.uploaderId ? names.get(photo.uploaderId) : undefined;
+  const folderName = photo.folderId
+    ? folders.find((f) => f.id === photo.folderId)?.name
+    : undefined;
 
   function go(delta: 1 | -1) {
     if (count < 2) return;
@@ -76,27 +81,25 @@ export function Lightbox({
     });
   }
 
-  function saveTags() {
+  function saveFolder() {
     if (!photo || !editing) return;
-    const tags = editing.tags;
+    const folderId = editing.folderId;
     startTransition(async () => {
-      const result = await setPhotoPeople(photo.id, tags);
+      const result = await setPhotoFolder(photo.id, folderId);
       if (result.ok) {
-        toast.success("Guardado quién sale");
+        const name = folders.find((f) => f.id === folderId)?.name;
+        toast.success(
+          name
+            ? `Foto movida a «${name}»`
+            : folderId
+              ? "Foto cambiada de carpeta"
+              : "Foto sacada de la carpeta",
+        );
         setEditing(null);
       } else {
         toast.error(result.error);
       }
     });
-  }
-
-  function toggleTag(id: string) {
-    setEditing((e) =>
-      e && {
-        ...e,
-        tags: e.tags.includes(id) ? e.tags.filter((t) => t !== id) : [...e.tags, id],
-      },
-    );
   }
 
   return (
@@ -209,19 +212,19 @@ export function Lightbox({
 
           {isEditing ? (
             <div className="mt-3">
-              <p className="label mb-2">¿Quién sale?</p>
-              <div className="flex max-h-[30vh] flex-wrap gap-2 overflow-y-auto">
-                {people.map((p) => (
-                  <Chip key={p.id} on={editing.tags.includes(p.id)} onClick={() => toggleTag(p.id)}>
-                    {p.displayName}
-                  </Chip>
-                ))}
+              <p className="label mb-2">¿En qué carpeta va?</p>
+              <div className="max-h-[34vh] overflow-y-auto">
+                <FolderPicker
+                  folders={folders}
+                  value={editing.folderId}
+                  onChange={(folderId) => setEditing({ id: photo.id, folderId })}
+                />
               </div>
               <div className="mt-3 flex gap-2">
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
-                  onClick={saveTags}
+                  onClick={saveFolder}
                   disabled={pending}
                 >
                   {pending ? "Guardando…" : "Guardar"}
@@ -237,18 +240,17 @@ export function Lightbox({
             </div>
           ) : (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              {photo.people.map((id) => (
-                <span key={id} className="chip">
-                  {names.get(id) ?? "Alguien"}
-                </span>
-              ))}
+              <span className="chip">
+                <Folder size={15} aria-hidden />
+                {folderName ?? "Sin carpeta"}
+              </span>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => setEditing({ id: photo.id, tags: photo.people })}
+                onClick={() => setEditing({ id: photo.id, folderId: photo.folderId })}
               >
-                <Users size={16} aria-hidden />
-                {photo.people.length ? "Cambiar quién sale" : "Marcar quién sale"}
+                <FolderInput size={16} aria-hidden />
+                Cambiar de carpeta
               </button>
             </div>
           )}
