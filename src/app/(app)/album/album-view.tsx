@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Folder, ImagePlus, Pencil, Trash2 } from "lucide-react";
+import { Download, Folder, Heart, ImagePlus, Pencil, Trash2 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { deleteFolder, renameFolder } from "@/app/actions/album";
@@ -26,7 +26,9 @@ type Filter =
   | { kind: "all" }
   | { kind: "mine" }
   | { kind: "loose" }
-  | { kind: "folder"; id: string };
+  | { kind: "loved" }
+  | { kind: "folder"; id: string }
+  | { kind: "person"; id: string };
 
 const monthFormat = new Intl.DateTimeFormat("es-ES", {
   timeZone: "Europe/Madrid",
@@ -84,38 +86,51 @@ export function AlbumView({
   // Si la carpeta elegida se ha borrado, se vuelve a ver todo.
   const filter = useMemo<Filter>(
     () =>
-      chosen.kind === "folder" && !folderNames.has(chosen.id) ? { kind: "all" } : chosen,
-    [chosen, folderNames],
+      (chosen.kind === "folder" && !folderNames.has(chosen.id)) ||
+      (chosen.kind === "person" && !names.has(chosen.id))
+        ? { kind: "all" }
+        : chosen,
+    [chosen, folderNames, names],
   );
   const activeFolder =
     filter.kind === "folder" ? folders.find((f) => f.id === filter.id) ?? null : null;
 
   const counts = useMemo(() => {
     const byFolder = new Map<string, number>();
+    const byPerson = new Map<string, number>();
     let mine = 0;
     let loose = 0;
+    let loved = 0;
     for (const photo of photos) {
       if (photo.uploaderId === me) mine += 1;
+      if (photo.loves > 0) loved += 1;
       if (photo.folderId) byFolder.set(photo.folderId, (byFolder.get(photo.folderId) ?? 0) + 1);
       else loose += 1;
+      for (const id of photo.people) byPerson.set(id, (byPerson.get(id) ?? 0) + 1);
     }
-    return { byFolder, mine, loose };
+    return { byFolder, byPerson, mine, loose, loved };
   }, [photos, me]);
 
-  const visible = useMemo(
-    () =>
-      photos.filter((p) => {
-        if (filter.kind === "mine") return p.uploaderId === me;
-        if (filter.kind === "loose") return p.folderId === null;
-        if (filter.kind === "folder") return p.folderId === filter.id;
-        return true;
-      }),
-    [photos, filter, me],
-  );
+  const visible = useMemo(() => {
+    if (filter.kind === "loved") {
+      return photos.filter((p) => p.loves > 0).sort((a, b) => b.loves - a.loves);
+    }
+    return photos.filter((p) => {
+      if (filter.kind === "mine") return p.uploaderId === me;
+      if (filter.kind === "loose") return p.folderId === null;
+      if (filter.kind === "folder") return p.folderId === filter.id;
+      if (filter.kind === "person") return p.people.includes(filter.id);
+      return true;
+    });
+  }, [photos, filter, me]);
 
   // Las fotos llegan de la más reciente a la más antigua: se agrupan por mes.
+  // Las más queridas van juntas, de más a menos reacciones.
   const groups = useMemo(() => {
     const list: { key: string; label: string; photos: AlbumPhoto[] }[] = [];
+    if (filter.kind === "loved") {
+      return visible.length ? [{ key: "loved", label: "Las más queridas", photos: visible }] : list;
+    }
     for (const photo of visible) {
       const key = monthKey.format(new Date(photo.takenAt));
       let group = list.at(-1);
@@ -126,18 +141,21 @@ export function AlbumView({
       group.photos.push(photo);
     }
     return list;
-  }, [visible]);
+  }, [visible, filter.kind]);
 
   const is = (f: Filter) =>
     f.kind === filter.kind &&
     (f.kind !== "folder" || (filter.kind === "folder" && filter.id === f.id));
+  const tagged = people.filter((p) => counts.byPerson.has(p.id));
 
   const emptyFilter =
     filter.kind === "folder"
       ? "Esta carpeta está vacía. Sube fotos y elígela, o mueve aquí alguna que ya esté en el álbum."
       : filter.kind === "mine"
         ? "Todavía no has subido ninguna foto."
-        : "Todas las fotos están en alguna carpeta.";
+        : filter.kind === "person"
+          ? "Nadie ha marcado todavía que salga en ninguna foto."
+          : "Todas las fotos están en alguna carpeta.";
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
@@ -151,9 +169,10 @@ export function AlbumView({
           </p>
           <div className="mt-4 max-w-[420px]">
             <p className="text-[16px] text-fg-mute">
-              Caben {formatBytes(ALBUM_BYTES)} de fotos, unas 3.000 hechas con el
-              móvil. Ocupadas{" "}
-              <b className="tabular text-fg">{formatBytes(quota.usedBytes)}</b>.
+              Caben {formatBytes(ALBUM_BYTES)} entre las fotos y la música de la
+              gala: unas 3.000 fotos hechas con el móvil. Ocupados{" "}
+              <b className="tabular text-fg">{formatBytes(quota.usedBytes)}</b>
+              {quota.songBytes > 0 && <> (la música, {formatBytes(quota.songBytes)})</>}.
             </p>
             <div
               className="mt-2 h-2 overflow-hidden rounded-full bg-slate"
@@ -202,6 +221,31 @@ export function AlbumView({
           <Chip on={is({ kind: "mine" })} onClick={() => setChosen({ kind: "mine" })}>
             Mías <span className="tabular opacity-70">{counts.mine}</span>
           </Chip>
+        )}
+        {counts.loved > 0 && (
+          <Chip on={is({ kind: "loved" })} onClick={() => setChosen({ kind: "loved" })}>
+            <Heart size={15} aria-hidden />
+            Más queridas <span className="tabular opacity-70">{counts.loved}</span>
+          </Chip>
+        )}
+        {tagged.length > 0 && (
+          <select
+            className={`field h-10 w-auto shrink-0 rounded-full py-0 pr-8 text-[14px] font-bold ${
+              filter.kind === "person" ? "border-primary bg-primary text-on-primary" : ""
+            }`}
+            aria-label="Ver las fotos en las que sale alguien"
+            value={filter.kind === "person" ? filter.id : ""}
+            onChange={(e) =>
+              setChosen(e.target.value ? { kind: "person", id: e.target.value } : { kind: "all" })
+            }
+          >
+            <option value="">Quién sale</option>
+            {tagged.map((p) => (
+              <option key={p.id} value={p.id}>
+                Sale {p.displayName} ({counts.byPerson.get(p.id)})
+              </option>
+            ))}
+          </select>
         )}
         {folders.map((f) => (
           <Chip
@@ -297,6 +341,13 @@ export function AlbumView({
                           {folder}
                         </span>
                       )}
+                      {photo.loves > 0 && (
+                        <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-bg/80 px-2 py-0.5 text-[13px] font-extrabold text-fg tabular">
+                          <Heart size={12} aria-hidden className="fill-primary text-primary" />
+                          {photo.loves}
+                          <span className="sr-only">{photo.loves === 1 ? "reacción" : "reacciones"}</span>
+                        </span>
+                      )}
                     </button>
                   </li>
                 );
@@ -312,6 +363,7 @@ export function AlbumView({
           openId={openId}
           onOpen={setOpenId}
           names={names}
+          people={people}
           folders={folders}
           me={me}
           isAdmin={isAdmin}

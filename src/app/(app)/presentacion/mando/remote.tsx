@@ -35,7 +35,8 @@ function categoryOf(slide: Slide | undefined): ShowCategory | null {
 
 /** Qué hace el botón grande de avanzar desde aquí. */
 function nextLabel(slide: Slide, step: number, isLast: boolean) {
-  if (step < stepsOf(slide) - 1) return "Destapar";
+  if (slide.kind === "lobby") return "Empezar la gala";
+  if (step < stepsOf(slide) - 1) return "Abrir el sobre";
   return isLast ? "Fin" : "Siguiente";
 }
 
@@ -60,7 +61,7 @@ export function Remote({
     () => mergeReveal(data, poll.reveal, poll.porra, poll.awards),
     [data, poll.reveal, poll.porra, poll.awards],
   );
-  const slides = useMemo(() => buildSlides(show), [show]);
+  const slides = useMemo(() => buildSlides(show, { lobby: true }), [show]);
   const index = indexOfKey(slides, at.key);
   const slide = slides[index];
   const next = slides[index + 1];
@@ -184,6 +185,25 @@ export function Remote({
           <p className="mt-1 text-[16px] text-fg-mute">
             {step === 0 ? "Sin destapar todavía" : "Ya destapado"}
           </p>
+        )}
+
+        {slide.kind === "lobby" && (
+          <div className="mt-3">
+            <p className="text-[18px] text-fg">
+              Han entrado{" "}
+              <b className="font-serif text-[28px] font-normal text-primary tabular">
+                {poll.present.length}
+              </b>
+              {data.people.length > 0 && ` de ${data.people.length}`}.
+            </p>
+            <p className="mt-1 text-[16px] leading-snug text-fg-mute">
+              {poll.present.length > 0
+                ? joinNames(poll.present)
+                : live
+                  ? "Todavía nadie. Puedes empezar igualmente cuando quieras."
+                  : "Cuando empieces el directo, aquí verás quién va entrando."}
+            </p>
+          </div>
         )}
 
         {vote && (

@@ -48,6 +48,9 @@ export const settings = pgTable("settings", {
   galaStep: integer("gala_step").notNull().default(0),
   galaVersion: integer("gala_version").notNull().default(0),
   proposalsOpen: boolean("proposals_open").notNull().default(false),
+  galaStartsAt: timestamp("gala_starts_at", { withTimezone: true }),
+  lobbySongId: uuid("lobby_song_id"),
+  creditsSongId: uuid("credits_song_id"),
 });
 
 export const categories = pgTable("categories", {
@@ -65,6 +68,7 @@ export const categories = pgTable("categories", {
   liveVote: boolean("live_vote").notNull().default(false),
   backgroundPhotoId: uuid("background_photo_id"),
   galaPosition: integer("gala_position"),
+  songId: uuid("song_id"),
   createdAt: createdAt(),
 });
 
@@ -75,6 +79,8 @@ export const nominees = pgTable("nominees", {
   achievement: text("achievement").notNull().default(""),
   imageId: uuid("image_id"),
   photoId: uuid("photo_id"),
+  /** Si el nominado es alguien del grupo (para el salón de la fama). */
+  userId: uuid("user_id"),
   position: integer("position").notNull().default(0),
 });
 
@@ -120,12 +126,14 @@ export const proposals = pgTable("proposals", {
 
 export const galaSlides = pgTable("gala_slides", {
   id: uuid("id").primaryKey().defaultRandom(),
-  kind: text("kind", { enum: ["text", "photos", "award"] }).notNull(),
+  kind: text("kind", { enum: ["text", "photos", "award", "year"] }).notNull(),
   title: text("title").notNull(),
   body: text("body").notNull().default(""),
   folderId: uuid("folder_id"),
   imageId: uuid("image_id"),
   winnerName: text("winner_name").notNull().default(""),
+  winnerUserId: uuid("winner_user_id"),
+  songId: uuid("song_id"),
   galaPosition: integer("gala_position").notNull().default(0),
   createdAt: createdAt(),
 });
@@ -165,3 +173,58 @@ export const albumFolders = pgTable("album_folders", {
   createdBy: uuid("created_by"),
   createdAt: createdAt(),
 });
+
+export const loginAttempts = pgTable("login_attempts", {
+  key: text("key").primaryKey(),
+  failures: integer("failures").notNull().default(0),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull().defaultNow(),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+});
+
+export const galaPresence = pgTable("gala_presence", {
+  userId: uuid("user_id").primaryKey(),
+  joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const songs = pgTable("songs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull(),
+  mime: text("mime").notNull(),
+  bytes: integer("bytes").notNull(),
+  partCount: integer("part_count").notNull(),
+  ready: boolean("ready").notNull().default(false),
+  createdAt: createdAt(),
+});
+
+export const songParts = pgTable(
+  "song_parts",
+  {
+    songId: uuid("song_id").notNull(),
+    idx: integer("idx").notNull(),
+    blobPath: text("blob_path"),
+    data: bytea("data"),
+    bytes: integer("bytes").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.songId, t.idx] })],
+);
+
+export const photoReactions = pgTable(
+  "photo_reactions",
+  {
+    photoId: uuid("photo_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    emoji: text("emoji").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.photoId, t.userId] })],
+);
+
+export const photoPeople = pgTable(
+  "photo_people",
+  {
+    photoId: uuid("photo_id").notNull(),
+    userId: uuid("user_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.photoId, t.userId] })],
+);

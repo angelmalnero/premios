@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Álbum · Premios" };
 export default async function AlbumPage() {
   const user = await requireUser();
   const [{ photos, folders, people }, quota] = await Promise.all([
-    getAlbum(),
+    getAlbum(user.id),
     getAlbumQuota(),
   ]);
 

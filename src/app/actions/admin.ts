@@ -13,6 +13,7 @@ import type { ActionResult } from "@/lib/types";
 const {
   categories,
   editions,
+  galaPresence,
   galaReactions,
   galaSlides,
   nominees,
@@ -20,6 +21,7 @@ const {
   predictions,
   proposals,
   settings,
+  songs,
   users,
   votes,
 } = schema;
@@ -53,6 +55,7 @@ const nomineeSchema = z.object({
     .max(500, "«Qué hizo» puede tener hasta 500 caracteres."),
   imageId: z.uuid().nullable(),
   photoId: z.uuid().nullable().optional(),
+  userId: z.uuid().nullable().optional(),
 });
 
 const categorySchema = z.object({
@@ -189,6 +192,7 @@ export async function saveCategory(
               achievement: n.achievement,
               imageId: n.photoId ? null : n.imageId,
               photoId: n.photoId ?? null,
+              userId: n.userId ?? null,
               position,
             })
             .where(eq(nominees.id, previous.id));
@@ -199,6 +203,7 @@ export async function saveCategory(
             achievement: n.achievement,
             imageId: n.photoId ? null : n.imageId,
             photoId: n.photoId ?? null,
+            userId: n.userId ?? null,
             position,
           });
         }
@@ -342,15 +347,74 @@ export async function setGalaMode(
   if (!(await isAdmin())) return NOT_ADMIN;
 
   const db = await getDb();
+  await db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ live: settings.galaLive, key: settings.galaKey })
+      .from(settings)
+      .where(eq(settings.id, 1))
+      .limit(1);
+    // Al empezar el directo desde el principio, se abre la sala de espera
+    // y se apunta de nuevo quién va entrando.
+    const fresh = mode === "live" && !current?.live && ["intro", "lobby"].includes(current?.key ?? "intro");
+    if (fresh) await tx.delete(galaPresence);
+    await tx
+      .update(settings)
+      .set({
+        galaLive: mode === "live",
+        presentationUnlocked: mode === "open",
+        ...(fresh ? { galaKey: "lobby", galaStep: 0 } : {}),
+        galaVersion: sql`${settings.galaVersion} + 1`,
+      })
+      .where(eq(settings.id, 1));
+  });
+
+  refreshAll();
+  return { ok: true };
+}
+
+/** Hora prevista de la gala, para la cuenta atrás de la sala de espera. */
+export async function setGalaStart(iso: string | null): Promise<ActionResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const parsed = z.iso.datetime({ offset: true }).nullable().safeParse(iso);
+  if (!parsed.success) return { ok: false, error: "Esa hora no es válida." };
+
+  const db = await getDb();
   await db
     .update(settings)
-    .set({
-      galaLive: mode === "live",
-      presentationUnlocked: mode === "open",
-      galaVersion: sql`${settings.galaVersion} + 1`,
-    })
+    .set({ galaStartsAt: parsed.data ? new Date(parsed.data) : null })
     .where(eq(settings.id, 1));
+  refreshAll();
+  return { ok: true };
+}
 
+/** Qué canción suena en un momento de la gala (o ninguna). */
+export async function setGalaSong(
+  target: { type: "lobby" | "credits" } | { type: "category" | "slide"; id: string },
+  songId: string | null,
+): Promise<ActionResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  if (songId !== null && !isUuid(songId)) return { ok: false, error: "Esa canción no existe." };
+  if ("id" in target && !isUuid(target.id)) return { ok: false, error: "Eso no está en la gala." };
+
+  const db = await getDb();
+  if (songId) {
+    const [song] = await db
+      .select({ ready: songs.ready })
+      .from(songs)
+      .where(eq(songs.id, songId))
+      .limit(1);
+    if (!song?.ready) return { ok: false, error: "Esa canción no está subida entera." };
+  }
+  if (!("id" in target)) {
+    await db
+      .update(settings)
+      .set(target.type === "lobby" ? { lobbySongId: songId } : { creditsSongId: songId })
+      .where(eq(settings.id, 1));
+  } else if (target.type === "category") {
+    await db.update(categories).set({ songId }).where(eq(categories.id, target.id));
+  } else {
+    await db.update(galaSlides).set({ songId }).where(eq(galaSlides.id, target.id));
+  }
   refreshAll();
   return { ok: true };
 }
@@ -372,7 +436,7 @@ export async function restartGala(): Promise<ActionResult> {
 const slideSchema = z
   .object({
     id: z.uuid().optional(),
-    kind: z.enum(["text", "photos", "award"]),
+    kind: z.enum(["text", "photos", "award", "year"]),
     title: z
       .string()
       .trim()
@@ -382,6 +446,8 @@ const slideSchema = z
     folderId: z.uuid().nullable(),
     imageId: z.uuid().nullable(),
     winnerName: z.string().trim().max(80, "El nombre puede tener hasta 80 caracteres."),
+    winnerUserId: z.uuid().nullable().optional(),
+    songId: z.uuid().nullable().optional(),
   })
   .refine((s) => s.kind !== "award" || s.winnerName.length > 0, {
     message: "Escribe quién se lleva el premio especial.",
@@ -398,8 +464,11 @@ export async function saveGalaSlide(input: GalaSlideInput): Promise<ActionResult
   const { id, ...data } = parsed.data;
   const values = {
     ...data,
-    folderId: data.kind === "photos" ? data.folderId : null,
+    folderId: data.kind === "photos" || data.kind === "year" ? data.folderId : null,
     winnerName: data.kind === "award" ? data.winnerName : "",
+    winnerUserId: data.kind === "award" ? (data.winnerUserId ?? null) : null,
+    // La canción se cambia desde su propio selector; aquí solo si viene.
+    songId: data.songId,
   };
 
   const db = await getDb();

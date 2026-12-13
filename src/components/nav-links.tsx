@@ -9,12 +9,11 @@ type NavProps = {
   isAdmin: boolean;
   galaMode: "closed" | "live" | "open";
   proposalsOpen: boolean;
-  hasWinners: boolean;
 };
 
 type NavLink = { href: string; label: string; locked?: boolean; live?: boolean };
 
-function useLinks({ isAdmin, galaMode, proposalsOpen, hasWinners }: NavProps): NavLink[] {
+function useLinks({ isAdmin, galaMode, proposalsOpen }: NavProps): NavLink[] {
   return [
     { href: "/votar", label: "Votar" },
     ...(proposalsOpen && !isAdmin ? [{ href: "/proponer", label: "Proponer" }] : []),
@@ -25,7 +24,7 @@ function useLinks({ isAdmin, galaMode, proposalsOpen, hasWinners }: NavProps): N
       locked: galaMode === "closed" && !isAdmin,
       live: galaMode === "live",
     },
-    ...(galaMode === "open" || hasWinners || isAdmin ? [{ href: "/ganadores", label: "Ganadores" }] : []),
+    { href: "/ganadores", label: "Ganadores" },
     ...(isAdmin ? [{ href: "/creacion", label: "Creación" }] : []),
   ];
 }

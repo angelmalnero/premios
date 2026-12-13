@@ -1,4 +1,4 @@
-import type { RevealStyle, ShowData, ShowItem, ShowSlide } from "@/lib/types";
+import type { RevealStyle, ShowData, ShowItem, ShowSlide, YearMonth } from "@/lib/types";
 
 // Datos inventados para ver la presentación sin votos reales.
 // Las "fotos" son ilustraciones SVG generadas aquí mismo.
@@ -147,6 +147,8 @@ const SLIDES: ShowSlide[] = [
     image: null,
     winnerName: "",
     photos: [],
+    months: [],
+    song: null,
   },
   {
     id: "demo-slide-1",
@@ -156,6 +158,8 @@ const SLIDES: ShowSlide[] = [
     image: null,
     winnerName: "",
     photos: [],
+    months: [],
+    song: null,
   },
   {
     id: "demo-slide-2",
@@ -165,7 +169,30 @@ const SLIDES: ShowSlide[] = [
     image: null,
     winnerName: "Noelia",
     photos: [],
+    months: [],
+    song: null,
   },
+  {
+    id: "demo-slide-3",
+    kind: "year",
+    title: "El año en un minuto",
+    body: "Doce meses del álbum, uno detrás de otro.",
+    image: null,
+    winnerName: "",
+    photos: [],
+    months: [],
+    song: null,
+  },
+];
+
+const PEOPLE = [
+  "Ana", "Carla", "Diego", "Elena", "Hugo", "Irene", "Lucía", "Marta", "Nico",
+  "Noelia", "Pablo", "Paula", "Raúl", "Sara", "Sergio", "Teresa", "Víctor",
+];
+
+const MONTHS = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
 ];
 
 export function buildDemoData(eventName: string): ShowData {
@@ -178,6 +205,7 @@ export function buildDemoData(eventName: string): ShowData {
       name,
       achievement,
       image: portrait(name, photo++),
+      userId: null,
       votes,
       reasons: votes === top ? (d.reasons ?? []) : [],
     }));
@@ -192,17 +220,25 @@ export function buildDemoData(eventName: string): ShowData {
       hideVotes: d.hideVotes ?? false,
       liveVote: false,
       notes: "",
+      song: null,
       nominees,
       totalVotes: nominees.reduce((sum, n) => sum + n.votes, 0),
     };
   });
-  const slides = SLIDES.map((x) => (x.kind === "photos" ? { ...x, photos: wall.slice(0, 8) } : x));
+  const months: YearMonth[] = MONTHS.map((label, m) => ({
+    label,
+    photos: Array.from({ length: 3 + (m % 4) }, (_, k) => snapshot(m * 5 + k)),
+  }));
+  const slides = SLIDES.map((x) =>
+    x.kind === "photos" ? { ...x, photos: wall.slice(0, 8) } : x.kind === "year" ? { ...x, months } : x,
+  );
   const order: ShowItem[] = [
     { type: "category", id: categories[0].id },
     { type: "slide", id: slides[0].id },
     { type: "category", id: categories[1].id },
     { type: "slide", id: slides[1].id },
     { type: "category", id: categories[2].id },
+    { type: "slide", id: slides[3].id },
     { type: "category", id: categories[3].id },
     { type: "slide", id: slides[2].id },
   ];
@@ -221,5 +257,14 @@ export function buildDemoData(eventName: string): ShowData {
       { name: "Paula", points: 0 },
     ],
     porraPlayers: 5,
+    startsAt: null,
+    people: PEOPLE,
+    host: "La organización",
+    photographers: [
+      { name: "Lucía", count: 214 },
+      { name: "Sergio", count: 96 },
+      { name: "Teresa", count: 41 },
+    ],
+    music: { lobby: null, credits: null, songs: [] },
   };
 }

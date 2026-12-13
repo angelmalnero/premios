@@ -1,13 +1,13 @@
 "use client";
 
-import { Check, LoaderCircle, X } from "lucide-react";
+import { Check, Heart, LoaderCircle, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { imageUrl } from "@/lib/types";
 
 export type PickedPhoto = { id: string; thumbId: string };
 
 type Listing = {
-  photos: { id: string; thumbId: string; folderId: string | null }[];
+  photos: { id: string; thumbId: string; folderId: string | null; loves: number }[];
   folders: { id: string; name: string }[];
 };
 
@@ -54,11 +54,18 @@ export function AlbumPicker({
   }, []);
 
   const taken = new Set(exclude);
-  const visible = (listing?.photos ?? []).filter(
-    (p) =>
-      !taken.has(p.id) &&
-      (folder === "all" || (folder === "none" ? p.folderId === null : p.folderId === folder)),
-  );
+  const loved = (listing?.photos ?? [])
+    .filter((p) => p.loves > 0 && !taken.has(p.id))
+    .sort((a, b) => b.loves - a.loves);
+  const visible =
+    folder === "loved"
+      ? loved
+      : (listing?.photos ?? []).filter(
+          (p) =>
+            !taken.has(p.id) &&
+            (folder === "all" || (folder === "none" ? p.folderId === null : p.folderId === folder)),
+        );
+  const topFive = loved.slice(0, 5);
 
   function toggle(photo: PickedPhoto) {
     if (!multiple) {
@@ -93,8 +100,8 @@ export function AlbumPicker({
           </button>
         </div>
 
-        {listing && listing.folders.length > 0 && (
-          <div className="px-5 sm:px-6">
+        {listing && (listing.folders.length > 0 || loved.length > 0) && (
+          <div className="flex flex-wrap items-center gap-2 px-5 sm:px-6">
             <label htmlFor="album-picker-folder" className="sr-only">
               Carpeta
             </label>
@@ -105,13 +112,27 @@ export function AlbumPicker({
               onChange={(e) => setFolder(e.target.value)}
             >
               <option value="all">Todas las fotos</option>
-              <option value="none">Sin carpeta</option>
+              {loved.length > 0 && <option value="loved">Las más queridas</option>}
+              {listing.folders.length > 0 && <option value="none">Sin carpeta</option>}
               {listing.folders.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}
                 </option>
               ))}
             </select>
+            {multiple && topFive.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setFolder("loved");
+                  setChosen(topFive.map((p) => ({ id: p.id, thumbId: p.thumbId })));
+                }}
+              >
+                <Sparkles size={16} aria-hidden />
+                Elegir las {topFive.length} más queridas
+              </button>
+            )}
           </div>
         )}
 
@@ -157,6 +178,12 @@ export function AlbumPicker({
                       {isChosen && (
                         <span className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-full bg-primary text-on-primary">
                           <Check size={16} strokeWidth={3} aria-hidden />
+                        </span>
+                      )}
+                      {p.loves > 0 && (
+                        <span className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded-full bg-bg/80 px-1.5 py-0.5 text-[12px] font-extrabold text-fg tabular">
+                          <Heart size={11} aria-hidden className="fill-primary text-primary" />
+                          {p.loves}
                         </span>
                       )}
                     </button>

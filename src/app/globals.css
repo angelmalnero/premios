@@ -685,6 +685,190 @@ dialog::backdrop {
   }
 }
 
+/* ───── El sobre del destape ───── */
+
+.envelope-dim {
+  background: radial-gradient(ellipse 70% 70% at 50% 50%, rgb(10 16 17 / 0.72), rgb(10 16 17 / 0.96));
+  backdrop-filter: blur(3px);
+}
+.envelope {
+  position: relative;
+  width: min(64vw, 100vh, 760px);
+  aspect-ratio: 1.6;
+}
+.envelope-body {
+  position: absolute;
+  inset: 0;
+  perspective: 1600px;
+}
+.envelope:not([data-open]) .envelope-body {
+  animation: envelope-tremble 150ms linear 900ms infinite alternate;
+}
+@keyframes envelope-tremble {
+  from {
+    transform: rotate(-0.5deg);
+  }
+  to {
+    transform: rotate(0.5deg);
+  }
+}
+.envelope-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  background: linear-gradient(160deg, #b67a33, #7d4a18);
+  box-shadow:
+    0 30px 90px rgb(0 0 0 / 0.65),
+    var(--shadow-glow-primary);
+}
+/* La tarjeta: dentro del sobre hasta que se abre, y entonces sube. */
+.envelope-card {
+  position: absolute;
+  z-index: 1;
+  inset: 7% 6%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 6px;
+  padding: 5% 7% 0;
+  background: #fbf4e6;
+  color: var(--color-bg);
+  text-align: center;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+  transition: transform 1000ms var(--ease-out) 380ms;
+}
+.envelope[data-open] .envelope-card {
+  transform: translateY(-64%);
+}
+.envelope-card-kicker {
+  font-size: clamp(12px, 1.4vw, 20px);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8a531c;
+}
+.envelope-card-name {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 0.25em;
+  font-family: var(--font-serif);
+  font-size: clamp(26px, 4.2vw, 62px);
+  line-height: 1;
+  text-transform: uppercase;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.envelope-card-kicker,
+.envelope-card-name {
+  animation: fade-in 500ms var(--ease-out) 900ms both;
+}
+.envelope-front {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-radius: 10px;
+  padding: 0 8% 7%;
+  background: linear-gradient(172deg, #e3ad62, #b57530);
+  clip-path: polygon(0 0, 50% 56%, 100% 0, 100% 100%, 0 100%);
+}
+.envelope-title {
+  max-width: 100%;
+  font-family: var(--font-serif);
+  font-size: clamp(16px, 2.3vw, 34px);
+  line-height: 1.05;
+  text-align: center;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: #3d230b;
+}
+/* La solapa gira hacia arriba y, a medio giro, pasa detrás de la tarjeta. */
+.envelope-flap {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto;
+  height: 58%;
+  background: linear-gradient(180deg, #d69c50, #a96b28);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transform-origin: top;
+  transition:
+    transform 700ms var(--ease-in-out),
+    z-index 0ms linear 350ms;
+}
+.envelope[data-open] .envelope-flap {
+  z-index: 0;
+  transform: rotateX(180deg);
+}
+.envelope-seal {
+  position: absolute;
+  z-index: 4;
+  top: 58%;
+  left: 50%;
+  display: grid;
+  width: clamp(44px, 6vw, 76px);
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #ffb97f, var(--color-primary-strong) 55%, #c4672a);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.45);
+  transform: translate(-50%, -62%);
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+.envelope[data-open] .envelope-seal {
+  opacity: 0;
+  transform: translate(-50%, -62%) scale(0.9);
+}
+
+/* ───── El año en un minuto ───── */
+
+.year-print {
+  width: clamp(150px, 22vw, 400px);
+  padding: 10px 10px 34px;
+  background: #fbf4e6;
+  box-shadow: var(--shadow-float);
+  translate: -50% 0;
+}
+.year-print img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+}
+.year-shade {
+  pointer-events: none;
+  background: linear-gradient(0deg, rgb(10 16 17 / 0.94), rgb(10 16 17 / 0.4) 40%, transparent 65%);
+}
+
+/* ───── Créditos ───── */
+
+.credits-column {
+  animation: credits-up 70s linear infinite;
+}
+.credits-column-slow {
+  animation-duration: 95s;
+}
+@keyframes credits-up {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+/* Salón de la fama: filas desplegables sin el triángulo del navegador. */
+.fame-row summary {
+  list-style: none;
+}
+.fame-row summary::-webkit-details-marker {
+  display: none;
+}
+
 /* Movimiento reducido: sin desplazamientos ni brillos en bucle. */
 @media (prefers-reduced-motion: reduce) {
   .btn:active:not(:disabled) {
@@ -713,8 +897,14 @@ dialog::backdrop {
   .light-rays,
   .backdrop-drift,
   .photo-wall-drift,
-  .kenburns img {
-    animation: none;
+  .kenburns img,
+  .envelope-body,
+  .credits-column {
+    animation: none !important;
+  }
+  .envelope-card,
+  .envelope-flap {
+    transition-duration: 0ms;
   }
   .ember {
     display: none;

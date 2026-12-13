@@ -37,7 +37,13 @@ export async function GET() {
   const db = await getDb();
   const [rows, folders] = await Promise.all([
     db
-      .select({ id: photos.id, thumbId: photos.thumbId, folderId: photos.folderId })
+      .select({
+        id: photos.id,
+        thumbId: photos.thumbId,
+        folderId: photos.folderId,
+        // Reacciones: para sugerir las más queridas (por ejemplo en «Foto del año»).
+        loves: sql<number>`(select count(*) from photo_reactions r where r.photo_id = ${photos.id})`.mapWith(Number),
+      })
       .from(photos)
       .orderBy(desc(photos.takenAt)),
     db

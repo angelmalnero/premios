@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  CalendarRange,
   Images,
   Pencil,
   Plus,
@@ -22,10 +23,11 @@ import {
 } from "@/app/actions/admin";
 import { SubBand } from "@/components/sub-band";
 import { plural } from "@/lib/format";
-import type { RevealStyle } from "@/lib/types";
+import type { AlbumPerson, RevealStyle } from "@/lib/types";
 import { ImageInput } from "../categorias/image-input";
+import { type EditorSong, MusicLibrary, SongSelect } from "./music";
 
-type SlideKind = "text" | "photos" | "award";
+type SlideKind = "text" | "photos" | "award" | "year";
 
 type Item =
   | {
@@ -37,6 +39,7 @@ type Item =
       hideVotes: boolean;
       revealStyle: RevealStyle;
       presenter: string;
+      songId: string | null;
     }
   | {
       type: "slide";
@@ -47,6 +50,8 @@ type Item =
       folderId: string | null;
       imageId: string | null;
       winnerName: string;
+      winnerUserId: string | null;
+      songId: string | null;
     };
 
 type Folder = { id: string; name: string };
@@ -55,6 +60,12 @@ const KINDS: { value: SlideKind; label: string; hint: string; icon: typeof Type 
   { value: "text", label: "Texto", hint: "Un brindis, un aviso, una pausa.", icon: Type },
   { value: "photos", label: "Pase de fotos", hint: "Fotos de una carpeta del álbum, una tras otra.", icon: Images },
   { value: "award", label: "Premio especial", hint: "Sin votación: lo decides tú y se destapa.", icon: Trophy },
+  {
+    value: "year",
+    label: "El año en un minuto",
+    hint: "Montaje automático con las fotos del álbum, mes a mes.",
+    icon: CalendarRange,
+  },
 ];
 
 const REVEAL_LABEL: Record<RevealStyle, string> = {
@@ -72,9 +83,28 @@ const emptyDraft = (kind: SlideKind = "text"): Draft => ({
   folderId: null,
   imageId: null,
   winnerName: "",
+  winnerUserId: null,
 });
 
-export function GalaEditor({ items, folders }: { items: Item[]; folders: Folder[] }) {
+export function GalaEditor({
+  items,
+  folders,
+  songs,
+  people,
+  lobbySongId,
+  creditsSongId,
+  usedBytes,
+  songBytes,
+}: {
+  items: Item[];
+  folders: Folder[];
+  songs: EditorSong[];
+  people: AlbumPerson[];
+  lobbySongId: string | null;
+  creditsSongId: string | null;
+  usedBytes: number;
+  songBytes: number;
+}) {
   const [pending, startTransition] = useTransition();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -130,11 +160,15 @@ export function GalaEditor({ items, folders }: { items: Item[]; folders: Folder[
         <p className="mt-4 max-w-[62ch] text-[18px] text-fg-mute">
           El orden en que se entregan los premios, distinto del de la zona de
           votación. Mete entre medias diapositivas tuyas: textos, pases de
-          fotos o premios especiales que decides tú.
+          fotos, el año en un minuto o premios especiales que decides tú.
         </p>
 
+        <MusicLibrary songs={songs} usedBytes={usedBytes} songBytes={songBytes} />
+
         <ol className="mt-8 space-y-2">
-          <FixedRow label="Portada" />
+          <FixedRow label="Sala de espera (en directo) y portada">
+            <SongSelect target={{ type: "lobby" }} value={lobbySongId} songs={songs} label="Música" />
+          </FixedRow>
           {items.map((item, i) => (
             <li key={`${item.type}-${item.id}`} className="flex items-center gap-3 rounded-md bg-surface p-3 sm:p-4">
               <span className="w-7 shrink-0 text-right font-serif text-[22px] text-primary tabular">
@@ -157,6 +191,14 @@ export function GalaEditor({ items, folders }: { items: Item[]; folders: Folder[
                             .filter(Boolean)
                             .join(". ")}
                     </p>
+                    {item.nomineeCount > 0 && (
+                      <SongSelect
+                        target={{ type: "category", id: item.id }}
+                        value={item.songId}
+                        songs={songs}
+                        label="Canción del ganador"
+                      />
+                    )}
                   </>
                 ) : (
                   <>
@@ -172,6 +214,17 @@ export function GalaEditor({ items, folders }: { items: Item[]; folders: Folder[
                         {folders.find((f) => f.id === item.folderId)?.name ?? "Fotos al azar de todo el álbum"}
                       </p>
                     )}
+                    {item.kind === "year" && (
+                      <p className="mt-0.5 text-[14px] text-fg-mute">
+                        {folders.find((f) => f.id === item.folderId)?.name ?? "Todo el álbum"}, mes a mes
+                      </p>
+                    )}
+                    <SongSelect
+                      target={{ type: "slide", id: item.id }}
+                      value={item.songId}
+                      songs={songs}
+                      label={item.kind === "award" ? "Al destapar" : "Música"}
+                    />
                   </>
                 )}
               </div>
@@ -220,6 +273,7 @@ export function GalaEditor({ items, folders }: { items: Item[]; folders: Folder[
                           folderId: item.folderId,
                           imageId: item.imageId,
                           winnerName: item.winnerName,
+                          winnerUserId: item.winnerUserId,
                         });
                       }}
                       aria-label={`Editar «${item.title}»`}
@@ -243,7 +297,10 @@ export function GalaEditor({ items, folders }: { items: Item[]; folders: Folder[
             </li>
           ))}
           {categoryCount > 0 && <FixedRow label="Palmarés con todos los ganadores" />}
-          <FixedRow label="La porra (si alguien jugó) y despedida" />
+          <FixedRow label="La porra (si alguien jugó)" />
+          <FixedRow label="Créditos finales y despedida">
+            <SongSelect target={{ type: "credits" }} value={creditsSongId} songs={songs} label="Música" />
+          </FixedRow>
         </ol>
 
         {!draft && (
@@ -268,7 +325,7 @@ export function GalaEditor({ items, folders }: { items: Item[]; folders: Folder[
 
             <fieldset className="mt-5">
               <legend className="label">Tipo</legend>
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid gap-2 sm:grid-cols-2">
                 {KINDS.map((k) => (
                   <label
                     key={k.value}
@@ -309,8 +366,10 @@ export function GalaEditor({ items, folders }: { items: Item[]; folders: Folder[
                       draft.kind === "award"
                         ? "Premio a toda una vida"
                         : draft.kind === "photos"
-                          ? "El año en fotos"
-                          : "Brindis"
+                          ? "Las mejores fotos"
+                          : draft.kind === "year"
+                            ? "El año en un minuto"
+                            : "Brindis"
                     }
                     maxLength={100}
                     required
@@ -321,20 +380,45 @@ export function GalaEditor({ items, folders }: { items: Item[]; folders: Folder[
                     <label htmlFor="slide-winner" className="label">
                       Quién se lo lleva
                     </label>
-                    <input
-                      id="slide-winner"
-                      className="field"
-                      value={draft.winnerName}
-                      onChange={(e) => setDraft({ ...draft, winnerName: e.target.value })}
-                      maxLength={80}
-                      required
-                    />
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <input
+                        id="slide-winner"
+                        className="field"
+                        value={draft.winnerName}
+                        onChange={(e) => setDraft({ ...draft, winnerName: e.target.value })}
+                        maxLength={80}
+                        required
+                      />
+                      <select
+                        className="field"
+                        aria-label="Quién es"
+                        value={draft.winnerUserId ?? ""}
+                        onChange={(e) => {
+                          const person = people.find((p) => p.id === e.target.value);
+                          const previous = people.find((p) => p.id === draft.winnerUserId);
+                          const keepName = draft.winnerName && draft.winnerName !== previous?.displayName;
+                          setDraft({
+                            ...draft,
+                            winnerUserId: person?.id ?? null,
+                            winnerName: person && !keepName ? person.displayName : draft.winnerName,
+                          });
+                        }}
+                      >
+                        <option value="">Alguien de fuera (sin cuenta)</option>
+                        {people.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.displayName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                     <p className="mt-1.5 text-[14px] text-fg-mute">
-                      Nadie lo ve hasta que lo destapes en la gala.
+                      Nadie lo ve hasta que lo destapes en la gala. Si es alguien del grupo, cuenta
+                      para su salón de la fama.
                     </p>
                   </div>
                 )}
-                {draft.kind === "photos" && (
+                {(draft.kind === "photos" || draft.kind === "year") && (
                   <div>
                     <label htmlFor="slide-folder" className="label">
                       Carpeta
@@ -345,14 +429,20 @@ export function GalaEditor({ items, folders }: { items: Item[]; folders: Folder[
                       value={draft.folderId ?? ""}
                       onChange={(e) => setDraft({ ...draft, folderId: e.target.value || null })}
                     >
-                      <option value="">Fotos al azar de todo el álbum</option>
+                      <option value="">
+                        {draft.kind === "year" ? "Todo el álbum" : "Fotos al azar de todo el álbum"}
+                      </option>
                       {folders.map((f) => (
                         <option key={f.id} value={f.id}>
                           {f.name}
                         </option>
                       ))}
                     </select>
-                    <p className="mt-1.5 text-[14px] text-fg-mute">Salen hasta 40 fotos.</p>
+                    <p className="mt-1.5 text-[14px] text-fg-mute">
+                      {draft.kind === "year"
+                        ? "Los últimos 12 meses con fotos, hasta 6 por mes, por orden de fecha."
+                        : "Salen hasta 40 fotos."}
+                    </p>
                   </div>
                 )}
                 <div>
@@ -370,7 +460,7 @@ export function GalaEditor({ items, folders }: { items: Item[]; folders: Folder[
                   />
                 </div>
               </div>
-              {draft.kind !== "photos" && (
+              {draft.kind !== "photos" && draft.kind !== "year" && (
                 <div>
                   <span className="label">Foto</span>
                   <ImageInput
@@ -403,11 +493,14 @@ export function GalaEditor({ items, folders }: { items: Item[]; folders: Folder[
   );
 }
 
-function FixedRow({ label }: { label: string }) {
+function FixedRow({ label, children }: { label: string; children?: React.ReactNode }) {
   return (
-    <li className="flex items-center gap-3 rounded-md border border-dashed border-slate px-4 py-3 text-[15px] text-fg-mute">
+    <li className="flex items-start gap-3 rounded-md border border-dashed border-slate px-4 py-3 text-[15px] text-fg-mute">
       <span className="w-7 shrink-0" aria-hidden />
-      {label}
+      <div className="min-w-0 flex-1">
+        {label}
+        {children}
+      </div>
     </li>
   );
 }

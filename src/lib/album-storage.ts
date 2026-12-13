@@ -37,6 +37,17 @@ export async function putAlbumFile(data: ArrayBuffer, contentType: string) {
   return blob.pathname;
 }
 
+/** Un trozo de canción de la gala (privado, como las fotos). */
+export async function putSongPart(data: ArrayBuffer) {
+  const blob = await put("musica/trozo.bin", data, {
+    access: "private",
+    addRandomSuffix: true,
+    contentType: "application/octet-stream",
+    cacheControlMaxAge: 31_536_000,
+  });
+  return blob.pathname;
+}
+
 export function readAlbumFile(pathname: string, ifNoneMatch?: string) {
   return get(pathname, { access: "private", ifNoneMatch });
 }
@@ -59,10 +70,10 @@ export async function getAlbumQuota(
   executor?: Pick<Database, "select">,
 ): Promise<AlbumQuota> {
   const db = executor ?? (await getDb());
-  const { photos } = schema;
+  const { photos, songs } = schema;
   const since = new Date(Date.now() - MONTH_MS);
 
-  const [[totals], [month]] = await Promise.all([
+  const [[totals], [month], [music]] = await Promise.all([
     db
       .select({
         n: count(),
@@ -76,11 +87,19 @@ export async function getAlbumQuota(
       })
       .from(photos)
       .where(gte(photos.createdAt, since)),
+    // Las canciones ocupan del mismo GB; cada trozo gasta una subida.
+    db
+      .select({
+        bytes: sum(songs.bytes).mapWith(Number),
+        monthParts: sql<number>`coalesce(sum(${songs.partCount}) filter (where ${songs.createdAt} >= ${since.toISOString()}), 0)`.mapWith(Number),
+      })
+      .from(songs),
   ]);
 
   const total = totals?.n ?? 0;
-  const bytes = totals?.bytes ?? 0;
-  const monthCount = month?.n ?? 0;
+  const songBytes = music?.bytes ?? 0;
+  const bytes = (totals?.bytes ?? 0) + songBytes;
+  const monthCount = (month?.n ?? 0) + (music?.monthParts ?? 0);
 
   const monthLeft = Math.max(0, MAX_PHOTOS_PER_MONTH - monthCount);
   const blocked =
@@ -91,7 +110,7 @@ export async function getAlbumQuota(
     monthlyUntil = new Date(new Date(month.oldest).getTime() + MONTH_MS).toISOString();
   }
 
-  return { usedBytes: bytes, count: total, monthLeft, blocked, monthlyUntil };
+  return { usedBytes: bytes, songBytes, count: total, monthLeft, blocked, monthlyUntil };
 }
 
 /** ¿Cabe una foto de este tamaño? */

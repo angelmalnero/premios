@@ -190,4 +190,81 @@ CREATE TABLE IF NOT EXISTS editions (
   image_ids uuid[] NOT NULL DEFAULT '{}',
   closed_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- ───── Límite de intentos al entrar ─────
+-- Tras 5 fallos seguidos (contraseña o código de invitación), 15 minutos
+-- de espera. La clave junta la conexión y, al entrar, el usuario.
+CREATE TABLE IF NOT EXISTS login_attempts (
+  key text PRIMARY KEY,
+  failures integer NOT NULL DEFAULT 0,
+  window_start timestamptz NOT NULL DEFAULT now(),
+  locked_until timestamptz
+);
+
+-- ───── Salón de la fama ─────
+-- Un nominado puede ser alguien del grupo (o alguien de fuera, sin cuenta).
+ALTER TABLE nominees ADD COLUMN IF NOT EXISTS user_id uuid REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE gala_slides ADD COLUMN IF NOT EXISTS winner_user_id uuid REFERENCES users(id) ON DELETE SET NULL;
+
+-- ───── Sala de espera ─────
+-- Hora prevista de la gala (para la cuenta atrás) y quién ha entrado ya
+-- con el móvil. Se vacía cada vez que empieza el directo.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS gala_starts_at timestamptz;
+CREATE TABLE IF NOT EXISTS gala_presence (
+  user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  joined_at timestamptz NOT NULL DEFAULT now(),
+  seen_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- ───── Música de la gala ─────
+-- Cada canción se guarda en trozos de menos de 4 MB (lo que deja pasar
+-- Vercel en una petición). En Blob en producción; en desarrollo, en data.
+-- Ocupa espacio del mismo GB que el álbum.
+CREATE TABLE IF NOT EXISTS songs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  mime text NOT NULL,
+  bytes integer NOT NULL,
+  part_count integer NOT NULL,
+  ready boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS song_parts (
+  song_id uuid NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+  idx integer NOT NULL,
+  blob_path text,
+  data bytea,
+  bytes integer NOT NULL,
+  PRIMARY KEY (song_id, idx)
+);
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS lobby_song_id uuid REFERENCES songs(id) ON DELETE SET NULL;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS credits_song_id uuid REFERENCES songs(id) ON DELETE SET NULL;
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS song_id uuid REFERENCES songs(id) ON DELETE SET NULL;
+ALTER TABLE gala_slides ADD COLUMN IF NOT EXISTS song_id uuid REFERENCES songs(id) ON DELETE SET NULL;
+
+-- Diapositivas nuevas: «El año en un minuto».
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v2') THEN
+    ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check;
+    ALTER TABLE gala_slides ADD CONSTRAINT gala_slides_kind_check_v2
+      CHECK (kind IN ('text', 'photos', 'award', 'year'));
+  END IF;
+END $$;
+
+-- ───── Álbum con vida ─────
+-- Una reacción por persona y foto, y quién sale en cada foto.
+CREATE TABLE IF NOT EXISTS photo_reactions (
+  photo_id uuid NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (photo_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS photo_people (
+  photo_id uuid NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (photo_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS photo_people_user_idx ON photo_people (user_id);
 `;

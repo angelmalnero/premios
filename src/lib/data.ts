@@ -14,6 +14,7 @@ import {
 import {
   type AlbumFolder,
   type AlbumPerson,
+  type PhotoReaction,
   type AlbumPhoto,
   type CategoryCardView,
   type GalaPoll,
@@ -26,19 +27,25 @@ import {
   type ShowData,
   type ShowItem,
   type ShowSlide,
+  type ShowSong,
+  type YearMonth,
 } from "./types";
 
 const {
   albumFolders,
   categories,
   editions,
+  galaPresence,
   galaReactions,
   galaSlides,
   nominees,
+  photoPeople,
+  photoReactions,
   photos,
   predictions,
   proposals,
   settings,
+  songs,
   users,
   votes,
 } = schema;
@@ -100,7 +107,24 @@ export function photoFullUrl(p: { id: string; blobPath: string | null; imageId: 
 
 /** Nominado tal como lo ve la zona de votación (sin la foto grande). */
 function toNomineeView(n: NomineeView): NomineeView {
-  return { id: n.id, name: n.name, achievement: n.achievement, imageId: n.imageId, photoId: n.photoId };
+  return {
+    id: n.id,
+    name: n.name,
+    achievement: n.achievement,
+    imageId: n.imageId,
+    photoId: n.photoId,
+    userId: n.userId,
+  };
+}
+
+/** La gente del grupo (sin el admin), para vincular nominados y etiquetar fotos. */
+export async function getMembers(): Promise<AlbumPerson[]> {
+  const db = await getDb();
+  return db
+    .select({ id: users.id, displayName: users.displayName })
+    .from(users)
+    .where(eq(users.role, "user"))
+    .orderBy(asc(users.displayName));
 }
 
 async function loadCategoriesWithNominees() {
@@ -127,6 +151,7 @@ async function loadCategoriesWithNominees() {
         achievement: nominees.achievement,
         imageId: nominees.imageId,
         photoId: nominees.photoId,
+        userId: nominees.userId,
         photoThumb: photos.thumbId,
         photoBlob: photos.blobPath,
         photoImage: photos.imageId,
@@ -146,6 +171,7 @@ async function loadCategoriesWithNominees() {
       // Un nominado que es una foto del álbum se ve con su miniatura.
       imageId: n.imageId ?? n.photoThumb,
       photoId: n.photoId,
+      userId: n.userId,
       fullImage: n.photoId
         ? photoFullUrl({ id: n.photoId, blobPath: n.photoBlob, imageId: n.photoImage })
         : n.imageId
@@ -168,6 +194,7 @@ async function loadCategoriesWithNominees() {
     background: background ? photoFullUrl(background) : null,
     backgroundThumb: background ? imageUrl(background.thumbId) : null,
     backgroundPhotoId: c.backgroundPhotoId,
+    songId: c.songId,
     galaPosition: c.galaPosition ?? c.position,
     createdAt: c.createdAt,
     nominees: byCategory.get(c.id) ?? [],
@@ -427,6 +454,7 @@ function toShowCategory(
     image: lite && n.imageId ? imageUrl(n.imageId) : n.fullImage,
     votes: withResults ? (tally.get(n.id) ?? 0) : 0,
     reasons: withResults ? (reasons.get(n.id) ?? []) : [],
+    userId: n.userId,
   }));
   return {
     id: c.id,
@@ -439,6 +467,7 @@ function toShowCategory(
     hideVotes: c.hideVotes,
     liveVote: c.liveVote,
     notes: withNotes ? c.notes : "",
+    song: c.songId,
     nominees: list,
     totalVotes: list.reduce((sum, n) => sum + n.votes, 0),
   };
@@ -461,6 +490,83 @@ async function slidePhotos(folderId: string | null, lite: boolean) {
   return rows.map((p) => (lite ? imageUrl(p.thumbId) : photoFullUrl(p)));
 }
 
+const monthName = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", month: "long" });
+const monthOf = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Madrid",
+  year: "numeric",
+  month: "2-digit",
+});
+
+/** Hasta `n` elementos repartidos a lo largo de la lista. */
+function spread<T>(list: T[], n: number) {
+  if (list.length <= n) return list;
+  return Array.from({ length: n }, (_, i) => list[Math.round((i * (list.length - 1)) / (n - 1))]);
+}
+
+/**
+ * El año en un minuto: los últimos 12 meses con fotos, con hasta 6 fotos
+ * de cada uno repartidas por el mes.
+ */
+async function yearMonths(folderId: string | null): Promise<YearMonth[]> {
+  const db = await getDb();
+  const rows = await db
+    .select({ thumbId: photos.thumbId, takenAt: photos.takenAt })
+    .from(photos)
+    .where(folderId ? eq(photos.folderId, folderId) : undefined)
+    .orderBy(asc(photos.takenAt));
+
+  const groups: { key: string; date: Date; list: typeof rows }[] = [];
+  for (const p of rows) {
+    const key = monthOf.format(p.takenAt);
+    const last = groups.at(-1);
+    if (last?.key === key) last.list.push(p);
+    else groups.push({ key, date: p.takenAt, list: [p] });
+  }
+  const recent = groups.slice(-12);
+  const severalYears = new Set(recent.map((g) => g.key.slice(0, 4))).size > 1;
+  return recent.map((g) => {
+    const name = monthName.format(g.date);
+    return {
+      label: `${name.charAt(0).toUpperCase()}${name.slice(1)}${severalYears ? ` ${g.key.slice(0, 4)}` : ""}`,
+      // Miniaturas (480 px): de sobra para fotos que caen en la mesa, y no
+      // gastan lecturas del almacén.
+      photos: spread(g.list, 6).map((p) => imageUrl(p.thumbId)),
+    };
+  });
+}
+
+/** Canciones listas para sonar en la gala. */
+async function readySongs(): Promise<ShowSong[]> {
+  const db = await getDb();
+  return db
+    .select({ id: songs.id, title: songs.title, parts: songs.partCount, mime: songs.mime })
+    .from(songs)
+    .where(eq(songs.ready, true))
+    .orderBy(asc(songs.createdAt));
+}
+
+/** Para los créditos: la gente, quién organiza y quién ha subido fotos. */
+async function creditsInfo() {
+  const db = await getDb();
+  const [people, uploads] = await Promise.all([
+    db
+      .select({ name: users.displayName, role: users.role })
+      .from(users)
+      .orderBy(asc(users.displayName)),
+    db
+      .select({ name: users.displayName, count: count() })
+      .from(photos)
+      .innerJoin(users, eq(users.id, photos.userId))
+      .groupBy(users.displayName)
+      .orderBy(desc(count())),
+  ]);
+  return {
+    people: people.filter((p) => p.role === "user").map((p) => p.name),
+    host: people.find((p) => p.role === "admin")?.name ?? null,
+    photographers: uploads.map((u) => ({ name: u.name, count: u.count })),
+  };
+}
+
 /**
  * Todo lo que necesita la presentación. Sin resultados (votos a cero) para
  * quien sigue la gala en directo: se van destapando por /api/gala.
@@ -476,7 +582,7 @@ export async function getPresentationData({
   lite?: boolean;
 }): Promise<ShowData> {
   const db = await getDb();
-  const [s, cats, extra, counts, [voters], wall] = await Promise.all([
+  const [s, cats, extra, counts, [voters], wall, credits, songList] = await Promise.all([
     getSettings(),
     loadCategoriesWithNominees(),
     loadGalaSlides(),
@@ -491,7 +597,11 @@ export async function getPresentationData({
       .from(photos)
       .orderBy(sql`random()`)
       .limit(40),
+    creditsInfo(),
+    readySongs(),
   ]);
+  const songIds = new Set(songList.map((x) => x.id));
+  const playable = (id: string | null) => (id && songIds.has(id) ? id : null);
 
   const order = galaOrder(cats, extra);
   const byId = new Map(cats.map((c) => [c.id, c]));
@@ -499,9 +609,10 @@ export async function getPresentationData({
     .filter((item) => item.type === "category")
     .map((item) => byId.get(item.id))
     .filter((c): c is CategoryRow => Boolean(c && c.nominees.length > 0));
-  const showCats = inGala.map((c) =>
-    toShowCategory(c, counts.tally, counts.reasons, { withResults, withNotes, lite }),
-  );
+  const showCats = inGala.map((c) => {
+    const show = toShowCategory(c, counts.tally, counts.reasons, { withResults, withNotes, lite });
+    return { ...show, song: playable(show.song) };
+  });
 
   const slides: ShowSlide[] = await Promise.all(
     extra.map(async (x) => ({
@@ -513,6 +624,8 @@ export async function getPresentationData({
       image: x.imageId && (withResults || x.kind !== "award") ? imageUrl(x.imageId) : null,
       winnerName: withResults ? x.winnerName : "",
       photos: x.kind === "photos" ? await slidePhotos(x.folderId, lite) : [],
+      months: x.kind === "year" ? await yearMonths(x.folderId) : [],
+      song: playable(x.songId),
     })),
   );
 
@@ -534,13 +647,22 @@ export async function getPresentationData({
     order,
     porra: withResults ? porra.entries : [],
     porraPlayers: porra.players,
+    startsAt: s.galaStartsAt?.toISOString() ?? null,
+    people: credits.people,
+    host: credits.host,
+    photographers: credits.photographers,
+    music: {
+      lobby: playable(s.lobbySongId),
+      credits: playable(s.creditsSongId),
+      songs: songList,
+    },
   };
 }
 
 /** Esqueleto de la gala (sin fotos ni votos) para saber el orden de diapositivas. */
 async function galaSkeleton(): Promise<{ slides: Slide[]; categoryIds: string[] }> {
   const db = await getDb();
-  const [cats, nomineeCounts, extra, [players]] = await Promise.all([
+  const [cats, nomineeCounts, extra, [players], voters] = await Promise.all([
     db
       .select({
         id: categories.id,
@@ -565,6 +687,7 @@ async function galaSkeleton(): Promise<{ slides: Slide[]; categoryIds: string[] 
     db
       .select({ n: sql<number>`count(distinct ${predictions.userId})`.mapWith(Number) })
       .from(predictions),
+    countVoters(),
   ]);
   const sizes = new Map(nomineeCounts.map((r) => [r.categoryId, r.n]));
   // Solo importan los campos que deciden qué diapositivas hay.
@@ -578,12 +701,16 @@ async function galaSkeleton(): Promise<{ slides: Slide[]; categoryIds: string[] 
       }) as unknown as ShowCategory,
   );
   const showSlides = extra.map((x) => ({ id: x.id, kind: x.kind }) as ShowSlide);
-  const slides = buildSlides({
-    categories: showCats,
-    slides: showSlides,
-    order: galaOrder(cats, extra),
-    porraPlayers: players?.n ?? 0,
-  });
+  const slides = buildSlides(
+    {
+      categories: showCats,
+      slides: showSlides,
+      order: galaOrder(cats, extra),
+      porraPlayers: players?.n ?? 0,
+      people: Array.from({ length: voters }, () => ""),
+    },
+    { lobby: true },
+  );
   return { slides, categoryIds: cats.map((c) => c.id) };
 }
 
@@ -623,9 +750,32 @@ export async function getGalaPoll(user: SessionUser, since: number | null): Prom
     awards: {},
     reactions: reactions.map(({ userId, ...r }) => ({ ...r, mine: userId === user.id })),
     lastReaction: last?.id ?? 0,
+    present: [],
     liveVote: null,
   };
   if (!s.galaLive && !isAdmin) return poll;
+
+  if (s.galaLive && s.galaKey === "lobby") {
+    // Sala de espera: cada móvil que sigue la gala cuenta como presente (se
+    // apunta como mucho cada 15 segundos para no escribir en cada pregunta).
+    if (!isAdmin) {
+      await db
+        .insert(galaPresence)
+        .values({ userId: user.id })
+        .onConflictDoUpdate({
+          target: galaPresence.userId,
+          set: { seenAt: sql`now()` },
+          setWhere: sql`${galaPresence.seenAt} < now() - interval '15 seconds'`,
+        });
+    }
+    const here = await db
+      .select({ name: users.displayName })
+      .from(galaPresence)
+      .innerJoin(users, eq(users.id, galaPresence.userId))
+      .where(eq(users.role, "user"))
+      .orderBy(asc(galaPresence.joinedAt));
+    poll.present = here.map((h) => h.name);
+  }
 
   const { slides, categoryIds } = await galaSkeleton();
   const revealIds = isAdmin ? categoryIds : revealedCategoryIds(slides, at);
@@ -695,15 +845,22 @@ export async function getGalaPoll(user: SessionUser, since: number | null): Prom
   return poll;
 }
 
-/** Datos del panel de la gala: orden, categorías y diapositivas propias. */
+/** Datos del panel de la gala: orden, diapositivas propias y música. */
 export async function getGalaEditor() {
-  const [cats, extra, folders] = await Promise.all([
+  const db = await getDb();
+  const [cats, extra, folders, songList, people, s] = await Promise.all([
     loadCategoriesWithNominees(),
     loadGalaSlides(),
-    (await getDb())
+    db
       .select({ id: albumFolders.id, name: albumFolders.name })
       .from(albumFolders)
       .orderBy(asc(albumFolders.name)),
+    db
+      .select({ id: songs.id, title: songs.title, bytes: songs.bytes, ready: songs.ready, parts: songs.partCount, mime: songs.mime })
+      .from(songs)
+      .orderBy(asc(songs.createdAt)),
+    getMembers(),
+    getSettings(),
   ]);
   const byCat = new Map(cats.map((c) => [c.id, c]));
   const bySlide = new Map(extra.map((x) => [x.id, x]));
@@ -719,6 +876,7 @@ export async function getGalaEditor() {
         hideVotes: c.hideVotes,
         revealStyle: c.revealStyle,
         presenter: c.presenter,
+        songId: c.songId,
       };
     }
     const x = bySlide.get(item.id)!;
@@ -731,9 +889,18 @@ export async function getGalaEditor() {
       folderId: x.folderId,
       imageId: x.imageId,
       winnerName: x.winnerName,
+      winnerUserId: x.winnerUserId,
+      songId: x.songId,
     };
   });
-  return { items, folders };
+  return {
+    items,
+    folders,
+    songs: songList,
+    people,
+    lobbySongId: s.lobbySongId,
+    creditsSongId: s.creditsSongId,
+  };
 }
 
 /* ───────────── Propuestas ───────────── */
@@ -793,8 +960,10 @@ export type EditionSummary = {
     winners: { name: string; image: string | null; votes: number }[];
     totalVotes: number;
     hideVotes: boolean;
+    /** Todos los nominados (las ediciones antiguas no lo tienen). */
+    nominees?: { name: string; userId: string | null; won: boolean }[];
   }[];
-  awards: { title: string; winnerName: string; image: string | null }[];
+  awards: { title: string; winnerName: string; image: string | null; userId?: string | null }[];
   porraWinner: string | null;
 };
 
@@ -805,7 +974,12 @@ export async function buildEditionSnapshot(): Promise<{
   summary: EditionSummary;
   imageIds: string[];
 }> {
-  const data = await getPresentationData({ withResults: true });
+  const db = await getDb();
+  const [data, awardPeople] = await Promise.all([
+    getPresentationData({ withResults: true }),
+    db.select({ id: galaSlides.id, userId: galaSlides.winnerUserId }).from(galaSlides),
+  ]);
+  const awardUser = new Map(awardPeople.map((a) => [a.id, a.userId]));
   const imageIds = new Set<string>();
   const keep = (url: string | null) => {
     const match = url ? IMAGE_URL.exec(url) : null;
@@ -816,15 +990,28 @@ export async function buildEditionSnapshot(): Promise<{
   const summary: EditionSummary = {
     eventName: data.eventName,
     voterCount: data.voterCount,
-    categories: data.categories.map((c) => ({
-      title: c.title,
-      winners: winnersOf(c).map((w) => ({ name: w.name, image: keep(w.image), votes: w.votes })),
-      totalVotes: c.totalVotes,
-      hideVotes: c.hideVotes,
-    })),
+    categories: data.categories.map((c) => {
+      const winners = winnersOf(c);
+      return {
+        title: c.title,
+        winners: winners.map((w) => ({ name: w.name, image: keep(w.image), votes: w.votes })),
+        totalVotes: c.totalVotes,
+        hideVotes: c.hideVotes,
+        nominees: c.nominees.map((n) => ({
+          name: n.name,
+          userId: n.userId,
+          won: winners.includes(n),
+        })),
+      };
+    }),
     awards: data.slides
       .filter((x) => x.kind === "award")
-      .map((x) => ({ title: x.title, winnerName: x.winnerName, image: keep(x.image) })),
+      .map((x) => ({
+        title: x.title,
+        winnerName: x.winnerName,
+        image: keep(x.image),
+        userId: awardUser.get(x.id) ?? null,
+      })),
     porraWinner:
       best > 0
         ? data.porra
@@ -835,13 +1022,6 @@ export async function buildEditionSnapshot(): Promise<{
   };
   return { summary, imageIds: [...imageIds] };
 }
-
-/** ¿Hay ediciones pasadas? (para enseñar «Ganadores» en el menú). */
-export const hasEditions = cache(async () => {
-  const db = await getDb();
-  const [row] = await db.select({ id: editions.id }).from(editions).limit(1);
-  return Boolean(row);
-});
 
 export async function getEditions() {
   const db = await getDb();
@@ -858,15 +1038,172 @@ export async function getEditions() {
   });
 }
 
+/* ───────────── Salón de la fama ───────────── */
+
+export type FameEntry = {
+  key: string;
+  name: string;
+  /** Es alguien del grupo (tiene cuenta). */
+  member: boolean;
+  wins: { edition: string; title: string }[];
+  nominations: number;
+  /** Ediciones en las que ha salido nominado o ha ganado. */
+  editions: number;
+};
+
+/** Nombre comparable: sin tildes, mayúsculas ni espacios de más. */
+function nameKey(name: string) {
+  return name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Nominaciones y premios de todas las ediciones. Un nominado vinculado a una
+ * cuenta cuenta para esa persona; uno sin vincular, por su nombre (y si se
+ * llama igual que alguien del grupo, para esa persona).
+ */
+export async function getHallOfFame({
+  withCurrentResults,
+}: {
+  /** Contar los ganadores de este año (solo cuando ya se pueden ver). */
+  withCurrentResults: boolean;
+}): Promise<FameEntry[]> {
+  const db = await getDb();
+  const [members, past, s, cats, extra] = await Promise.all([
+    db.select({ id: users.id, displayName: users.displayName }).from(users),
+    getEditions(),
+    getSettings(),
+    loadCategoriesWithNominees(),
+    loadGalaSlides(),
+  ]);
+
+  const memberById = new Map(members.map((m) => [m.id, m.displayName]));
+  const byName = new Map<string, string | null>();
+  for (const m of members) {
+    const key = nameKey(m.displayName);
+    // Si dos personas se llaman igual, no se adivina cuál es.
+    byName.set(key, byName.has(key) ? null : m.id);
+  }
+
+  const entries = new Map<string, FameEntry & { seen: Set<string> }>();
+  function entryFor(name: string, userId: string | null | undefined) {
+    const linked = userId && memberById.has(userId) ? userId : (byName.get(nameKey(name)) ?? null);
+    const key = linked ? `u:${linked}` : `n:${nameKey(name)}`;
+    let entry = entries.get(key);
+    if (!entry) {
+      entry = {
+        key,
+        name: linked ? memberById.get(linked)! : name.trim(),
+        member: Boolean(linked),
+        wins: [],
+        nominations: 0,
+        editions: 0,
+        seen: new Set(),
+      };
+      entries.set(key, entry);
+    }
+    return entry;
+  }
+  function mark(entry: FameEntry & { seen: Set<string> }, edition: string) {
+    if (!entry.seen.has(edition)) {
+      entry.seen.add(edition);
+      entry.editions += 1;
+    }
+  }
+
+  // Este año: nominaciones siempre (están en Votar); las de votación en
+  // directo y los ganadores, solo cuando ya se han visto.
+  const current = s.eventName;
+  const visibleCats = cats.filter((c) => c.nominees.length > 0 && (withCurrentResults || !c.liveVote));
+  let winnersByCategory = new Map<string, Set<string>>();
+  if (withCurrentResults) {
+    const { tally } = await tallyVotes();
+    winnersByCategory = new Map(
+      visibleCats.map((c) => {
+        const max = Math.max(0, ...c.nominees.map((n) => tally.get(n.id) ?? 0));
+        return [
+          c.id,
+          new Set(max > 0 ? c.nominees.filter((n) => (tally.get(n.id) ?? 0) === max).map((n) => n.id) : []),
+        ];
+      }),
+    );
+  }
+  for (const c of visibleCats) {
+    for (const n of c.nominees) {
+      const entry = entryFor(n.name, n.userId);
+      entry.nominations += 1;
+      mark(entry, `now`);
+      if (winnersByCategory.get(c.id)?.has(n.id)) entry.wins.push({ edition: current, title: c.title });
+    }
+  }
+  if (withCurrentResults) {
+    for (const x of extra) {
+      if (x.kind !== "award" || !x.winnerName) continue;
+      const entry = entryFor(x.winnerName, x.winnerUserId);
+      entry.wins.push({ edition: current, title: x.title });
+      mark(entry, "now");
+    }
+  }
+
+  // Ediciones pasadas.
+  for (const e of past) {
+    for (const c of e.data.categories) {
+      if (c.nominees) {
+        for (const n of c.nominees) {
+          const entry = entryFor(n.name, n.userId);
+          entry.nominations += 1;
+          mark(entry, e.id);
+          if (n.won) entry.wins.push({ edition: e.name, title: c.title });
+        }
+      } else {
+        // Ediciones antiguas: solo se guardaron los ganadores.
+        for (const w of c.winners) {
+          const entry = entryFor(w.name, null);
+          entry.nominations += 1;
+          mark(entry, e.id);
+          entry.wins.push({ edition: e.name, title: c.title });
+        }
+      }
+    }
+    for (const a of e.data.awards) {
+      if (!a.winnerName) continue;
+      const entry = entryFor(a.winnerName, a.userId);
+      entry.wins.push({ edition: e.name, title: a.title });
+      mark(entry, e.id);
+    }
+  }
+
+  return [...entries.values()]
+    .map((e) => ({
+      key: e.key,
+      name: e.name,
+      member: e.member,
+      wins: e.wins,
+      nominations: e.nominations,
+      editions: e.editions,
+    }))
+    .filter((e) => e.name && (e.nominations > 0 || e.wins.length > 0))
+    .sort(
+      (a, b) =>
+        b.wins.length - a.wins.length ||
+        b.nominations - a.nominations ||
+        a.name.localeCompare(b.name, "es"),
+    );
+}
+
 /* ───────────── Álbum ───────────── */
 
-export async function getAlbum(): Promise<{
+export async function getAlbum(me: string): Promise<{
   photos: AlbumPhoto[];
   folders: AlbumFolder[];
   people: AlbumPerson[];
 }> {
   const db = await getDb();
-  const [rows, folders, people] = await Promise.all([
+  const [rows, folders, people, reactions, tags] = await Promise.all([
     db
       .select({
         id: photos.id,
@@ -893,7 +1230,23 @@ export async function getAlbum(): Promise<{
       .select({ id: users.id, displayName: users.displayName })
       .from(users)
       .orderBy(asc(users.displayName)),
+    db
+      .select({ photoId: photoReactions.photoId, userId: photoReactions.userId, emoji: photoReactions.emoji })
+      .from(photoReactions),
+    db.select({ photoId: photoPeople.photoId, userId: photoPeople.userId }).from(photoPeople),
   ]);
+
+  const byPhoto = new Map<string, { reactions: AlbumPhoto["reactions"]; loves: number; mine: PhotoReaction | null }>();
+  for (const r of reactions) {
+    const emoji = r.emoji as PhotoReaction;
+    const entry = byPhoto.get(r.photoId) ?? { reactions: {}, loves: 0, mine: null };
+    entry.reactions[emoji] = (entry.reactions[emoji] ?? 0) + 1;
+    entry.loves += 1;
+    if (r.userId === me) entry.mine = emoji;
+    byPhoto.set(r.photoId, entry);
+  }
+  const tagged = new Map<string, string[]>();
+  for (const t of tags) tagged.set(t.photoId, [...(tagged.get(t.photoId) ?? []), t.userId]);
 
   return {
     photos: rows.map(({ blobPath, imageId, ...r }) => ({
@@ -901,6 +1254,10 @@ export async function getAlbum(): Promise<{
       // Grande en Blob (producción) o en la base (desarrollo).
       full: photoFullUrl({ id: r.id, blobPath, imageId }),
       takenAt: r.takenAt.toISOString(),
+      reactions: byPhoto.get(r.id)?.reactions ?? {},
+      loves: byPhoto.get(r.id)?.loves ?? 0,
+      mine: byPhoto.get(r.id)?.mine ?? null,
+      people: tagged.get(r.id) ?? [],
     })),
     folders,
     people,

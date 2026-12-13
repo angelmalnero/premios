@@ -12,6 +12,7 @@ import type {
 } from "./types";
 
 export type Slide =
+  | { kind: "lobby"; key: "lobby" }
   | { kind: "intro"; key: "intro" }
   | { kind: "category"; key: string; category: ShowCategory; index: number }
   | { kind: "vote"; key: string; category: ShowCategory; index: number }
@@ -20,12 +21,19 @@ export type Slide =
   | { kind: "custom"; key: string; slide: ShowSlide }
   | { kind: "final"; key: "final" }
   | { kind: "porra"; key: "porra" }
+  | { kind: "credits"; key: "credits" }
   | { kind: "outro"; key: "outro" };
 
-type Structure = Pick<ShowData, "categories" | "slides" | "order" | "porraPlayers">;
+type Structure = Pick<ShowData, "categories" | "slides" | "order" | "porraPlayers" | "people">;
 
-export function buildSlides(data: Structure): Slide[] {
-  const slides: Slide[] = [{ kind: "intro", key: "intro" }];
+/**
+ * Guion de la gala. Con `lobby`, empieza en la sala de espera (en directo,
+ * mientras la gente entra con el móvil).
+ */
+export function buildSlides(data: Structure, { lobby = false }: { lobby?: boolean } = {}): Slide[] {
+  const slides: Slide[] = lobby
+    ? [{ kind: "lobby", key: "lobby" }, { kind: "intro", key: "intro" }]
+    : [{ kind: "intro", key: "intro" }];
   const byCategory = new Map(data.categories.map((c) => [c.id, c]));
   const bySlide = new Map(data.slides.map((s) => [s.id, s]));
   let index = 0;
@@ -48,6 +56,7 @@ export function buildSlides(data: Structure): Slide[] {
 
   if (index > 0) slides.push({ kind: "final", key: "final" });
   if (data.porraPlayers > 0) slides.push({ kind: "porra", key: "porra" });
+  if (data.people.length > 0) slides.push({ kind: "credits", key: "credits" });
   slides.push({ kind: "outro", key: "outro" });
   return slides;
 }
@@ -70,7 +79,10 @@ export function stepsOf(slide: Slide) {
 
 export function indexOfKey(slides: Slide[], key: string) {
   const i = slides.findIndex((s) => s.key === key);
-  return i === -1 ? 0 : i;
+  if (i !== -1) return i;
+  // Sin sala de espera en este guion: la portada.
+  const intro = slides.findIndex((s) => s.key === "intro");
+  return intro === -1 ? 0 : intro;
 }
 
 /** Siguiente o anterior. Hacia atrás, la diapositiva se ve ya destapada. */
@@ -134,6 +146,8 @@ export function joinNames(names: string[]) {
 /** Título corto de una diapositiva, para el mando. */
 export function slideLabel(slide: Slide) {
   switch (slide.kind) {
+    case "lobby":
+      return "Sala de espera";
     case "intro":
       return "Portada";
     case "category":
@@ -150,6 +164,8 @@ export function slideLabel(slide: Slide) {
       return "Palmarés";
     case "porra":
       return "La porra";
+    case "credits":
+      return "Créditos";
     case "outro":
       return "Despedida";
   }
@@ -182,3 +198,32 @@ export function mergeReveal(
   };
 }
 
+
+/**
+ * Canción que debe sonar en esta diapositiva y fase (0 presentar, 1
+ * destapando, 2 destapado). Si es la misma que ya suena, sigue sonando.
+ */
+export function songFor(
+  slide: Slide,
+  phase: 0 | 1 | 2,
+  music: ShowData["music"],
+): { id: string; loop: boolean } | null {
+  switch (slide.kind) {
+    case "lobby":
+    case "intro":
+      return music.lobby ? { id: music.lobby, loop: true } : null;
+    case "nominees":
+      return phase === 2 && slide.category.song ? { id: slide.category.song, loop: false } : null;
+    case "results":
+      return slide.category.song ? { id: slide.category.song, loop: false } : null;
+    case "custom":
+      if (!slide.slide.song) return null;
+      if (slide.slide.kind === "award" && phase !== 2) return null;
+      return { id: slide.slide.song, loop: false };
+    case "credits":
+    case "outro":
+      return music.credits ? { id: music.credits, loop: false } : null;
+    default:
+      return null;
+  }
+}

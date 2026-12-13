@@ -6,9 +6,15 @@ import { deleteAlbumFiles } from "@/lib/album-storage";
 import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
-import { type ActionResult, FOLDER_NAME_MAX, MAX_FOLDERS } from "@/lib/types";
+import {
+  type ActionResult,
+  FOLDER_NAME_MAX,
+  MAX_FOLDERS,
+  PHOTO_REACTIONS,
+  type PhotoReaction,
+} from "@/lib/types";
 
-const { albumFolders, categories, images, nominees, photos } = schema;
+const { albumFolders, categories, images, nominees, photoPeople, photoReactions, photos, users } = schema;
 
 const EXPIRED = {
   ok: false as const,
@@ -218,6 +224,69 @@ export async function deleteFolder(folderId: string): Promise<ActionResult> {
 
   const db = await getDb();
   await db.delete(albumFolders).where(eq(albumFolders.id, folderId));
+  revalidatePath("/album");
+  return { ok: true };
+}
+
+async function photoExists(photoId: string) {
+  const db = await getDb();
+  const [photo] = await db.select({ id: photos.id }).from(photos).where(eq(photos.id, photoId)).limit(1);
+  return Boolean(photo);
+}
+
+/** Reacciona a una foto (una reacción por persona); null la quita. */
+export async function reactToPhoto(
+  photoId: string,
+  emoji: PhotoReaction | null,
+): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return EXPIRED;
+  if (!isUuid(photoId) || !(await photoExists(photoId))) return NO_PHOTO;
+  if (emoji !== null && !(PHOTO_REACTIONS as readonly string[]).includes(emoji)) {
+    return { ok: false, error: "Esa reacción no existe." };
+  }
+
+  const db = await getDb();
+  if (emoji === null) {
+    await db
+      .delete(photoReactions)
+      .where(and(eq(photoReactions.photoId, photoId), eq(photoReactions.userId, user.id)));
+  } else {
+    await db
+      .insert(photoReactions)
+      .values({ photoId, userId: user.id, emoji })
+      .onConflictDoUpdate({
+        target: [photoReactions.photoId, photoReactions.userId],
+        set: { emoji, createdAt: sql`now()` },
+      });
+  }
+  revalidatePath("/album");
+  return { ok: true };
+}
+
+/** Marca o desmarca que alguien sale en una foto. Cualquiera puede. */
+export async function togglePhotoPerson(photoId: string, userId: string): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return EXPIRED;
+  if (!isUuid(photoId) || !(await photoExists(photoId))) return NO_PHOTO;
+  if (!isUuid(userId)) return { ok: false, error: "Esa persona no existe." };
+
+  const db = await getDb();
+  const [person] = await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!person) return { ok: false, error: "Esa persona no existe." };
+
+  const removed = await db
+    .delete(photoPeople)
+    .where(and(eq(photoPeople.photoId, photoId), eq(photoPeople.userId, userId)))
+    .returning({ userId: photoPeople.userId });
+  if (removed.length === 0) {
+    const [tagged] = await db
+      .select({ n: count() })
+      .from(photoPeople)
+      .where(eq(photoPeople.photoId, photoId));
+    if ((tagged?.n ?? 0) >= 30) return { ok: false, error: "Ya hay 30 personas marcadas en esta foto." };
+    await db.insert(photoPeople).values({ photoId, userId }).onConflictDoNothing();
+  }
   revalidatePath("/album");
   return { ok: true };
 }

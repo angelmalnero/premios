@@ -24,6 +24,7 @@ import {
   regenerateInviteCode,
   resetUserPassword,
   setGalaMode,
+  setGalaStart,
   updateSettings,
 } from "@/app/actions/admin";
 import {
@@ -150,11 +151,23 @@ type GalaMode = "closed" | "live" | "open";
 export function GalaPanel({
   mode,
   votingClosed,
+  startsAt,
 }: {
   mode: GalaMode;
   votingClosed: boolean;
+  startsAt: string | null;
 }) {
   const [pending, startTransition] = useTransition();
+  const [start, setStart] = useState(toMadridInput(startsAt));
+  const startChanged = start !== toMadridInput(startsAt);
+
+  function saveStart() {
+    startTransition(async () => {
+      const result = await setGalaStart(start ? fromMadridInput(start) : null);
+      if (result.ok) toast.success(start ? "Hora de la gala guardada" : "Hora de la gala quitada");
+      else toast.error(result.error);
+    });
+  }
 
   function change(target: GalaMode, message: string, confirmText?: string) {
     if (confirmText && !window.confirm(confirmText)) return;
@@ -230,6 +243,20 @@ export function GalaPanel({
             onClick={() => change("closed", "Gala cerrada: solo la ves tú")}
           >
             Volver a cerrar
+          </button>
+        )}
+      </div>
+      <div className="mt-5 border-t border-slate pt-4">
+        <DateField
+          id="gala-start"
+          label="Hora de la gala"
+          hint="Para la cuenta atrás de la sala de espera. Al empezar el directo, la pantalla grande enseña quién va entrando; puedes empezar aunque no haya entrado nadie."
+          value={start}
+          onChange={setStart}
+        />
+        {startChanged && (
+          <button type="button" className="btn btn-outline btn-sm mt-2" disabled={pending} onClick={saveStart}>
+            Guardar hora
           </button>
         )}
       </div>

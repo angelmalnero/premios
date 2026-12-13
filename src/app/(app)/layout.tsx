@@ -4,7 +4,7 @@ import { logout } from "@/app/actions/auth";
 import { BrandMark, Wordmark } from "@/components/brand-mark";
 import { MobileMenu, NavLinks } from "@/components/nav-links";
 import { requireUser } from "@/lib/auth";
-import { galaMode, getSettings, hasEditions } from "@/lib/data";
+import { galaMode, getSettings } from "@/lib/data";
 
 export default async function AppLayout({
   children,
@@ -12,14 +12,13 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const user = await requireUser();
-  const [settings, hasWinners] = await Promise.all([getSettings(), hasEditions()]);
+  const settings = await getSettings();
   const isAdmin = user.role === "admin";
   const mode = galaMode(settings);
   const nav = {
     isAdmin,
     galaMode: mode,
     proposalsOpen: settings.proposalsOpen,
-    hasWinners,
   };
 
   return (
@@ -74,9 +73,7 @@ export default async function AppLayout({
                 <Link href="/proponer" className="hover:text-primary">Proponer</Link>
               )}
               <Link href="/presentacion" className="hover:text-primary">Gala</Link>
-              {(mode === "open" || hasWinners || isAdmin) && (
-                <Link href="/ganadores" className="hover:text-primary">Ganadores</Link>
-              )}
+              <Link href="/ganadores" className="hover:text-primary">Ganadores</Link>
               {isAdmin && <Link href="/creacion" className="hover:text-primary">Creación</Link>}
             </nav>
           </div>

@@ -13,18 +13,10 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { animate, AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Fragment,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { castVote } from "@/app/actions/vote";
 import { AwardImage } from "@/components/award-image";
@@ -37,8 +29,10 @@ import {
   mergeReveal,
   moveGala,
   type Slide,
+  songFor,
   winnersOf,
 } from "@/lib/gala";
+import { useGalaMusic } from "@/lib/music";
 import { drumroll, fanfare, tick, unlockAudio, useSoundSetting } from "@/lib/sound";
 import {
   type GalaPoll,
@@ -50,11 +44,24 @@ import {
   type ShowNominee,
   type ShowSlide,
 } from "@/lib/types";
+import { CreditsSlide, Envelope, LobbySlide, YearSlide } from "./extra-slides";
+import {
+  Backdrop,
+  burstFrom,
+  CONFETTI,
+  CountUp,
+  EASE_IN_OUT,
+  EASE_OUT,
+  Embers,
+  FadeIn,
+  Kicker,
+  MaskedWords,
+  PhotoWall,
+  Sweep,
+  useCelebration,
+  useOrigin,
+} from "./stage";
 
-// Curvas fuertes: salida rápida, nada de ease-in.
-const EASE_OUT = [0.23, 1, 0.32, 1] as const;
-const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
-const CONFETTI = ["#f2a366", "#ff9f59", "#ffffff", "#639da7"];
 const POLL_MS = 2000;
 
 // En la gala las tarjetas cambian de estado despacio, para que se vea.
@@ -76,19 +83,6 @@ type Phase = 0 | 1 | 2;
 
 function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
-}
-
-/** Pseudoaleatorio estable (mismo valor en servidor y cliente). */
-function rand(i: number, seed: number) {
-  const x = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453;
-  return x - Math.floor(x);
-}
-
-const noSubscribe = () => () => {};
-
-/** Dirección de la web (para el QR); en el servidor no se sabe. */
-function useOrigin() {
-  return useSyncExternalStore(noSubscribe, () => window.location.origin, () => "");
 }
 
 /* ───────────── Encaje en pantalla ───────────── */
@@ -201,10 +195,16 @@ export function Presentation({
     () => mergeReveal(data, reveal, porra, awards),
     [data, reveal, porra, awards],
   );
-  const slides = useMemo(() => buildSlides(show), [show]);
+  // En directo (y en la vista previa del admin) la gala empieza en la sala de espera.
+  const withLobby = live || preview;
+  const slides = useMemo(() => buildSlides(show, { lobby: withLobby }), [show, withLobby]);
+  const [present, setPresent] = useState<string[] | null>(live ? (initialPoll?.present ?? []) : null);
+  const presentJson = useRef(JSON.stringify(initialPoll?.present ?? []));
 
   const startAt =
-    live && initialPoll ? { key: initialPoll.key, step: initialPoll.step } : { key: "intro", step: 0 };
+    live && initialPoll
+      ? { key: initialPoll.key, step: initialPoll.step }
+      : { key: withLobby ? "lobby" : "intro", step: 0 };
   const [at, setAt] = useState(startAt);
   const [phase, setPhase] = useState<Phase>(startAt.step >= 1 ? 2 : 0);
   const [direction, setDirection] = useState<1 | -1>(1);
@@ -225,6 +225,19 @@ export function Presentation({
 
   const index = indexOfKey(slides, at.key);
   const slide = slides[index];
+
+  // Música: solo en la pantalla grande (o en quien la vea a su ritmo).
+  const want = songFor(slide, phase, show.music);
+  const upcoming = slides
+    .slice(index, index + 4)
+    .flatMap((s) => [songFor(s, 0, show.music)?.id, songFor(s, 2, show.music)?.id])
+    .filter((id): id is string => Boolean(id));
+  const music = useGalaMusic({
+    want,
+    songs: show.music.songs,
+    enabled: sound && mode !== "follow" && !demo,
+    upcoming,
+  });
 
   /** Cambia de diapositiva o de paso, y decide si se anima el destape. */
   function applyPosition(next: { key: string; step: number }) {
@@ -301,6 +314,11 @@ export function Presentation({
       setAwards(poll.awards);
     }
     setLiveVote(poll.liveVote);
+    const nextPresent = JSON.stringify(poll.present);
+    if (nextPresent !== presentJson.current) {
+      presentJson.current = nextPresent;
+      setPresent(poll.present);
+    }
     for (const r of poll.reactions) {
       if (!r.mine && r.id > lastReaction.current) addFloating(r.emoji, `r${r.id}`);
     }
@@ -341,7 +359,10 @@ export function Presentation({
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    if (sound) unlockAudio();
+    if (sound) {
+      unlockAudio();
+      music.resume();
+    }
     const onControl =
       event.target instanceof Element && event.target.closest("button, a, input");
     if (
@@ -415,7 +436,10 @@ export function Presentation({
         hideControls ? "cursor-none" : ""
       }`}
       onClick={() => {
-        if (sound) unlockAudio();
+        if (sound) {
+          unlockAudio();
+          music.resume();
+        }
         go(1);
       }}
       onMouseMove={wake}
@@ -442,6 +466,8 @@ export function Presentation({
             sound={sound}
             reduce={reduce}
             liveVote={liveVote}
+            present={present}
+            demo={demo}
             onRevealEnd={onRevealEnd}
           />
         </motion.section>
@@ -498,6 +524,19 @@ export function Presentation({
               <Radio size={14} aria-hidden />
               {mode === "control" ? "En directo: todos ven lo que tú" : "En directo"}
             </span>
+          )}
+          {music.blocked && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => {
+                unlockAudio();
+                music.resume();
+              }}
+            >
+              <Volume2 size={16} aria-hidden />
+              Activar la música
+            </button>
           )}
         </div>
 
@@ -592,6 +631,8 @@ function SlideView({
   sound,
   reduce,
   liveVote,
+  present,
+  demo,
   onRevealEnd,
 }: {
   slide: Slide;
@@ -601,10 +642,16 @@ function SlideView({
   sound: boolean;
   reduce: boolean;
   liveVote: GalaPoll["liveVote"];
+  present: string[] | null;
+  demo: boolean;
   onRevealEnd: () => void;
 }) {
   const total = data.categories.length;
   switch (slide.kind) {
+    case "lobby":
+      return (
+        <LobbySlide data={data} present={present} phone={mode === "follow"} demo={demo} reduce={reduce} />
+      );
     case "intro":
       return <IntroSlide data={data} mode={mode} reduce={reduce} />;
     case "category":
@@ -632,269 +679,28 @@ function SlideView({
       return <ResultsSlide category={slide.category} reduce={reduce} />;
     case "custom":
       if (slide.slide.kind === "photos") return <PhotosSlide slide={slide.slide} reduce={reduce} />;
+      if (slide.slide.kind === "year") return <YearSlide slide={slide.slide} reduce={reduce} />;
       if (slide.slide.kind === "award") {
-        return <AwardSlide slide={slide.slide} phase={phase} sound={sound} reduce={reduce} />;
+        return (
+          <AwardSlide
+            slide={slide.slide}
+            phase={phase}
+            sound={sound}
+            reduce={reduce}
+            onRevealEnd={onRevealEnd}
+          />
+        );
       }
       return <TextSlide slide={slide.slide} reduce={reduce} />;
     case "final":
       return <FinalSlide data={data} reduce={reduce} />;
     case "porra":
       return <PorraSlide entries={data.porra} players={data.porraPlayers} reduce={reduce} />;
+    case "credits":
+      return <CreditsSlide data={data} reduce={reduce} />;
     case "outro":
       return <OutroSlide data={data} reduce={reduce} />;
   }
-}
-
-/* ───────────── Piezas ───────────── */
-
-/** Palabras que suben desde una máscara, una detrás de otra. */
-function MaskedWords({
-  text,
-  delay = 0,
-  reduce,
-}: {
-  text: string;
-  delay?: number;
-  reduce: boolean;
-}) {
-  const words = text.split(/\s+/).filter(Boolean);
-  return (
-    <>
-      {words.map((word, i) => (
-        <Fragment key={i}>
-          <span className="-mb-[0.1em] inline-block overflow-hidden pb-[0.1em] align-top">
-            <motion.span
-              className="inline-block"
-              initial={reduce ? { opacity: 0 } : { y: "110%" }}
-              animate={reduce ? { opacity: 1 } : { y: "0%" }}
-              transition={{ delay: delay + i * 0.07, duration: 0.85, ease: EASE_OUT }}
-            >
-              {word}
-            </motion.span>
-          </span>
-          {i < words.length - 1 && " "}
-        </Fragment>
-      ))}
-    </>
-  );
-}
-
-function FadeIn({
-  delay = 0,
-  reduce,
-  className,
-  children,
-}: {
-  delay?: number;
-  reduce: boolean;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <motion.div
-      className={className}
-      initial={reduce ? { opacity: 0 } : { opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay, duration: 0.6, ease: EASE_OUT }}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
-/** Rótulo naranja en mayúsculas que encabeza cada diapositiva. */
-function Kicker({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="text-[clamp(15px,1.5vw,24px)] font-extrabold tracking-[0.06em] text-primary uppercase">
-      {children}
-    </p>
-  );
-}
-
-/** Línea naranja que cruza bajo los títulos. */
-function Sweep({ delay, reduce }: { delay: number; reduce: boolean }) {
-  return (
-    <motion.div
-      aria-hidden
-      className="mt-[3vmin] h-[3px] w-[min(60vw,760px)] origin-left bg-primary shadow-glow-primary"
-      initial={reduce ? { opacity: 0 } : { scaleX: 0 }}
-      animate={reduce ? { opacity: 1 } : { scaleX: 1 }}
-      transition={{ delay, duration: 1.1, ease: EASE_IN_OUT }}
-    />
-  );
-}
-
-/** Número que cuenta desde cero. */
-function CountUp({
-  to,
-  delay = 0,
-  duration = 1.4,
-  reduce,
-}: {
-  to: number;
-  delay?: number;
-  duration?: number;
-  reduce: boolean;
-}) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (reduce || to === 0) return;
-    const controls = animate(0, to, {
-      delay,
-      duration,
-      ease: EASE_OUT,
-      onUpdate: (v) => {
-        if (ref.current) ref.current.textContent = String(Math.round(v));
-      },
-    });
-    return () => controls.stop();
-  }, [to, delay, duration, reduce]);
-  return (
-    <span ref={ref} className="tabular">
-      {reduce ? to : 0}
-    </span>
-  );
-}
-
-/** Brasas naranjas que suben. */
-function Embers({ count, reduce }: { count: number; reduce: boolean }) {
-  if (reduce) return null;
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      {Array.from({ length: count }, (_, i) => {
-        const size = 2 + rand(i, 1) * 5;
-        return (
-          <span
-            key={i}
-            className="ember"
-            style={
-              {
-                left: `${rand(i, 2) * 100}%`,
-                width: size,
-                height: size,
-                animationDuration: `${7 + rand(i, 3) * 8}s`,
-                animationDelay: `${-rand(i, 4) * 15}s`,
-                "--drift": `${(rand(i, 5) - 0.5) * 140}px`,
-              } as React.CSSProperties
-            }
-          />
-        );
-      })}
-    </div>
-  );
-}
-
-/** Muro inclinado con fotos del álbum, de fondo. */
-function PhotoWall({ photos, reduce }: { photos: string[]; reduce: boolean }) {
-  if (photos.length === 0) return null;
-  const tiles = Array.from({ length: 48 }, (_, i) => photos[i % photos.length]);
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      <div className={`photo-wall opacity-50 ${reduce ? "" : "photo-wall-drift"}`}>
-        {tiles.map((src, i) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={i}
-            src={src}
-            alt=""
-            draggable={false}
-            decoding="async"
-            className="aspect-square w-full rounded-md object-cover"
-          />
-        ))}
-      </div>
-      <div className="wall-shade absolute inset-0" />
-    </div>
-  );
-}
-
-/** Foto del álbum de fondo, oscurecida para que se lea el texto encima. */
-function Backdrop({ src, reduce }: { src: string | null; reduce: boolean }) {
-  if (!src) return null;
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={src}
-        alt=""
-        draggable={false}
-        className={`h-full w-full object-cover opacity-30 ${reduce ? "" : "backdrop-drift"}`}
-      />
-      <div className="backdrop-shade absolute inset-0" />
-    </div>
-  );
-}
-
-function burstFrom(el: HTMLElement | undefined) {
-  if (!el) return;
-  const r = el.getBoundingClientRect();
-  confetti({
-    particleCount: 80,
-    spread: 90,
-    startVelocity: 40,
-    origin: {
-      x: (r.left + r.width / 2) / window.innerWidth,
-      y: (r.top + r.height / 3) / window.innerHeight,
-    },
-    colors: CONFETTI,
-    zIndex: 45,
-    scalar: 0.9,
-    disableForReducedMotion: true,
-  });
-}
-
-/** Ráfagas de confeti desde abajo y lluvia después. */
-function useCelebration(active: boolean, reduce: boolean) {
-  useEffect(() => {
-    if (reduce || !active) return;
-    const burst = (x: number, angle: number, count: number) =>
-      confetti({
-        particleCount: count,
-        angle,
-        spread: 70,
-        startVelocity: 64,
-        origin: { x, y: 0.95 },
-        colors: CONFETTI,
-        zIndex: 45,
-        disableForReducedMotion: true,
-      });
-    let frame = 0;
-    let rainUntil = 0;
-    const rain = () => {
-      if (performance.now() > rainUntil) return;
-      confetti({
-        particleCount: 2,
-        startVelocity: 0,
-        ticks: 320,
-        gravity: 0.55,
-        drift: Math.random() - 0.5,
-        origin: { x: Math.random(), y: -0.05 },
-        colors: CONFETTI,
-        scalar: 1.1,
-        zIndex: 45,
-        disableForReducedMotion: true,
-      });
-      frame = requestAnimationFrame(rain);
-    };
-    const timers = [
-      window.setTimeout(() => {
-        burst(0.08, 60, 120);
-        burst(0.92, 120, 120);
-      }, 550),
-      window.setTimeout(() => {
-        burst(0.25, 75, 70);
-        burst(0.75, 105, 70);
-      }, 1150),
-      window.setTimeout(() => {
-        rainUntil = performance.now() + 3200;
-        rain();
-      }, 1500),
-    ];
-    return () => {
-      timers.forEach((t) => window.clearTimeout(t));
-      cancelAnimationFrame(frame);
-    };
-  }, [active, reduce]);
 }
 
 /* ───────────── Diapositivas ───────────── */
@@ -1243,8 +1049,10 @@ function NomineesSlide({
   const bulk = style === "podium" ? Math.max(0, losers.length - 2) : 0;
   const [gone, setGone] = useState(0);
   const [crowned, setCrowned] = useState(false);
+  const [envelope, setEnvelope] = useState<"hidden" | "in" | "open">("hidden");
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
   const cardRefs = useRef(new Map<string, HTMLElement>());
+  const envelopeCard = useRef<HTMLDivElement>(null);
   const [boxRef, box] = useElementSize<HTMLDivElement>();
   const latest = useRef({ sound, onRevealEnd });
   useEffect(() => {
@@ -1260,11 +1068,15 @@ function NomineesSlide({
     const play = (fn: () => void) => {
       if (latest.current.sound) fn();
     };
+    const hasWinner = winnerIds.length > 0;
+    // t: cuándo entra el sobre (o, sin votos, cuándo se dice).
     let t: number;
 
-    if (style === "direct" || losers.length === 0) {
-      // Directo: un redoble y el ganador.
-      t = winnerIds.length > 0 ? 2600 : 400;
+    if (!hasWinner) {
+      t = 400;
+    } else if (style === "direct" || losers.length === 0) {
+      // Directo: el sobre sin más.
+      t = 600;
     } else if (style === "podium") {
       t = 800;
       if (bulk > 0) {
@@ -1281,13 +1093,16 @@ function NomineesSlide({
           play(tick);
         });
       }
+      t += 1500;
     } else {
-      // Rápido al principio; los dos últimos se hacen esperar.
+      // Rápido al principio; los últimos se hacen esperar. El último que
+      // queda no se va hasta que se abre el sobre.
       const quick = Math.max(300, Math.min(900, 5200 / Math.max(1, losers.length)));
       t = 900;
       losers.forEach((_, k) => {
         const fromEnd = losers.length - k;
         if (k > 0) t += fromEnd === 1 ? 2000 : fromEnd === 2 ? 1300 : quick;
+        if (fromEnd === 1) return;
         at(t, () => {
           setGone(k + 1);
           play(tick);
@@ -1295,26 +1110,33 @@ function NomineesSlide({
       });
     }
 
-    const hasWinner = winnerIds.length > 0;
     let stopRoll = () => {};
-    if (latest.current.sound && hasWinner) stopRoll = drumroll((t + 900) / 1000);
-
-    if (hasWinner) {
-      at(t + 900, () => {
+    if (!hasWinner) {
+      at(t + 700, () => latest.current.onRevealEnd());
+    } else {
+      // El sobre entra, tiembla con el redoble y se abre.
+      const open = t + 2400;
+      if (latest.current.sound) stopRoll = drumroll(open / 1000);
+      at(t, () => setEnvelope("in"));
+      at(open, () => {
         stopRoll();
+        setEnvelope("open");
+      });
+      at(open + 900, () => {
         setCrowned(true);
         play(fanfare);
-        if (!reduce) burstFrom(cardRefs.current.get(winnerIds[0]));
+        if (!reduce) burstFrom(envelopeCard.current ?? undefined);
+      });
+      at(open + 2800, () => setEnvelope("hidden"));
+      at(open + 3600, () => {
+        const el = cardRefs.current.get(winnerIds[0]);
+        if (el) {
+          const r = el.getBoundingClientRect();
+          setOrigin({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+        }
+        latest.current.onRevealEnd();
       });
     }
-    at(t + (hasWinner ? 3200 : 700), () => {
-      const el = hasWinner ? cardRefs.current.get(winnerIds[0]) : undefined;
-      if (el) {
-        const r = el.getBoundingClientRect();
-        setOrigin({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-      }
-      latest.current.onRevealEnd();
-    });
     return () => {
       timers.forEach((id) => window.clearTimeout(id));
       stopRoll();
@@ -1323,7 +1145,7 @@ function NomineesSlide({
 
   const isCrowned = crowned || phase === 2;
   let removedCount = phase === 2 ? losers.length : phase === 1 ? gone : 0;
-  if (style === "direct" && isCrowned) removedCount = losers.length;
+  if (isCrowned) removedCount = losers.length;
   const removed = new Set(losers.slice(0, removedCount));
   const remaining = c.nominees.length - removed.size;
   const deserted = winners.length === 0 && phase >= 1;
@@ -1346,6 +1168,7 @@ function NomineesSlide({
   if (phase === 0) heading = "Los nominados";
   else if (deserted) heading = "Sin votos";
   else if (isCrowned) heading = winners.length > 1 ? "¡Empate!" : "¡Tenemos ganador!";
+  else if (envelope !== "hidden") heading = "El sobre, por favor";
   else if (style === "podium" && removedCount > bulk) {
     heading = losers.length - removedCount === 0 ? "Segundo puesto" : "Tercer puesto";
   } else if (style === "podium" && removedCount === bulk && bulk > 0) heading = "El podio";
@@ -1495,6 +1318,19 @@ function NomineesSlide({
           </ul>
         )}
       </div>
+
+      <AnimatePresence>
+        {phase === 1 && envelope !== "hidden" && (
+          <Envelope
+            key="sobre"
+            title={c.title}
+            names={winners.map((w) => w.name)}
+            open={envelope === "open"}
+            reduce={reduce}
+            cardRef={envelopeCard}
+          />
+        )}
+      </AnimatePresence>
 
       {phase === 2 && (
         <WinnerReveal category={c} winners={winners} origin={origin} reduce={reduce} />
@@ -1837,20 +1673,41 @@ function AwardSlide({
   phase,
   sound,
   reduce,
+  onRevealEnd,
 }: {
   slide: ShowSlide;
   phase: Phase;
   sound: boolean;
   reduce: boolean;
+  onRevealEnd: () => void;
 }) {
-  const revealed = phase >= 1;
-  const soundRef = useRef(sound);
+  const revealed = phase === 2;
+  const [open, setOpen] = useState(false);
+  const envelopeCard = useRef<HTMLDivElement>(null);
+  const latest = useRef({ sound, onRevealEnd });
   useEffect(() => {
-    soundRef.current = sound;
+    latest.current = { sound, onRevealEnd };
   });
   useEffect(() => {
-    if (phase === 1 && soundRef.current) fanfare();
-  }, [phase]);
+    if (phase !== 1) return;
+    const timers: number[] = [];
+    const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
+    let stopRoll = () => {};
+    if (latest.current.sound) stopRoll = drumroll(2.6);
+    at(2600, () => {
+      stopRoll();
+      setOpen(true);
+    });
+    at(3500, () => {
+      if (latest.current.sound) fanfare();
+      if (!reduce) burstFrom(envelopeCard.current ?? undefined);
+    });
+    at(5600, () => latest.current.onRevealEnd());
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+      stopRoll();
+    };
+  }, [phase, reduce]);
   useCelebration(revealed, reduce);
 
   return (
@@ -1910,6 +1767,18 @@ function AwardSlide({
           )}
         </div>
       </div>
+      <AnimatePresence>
+        {phase === 1 && (
+          <Envelope
+            key="sobre"
+            title={slide.title}
+            names={slide.winnerName ? [slide.winnerName] : []}
+            open={open}
+            reduce={reduce}
+            cardRef={envelopeCard}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

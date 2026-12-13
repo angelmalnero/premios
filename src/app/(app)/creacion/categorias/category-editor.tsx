@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { saveCategory } from "@/app/actions/admin";
 import { AlbumPicker, type PickedPhoto } from "@/components/album-picker";
 import { SubBand } from "@/components/sub-band";
-import { imageUrl, type NomineeView, type RevealStyle } from "@/lib/types";
+import { type AlbumPerson, imageUrl, type NomineeView, type RevealStyle } from "@/lib/types";
 import { ImageInput } from "./image-input";
 
 type NomineeDraft = {
@@ -28,6 +28,8 @@ type NomineeDraft = {
   imageId: string | null;
   /** Nominado que es una foto del álbum (para «Foto del año»). */
   photoId: string | null;
+  /** Alguien del grupo (para el salón de la fama); null si es de fuera. */
+  userId: string | null;
   isNew?: boolean;
 };
 
@@ -68,15 +70,19 @@ const blank = (key: string, isNew = false): NomineeDraft => ({
   achievement: "",
   imageId: null,
   photoId: null,
+  userId: null,
   isNew,
 });
 
 export function CategoryEditor({
   initial,
   voteCount = 0,
+  people,
 }: {
   initial?: Initial;
   voteCount?: number;
+  /** La gente del grupo, para decir quién es cada nominado. */
+  people: AlbumPerson[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -187,6 +193,7 @@ export function CategoryEditor({
           achievement: n.achievement,
           imageId: n.photoId ? null : n.imageId,
           photoId: n.photoId,
+          userId: n.userId,
         })),
       });
       if (!result.ok) {
@@ -458,18 +465,47 @@ export function CategoryEditor({
                 </button>
               </div>
               <div className="min-w-0 space-y-3">
-                <div>
-                  <label htmlFor={`nominee-name-${n.key}`} className="label">
-                    Nombre
-                  </label>
-                  <input
-                    id={`nominee-name-${n.key}`}
-                    className="field"
-                    value={n.name}
-                    onChange={(e) => update(n.key, { name: e.target.value })}
-                    maxLength={80}
-                    required
-                  />
+                <div className={n.photoId ? "" : "grid gap-3 sm:grid-cols-2"}>
+                  <div>
+                    <label htmlFor={`nominee-name-${n.key}`} className="label">
+                      Nombre
+                    </label>
+                    <input
+                      id={`nominee-name-${n.key}`}
+                      className="field"
+                      value={n.name}
+                      onChange={(e) => update(n.key, { name: e.target.value })}
+                      maxLength={80}
+                      required
+                    />
+                  </div>
+                  {!n.photoId && people.length > 0 && (
+                    <div>
+                      <label htmlFor={`nominee-person-${n.key}`} className="label">
+                        Quién es
+                      </label>
+                      <select
+                        id={`nominee-person-${n.key}`}
+                        className="field"
+                        value={n.userId ?? ""}
+                        onChange={(e) => {
+                          const userId = e.target.value || null;
+                          const person = people.find((p) => p.id === userId);
+                          update(n.key, {
+                            userId,
+                            ...(person && !n.name.trim() ? { name: person.displayName } : {}),
+                          });
+                        }}
+                      >
+                        <option value="">Alguien de fuera (sin cuenta)</option>
+                        {people.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.displayName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label htmlFor={`nominee-did-${n.key}`} className="label">

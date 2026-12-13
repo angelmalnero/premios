@@ -138,7 +138,11 @@ export default async function CreationPage() {
           </section>
 
           <aside className="space-y-5">
-            <GalaPanel mode={galaMode(settings)} votingClosed={isVotingClosed(settings)} />
+            <GalaPanel
+              mode={galaMode(settings)}
+              votingClosed={isVotingClosed(settings)}
+              startsAt={settings.galaStartsAt?.toISOString() ?? null}
+            />
             <ProposalsPanel open={settings.proposalsOpen} pending={proposals} />
             <SettingsPanel
               eventName={settings.eventName}

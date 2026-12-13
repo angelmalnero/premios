@@ -11,6 +11,14 @@ import {
 import { getSettings } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
 import { safeEqual } from "@/lib/random";
+import {
+  attemptsLeftText,
+  clearFailures,
+  clientIp,
+  lockedMinutes,
+  lockMessage,
+  recordFailure,
+} from "@/lib/rate-limit";
 import { MAX_USERS } from "@/lib/types";
 
 const { users } = schema;
@@ -33,6 +41,11 @@ export async function register(
   const password = String(formData.get("password") ?? "");
   const code = String(formData.get("code") ?? "").trim();
   const values = { displayName, username, code };
+
+  // Probar códigos sin límite permitiría adivinarlo: 5 fallos y a esperar.
+  const attemptKey = `codigo:${await clientIp()}`;
+  const wait = await lockedMinutes(attemptKey);
+  if (wait > 0) return { error: lockMessage(wait), values };
 
   if (displayName.length < 2 || displayName.length > 40) {
     return { error: "Escribe tu nombre (entre 2 y 40 caracteres).", values };
@@ -60,11 +73,16 @@ export async function register(
   );
 
   if (!isAdminCode && !isInviteCode) {
+    const left = await recordFailure(attemptKey);
     return {
-      error: "Ese código no es válido. Pídeselo a quien organiza los premios.",
+      error:
+        left > 0
+          ? `Ese código no es válido. Pídeselo a quien organiza los premios. ${attemptsLeftText(left)}`
+          : lockMessage(15),
       values,
     };
   }
+  await clearFailures(attemptKey);
 
   const passwordHash = await hashPassword(password);
   const db = await getDb();
@@ -132,6 +150,11 @@ export async function login(
     .toLowerCase();
   const password = String(formData.get("password") ?? "");
 
+  // 5 fallos seguidos con este usuario desde esta conexión: 15 minutos de espera.
+  const attemptKey = `entrar:${await clientIp()}:${username}`;
+  const wait = await lockedMinutes(attemptKey);
+  if (wait > 0) return { error: lockMessage(wait), values: { username } };
+
   const db = await getDb();
   const [user] = await db
     .select({
@@ -144,12 +167,17 @@ export async function login(
     .limit(1);
 
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
+    const left = await recordFailure(attemptKey);
     return {
-      error: "Usuario o contraseña incorrectos.",
+      error:
+        left > 0
+          ? `Usuario o contraseña incorrectos. ${attemptsLeftText(left)}`
+          : lockMessage(15),
       values: { username },
     };
   }
 
+  await clearFailures(attemptKey);
   await createSession(user.id);
   redirect(user.role === "admin" ? "/creacion" : "/votar");
 }

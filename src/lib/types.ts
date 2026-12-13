@@ -24,6 +24,8 @@ export type NomineeView = {
   imageId: string | null;
   /** Si el nominado es una foto del álbum. */
   photoId: string | null;
+  /** Si el nominado es alguien del grupo (null: alguien de fuera). */
+  userId: string | null;
 };
 
 export type CategoryCardView = {
@@ -48,6 +50,8 @@ export type ShowNominee = {
   votes: number;
   /** Los «por qué» anónimos de quienes le votaron. */
   reasons: string[];
+  /** Si es alguien del grupo. */
+  userId: string | null;
 };
 
 export type ShowCategory = {
@@ -65,6 +69,8 @@ export type ShowCategory = {
   liveVote: boolean;
   /** Notas para quien presenta. Solo llegan al admin. */
   notes: string;
+  /** Canción que suena cuando sale el ganador. */
+  song: string | null;
   totalVotes: number;
   /** En el orden en que los creó el admin (no por votos). */
   nominees: ShowNominee[];
@@ -72,14 +78,23 @@ export type ShowCategory = {
 
 export type ShowSlide = {
   id: string;
-  kind: "text" | "photos" | "award";
+  kind: "text" | "photos" | "award" | "year";
   title: string;
   body: string;
   image: string | null;
   winnerName: string;
   /** Pase de fotos: fotos grandes de la carpeta elegida. */
   photos: string[];
+  /** El año en un minuto: fotos de cada mes, del más antiguo al más reciente. */
+  months: YearMonth[];
+  /** Canción que suena en esta diapositiva. */
+  song: string | null;
 };
+
+export type YearMonth = { label: string; photos: string[] };
+
+/** Canción subida por el admin. Se descarga a trozos: /api/songs/{id}/{n}. */
+export type ShowSong = { id: string; title: string; parts: number; mime: string };
 
 export type ShowItem = { type: "category" | "slide"; id: string };
 
@@ -99,6 +114,16 @@ export type ShowData = {
   porra: PorraEntry[];
   /** Cuánta gente jugó a la porra (decide si hay diapositiva). */
   porraPlayers: number;
+  /** Hora prevista de la gala (ISO), para la cuenta atrás de la sala de espera. */
+  startsAt: string | null;
+  /** La gente del grupo, para los créditos. */
+  people: string[];
+  /** Quién organiza, para los créditos. */
+  host: string | null;
+  /** Quién ha subido fotos al álbum, para los créditos. */
+  photographers: { name: string; count: number }[];
+  /** Música: la de la sala de espera, la de los créditos y todas las canciones. */
+  music: { lobby: string | null; credits: string | null; songs: ShowSong[] };
 };
 
 /** Dónde va la gala en directo. */
@@ -125,6 +150,8 @@ export type GalaPoll = GalaState & {
   /** Reacciones nuevas; las tuyas ya las has visto al lanzarlas. */
   reactions: { id: number; emoji: string; mine: boolean }[];
   lastReaction: number;
+  /** Quién ha entrado ya con el móvil (en el orden en que llegaron). */
+  present: string[];
   /** Votación en directo en curso. */
   liveVote: {
     categoryId: string;
@@ -146,7 +173,18 @@ export type AlbumPhoto = {
   takenAt: string;
   uploaderId: string | null;
   folderId: string | null;
+  /** Reacciones de todos, por emoji. */
+  reactions: Partial<Record<PhotoReaction, number>>;
+  /** Total de reacciones (para «las más queridas»). */
+  loves: number;
+  /** Mi reacción, si he reaccionado. */
+  mine: PhotoReaction | null;
+  /** Quién sale en la foto (ids de usuario). */
+  people: string[];
 };
+
+export const PHOTO_REACTIONS = ["❤️", "😂", "🔥", "😮"] as const;
+export type PhotoReaction = (typeof PHOTO_REACTIONS)[number];
 
 export type AlbumPerson = { id: string; displayName: string };
 
@@ -157,8 +195,10 @@ export const FOLDER_NAME_MAX = 40;
 export const MAX_FOLDERS = 60;
 
 export type AlbumQuota = {
-  /** Bytes ocupados por las fotos grandes. */
+  /** Bytes ocupados: fotos grandes y canciones de la gala. */
   usedBytes: number;
+  /** De ellos, los de las canciones. */
+  songBytes: number;
   /** Fotos en el álbum. */
   count: number;
   /** Fotos que se pueden subir este mes (tope de operaciones de Blob). */
@@ -176,6 +216,22 @@ export function formatBytes(bytes: number) {
   }
   return `${Math.round(bytes / 1e6).toLocaleString("es-ES")} MB`;
 }
+
+/** Canciones de la gala: van a trozos de 3,5 MB (Vercel deja pasar 4,5 MB). */
+export const SONG_PART_BYTES = 3_500_000;
+export const MAX_SONG_BYTES = 15_000_000;
+export const MAX_SONGS = 20;
+export const SONG_TYPES = [
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/aac",
+  "audio/ogg",
+  "audio/webm",
+  "audio/wav",
+  "audio/x-wav",
+] as const;
 
 export type ActionResult<T = object> =
   | ({ ok: true } & T)

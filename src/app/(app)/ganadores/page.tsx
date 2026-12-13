@@ -1,7 +1,14 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
-import { galaMode, getEditions, getPresentationData, getSettings } from "@/lib/data";
+import {
+  galaMode,
+  getEditions,
+  getHallOfFame,
+  getPresentationData,
+  getSettings,
+} from "@/lib/data";
 import { joinNames, winnersOf } from "@/lib/gala";
+import { HallOfFame } from "./hall-of-fame";
 import { WinnerGrid, type WinnerCard } from "./winner-grid";
 
 export const metadata: Metadata = { title: "Ganadores · Premios" };
@@ -17,6 +24,9 @@ export default async function WinnersPage() {
   const [settings, editions] = await Promise.all([getSettings(), getEditions()]);
   const mode = galaMode(settings);
   const visible = mode === "open" || isAdmin;
+  // El salón de la fama es igual para todos: los ganadores de este año
+  // cuentan cuando la gala ya está abierta.
+  const fame = await getHallOfFame({ withCurrentResults: mode === "open" });
 
   let current: WinnerCard[] = [];
   let porra: string | null = null;
@@ -83,6 +93,17 @@ export default async function WinnersPage() {
         </section>
       )}
 
+      <section className={visible && current.length > 0 ? "mt-20" : ""} aria-labelledby="salon">
+        <h2 id="salon" className="text-[32px] leading-none font-extrabold uppercase">
+          Salón de la fama
+        </h2>
+        <p className="mt-3 max-w-[62ch] text-[17px] text-fg-mute">
+          Premios y nominaciones de todas las ediciones.
+          {mode !== "open" && " Los ganadores de este año se suman cuando termine la gala."}
+        </p>
+        <HallOfFame entries={fame} />
+      </section>
+
       {editions.length > 0 && (
         <section className="mt-20" aria-labelledby="anteriores">
           <h2 id="anteriores" className="text-[32px] leading-none font-extrabold uppercase">
@@ -130,11 +151,6 @@ export default async function WinnersPage() {
         </section>
       )}
 
-      {!visible && editions.length === 0 && (
-        <p className="rounded-md bg-surface p-6 text-[17px] text-fg-mute">
-          Todavía no hay ganadores. Vuelve después de la gala.
-        </p>
-      )}
     </div>
   );
 }
