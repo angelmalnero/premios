@@ -698,6 +698,7 @@ const KIND_NAME: Record<string, string> = {
   photos: "Pase de fotos",
   award: "Premio especial",
   year: "El año en un minuto",
+  trailer: "Tráiler",
 };
 
 /* ───── Vista previa ───── */

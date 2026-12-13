@@ -127,7 +127,7 @@ export const proposals = pgTable("proposals", {
 
 export const galaSlides = pgTable("gala_slides", {
   id: uuid("id").primaryKey().defaultRandom(),
-  kind: text("kind", { enum: ["text", "photos", "award", "year", "design"] }).notNull(),
+  kind: text("kind", { enum: ["text", "photos", "award", "year", "design", "trailer"] }).notNull(),
   title: text("title").notNull(),
   body: text("body").notNull().default(""),
   folderId: uuid("folder_id"),

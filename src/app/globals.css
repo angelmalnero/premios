@@ -1026,3 +1026,27 @@ dialog::backdrop {
     opacity: 0;
   }
 }
+
+/* Tráiler: zoom lento en cada foto y destello en los cortes rápidos. */
+.trailer-kb {
+  animation-name: trailer-kb;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+@keyframes trailer-kb {
+  from {
+    transform: scale(1.04);
+  }
+  to {
+    transform: scale(1.2);
+  }
+}
+.trailer-flash {
+  background: rgb(255 255 255 / 0.55);
+  animation: trailer-flash 0.18s ease-out both;
+}
+@keyframes trailer-flash {
+  to {
+    opacity: 0;
+  }
+}

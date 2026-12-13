@@ -52,6 +52,7 @@ import { DesignView, FitStage } from "@/components/design/design-view";
 import type { DesignDoc, DesignFields, Transition } from "@/lib/design";
 import { categoryFields, introFields, outroFields } from "@/lib/design-fields";
 import { buzz, DramaLayer, heartbeatTimes, YouWon } from "./drama";
+import { TrailerSlide } from "./trailer";
 import { CreditsSlide, Envelope, LobbySlide, prefetchCredits, YearSlide } from "./extra-slides";
 import {
   Backdrop,
@@ -883,6 +884,16 @@ function SlideView({
     case "custom":
       if (slide.slide.kind === "photos") return <PhotosSlide slide={slide.slide} reduce={reduce} />;
       if (slide.slide.kind === "year") return <YearSlide slide={slide.slide} reduce={reduce} />;
+      if (slide.slide.kind === "trailer") {
+        return (
+          <TrailerSlide
+            slide={slide.slide}
+            data={data}
+            withMusic={sound && mode !== "follow" && !demo}
+            reduce={reduce}
+          />
+        );
+      }
       if (slide.slide.kind === "design" && slide.slide.design) {
         return (
           <DesignedSlide doc={slide.slide.design} step={step} mode={mode} sound={sound} demo={demo} reduce={reduce} />

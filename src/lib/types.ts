@@ -79,7 +79,7 @@ export type ShowCategory = {
 
 export type ShowSlide = {
   id: string;
-  kind: "text" | "photos" | "award" | "year" | "design";
+  kind: "text" | "photos" | "award" | "year" | "design" | "trailer";
   title: string;
   body: string;
   image: string | null;

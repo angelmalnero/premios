@@ -439,7 +439,7 @@ const slideSchema = z
   .object({
     id: z.uuid().optional(),
     // Las diapositivas libres se crean y se guardan desde su editor.
-    kind: z.enum(["text", "photos", "award", "year"]),
+    kind: z.enum(["text", "photos", "award", "year", "trailer"]),
     title: z
       .string()
       .trim()
@@ -467,7 +467,7 @@ export async function saveGalaSlide(input: GalaSlideInput): Promise<ActionResult
   const { id, ...data } = parsed.data;
   const values = {
     ...data,
-    folderId: data.kind === "photos" || data.kind === "year" ? data.folderId : null,
+    folderId: data.kind === "photos" || data.kind === "year" || data.kind === "trailer" ? data.folderId : null,
     winnerName: data.kind === "award" ? data.winnerName : "",
     winnerUserId: data.kind === "award" ? (data.winnerUserId ?? null) : null,
     // La canción se cambia desde su propio selector; aquí solo si viene.

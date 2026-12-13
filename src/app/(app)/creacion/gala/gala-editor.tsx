@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowUp,
   CalendarRange,
+  Clapperboard,
   Copy,
   Images,
   LayoutTemplate,
@@ -35,7 +36,7 @@ import type { AlbumPerson, RevealStyle, ShowDesigns } from "@/lib/types";
 import { ImageInput } from "../categorias/image-input";
 import { type EditorSong, MusicLibrary, SongSelect } from "./music";
 
-type SlideKind = "text" | "photos" | "award" | "year" | "design";
+type SlideKind = "text" | "photos" | "award" | "year" | "design" | "trailer";
 
 type Item =
   | {
@@ -80,6 +81,12 @@ const KINDS: { value: SlideKind; label: string; hint: string; icon: typeof Type 
     label: "El año en un minuto",
     hint: "Montaje automático con las fotos del álbum, mes a mes.",
     icon: CalendarRange,
+  },
+  {
+    value: "trailer",
+    label: "Tráiler de la gala",
+    hint: "Vídeo de un minuto que se monta solo al ritmo de la canción. Ponlo al principio.",
+    icon: Clapperboard,
   },
 ];
 
@@ -301,6 +308,11 @@ export function GalaEditor({
                         {folders.find((f) => f.id === item.folderId)?.name ?? "Fotos al azar de todo el álbum"}
                       </p>
                     )}
+                    {item.kind === "trailer" && (
+                      <p className="mt-0.5 text-[14px] text-fg-mute">
+                        {folders.find((f) => f.id === item.folderId)?.name ?? "Todo el álbum"}, nominados y frases
+                      </p>
+                    )}
                     {item.kind === "year" && (
                       <p className="mt-0.5 text-[14px] text-fg-mute">
                         {folders.find((f) => f.id === item.folderId)?.name ?? "Todo el álbum"}, mes a mes
@@ -491,6 +503,8 @@ export function GalaEditor({
                           ? "Las mejores fotos"
                           : draft.kind === "year"
                             ? "El año en un minuto"
+                            : draft.kind === "trailer"
+                              ? "Esta noche"
                             : draft.kind === "design"
                               ? "La frase del año"
                               : "Brindis"
@@ -542,7 +556,7 @@ export function GalaEditor({
                     </p>
                   </div>
                 )}
-                {(draft.kind === "photos" || draft.kind === "year") && (
+                {(draft.kind === "photos" || draft.kind === "year" || draft.kind === "trailer") && (
                   <div>
                     <label htmlFor="slide-folder" className="label">
                       Carpeta
@@ -554,7 +568,7 @@ export function GalaEditor({
                       onChange={(e) => setDraft({ ...draft, folderId: e.target.value || null })}
                     >
                       <option value="">
-                        {draft.kind === "year" ? "Todo el álbum" : "Fotos al azar de todo el álbum"}
+                        {draft.kind === "photos" ? "Fotos al azar de todo el álbum" : "Todo el álbum"}
                       </option>
                       {folders.map((f) => (
                         <option key={f.id} value={f.id}>
@@ -565,11 +579,13 @@ export function GalaEditor({
                     <p className="mt-1.5 text-[14px] text-fg-mute">
                       {draft.kind === "year"
                         ? "Los últimos 12 meses con fotos, hasta 6 por mes, por orden de fecha."
-                        : "Salen hasta 40 fotos."}
+                        : draft.kind === "trailer"
+                          ? "Hasta 40 fotos al azar, con los nominados y sus frases. Elige su canción en la lista: los cortes siguen su ritmo."
+                          : "Salen hasta 40 fotos."}
                     </p>
                   </div>
                 )}
-                {draft.kind !== "design" && (
+                {draft.kind !== "design" && draft.kind !== "trailer" && (
                 <div>
                   <label htmlFor="slide-body" className="label">
                     Texto
@@ -612,7 +628,7 @@ export function GalaEditor({
                   </div>
                 </fieldset>
               )}
-              {draft.kind !== "photos" && draft.kind !== "year" && draft.kind !== "design" && (
+              {draft.kind !== "photos" && draft.kind !== "year" && draft.kind !== "design" && draft.kind !== "trailer" && (
                 <div>
                   <span className="label">Foto</span>
                   <ImageInput

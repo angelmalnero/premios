@@ -247,7 +247,8 @@ DO $$
 BEGIN
   -- (Si ya está la v3, de más abajo, no se vuelve atrás.)
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v2')
-     AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v3') THEN
+     AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v3')
+     AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v4') THEN
     ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check;
     ALTER TABLE gala_slides ADD CONSTRAINT gala_slides_kind_check_v2
       CHECK (kind IN ('text', 'photos', 'award', 'year'));
@@ -278,7 +279,8 @@ ALTER TABLE gala_slides ADD COLUMN IF NOT EXISTS image_ids uuid[] NOT NULL DEFAU
 ALTER TABLE gala_slides ADD COLUMN IF NOT EXISTS photo_ids uuid[] NOT NULL DEFAULT '{}';
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v3') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v3')
+     AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v4') THEN
     ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check;
     ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check_v2;
     ALTER TABLE gala_slides ADD CONSTRAINT gala_slides_kind_check_v3
@@ -326,4 +328,16 @@ CREATE TABLE IF NOT EXISTS gala_bets (
 -- Alfombra roja: el selfie con el que cada uno entra a la gala.
 ALTER TABLE gala_presence ADD COLUMN IF NOT EXISTS selfie_id uuid REFERENCES photos(id) ON DELETE SET NULL;
 ALTER TABLE gala_presence ADD COLUMN IF NOT EXISTS selfie_at timestamptz;
+
+-- El tráiler de la gala: montaje automático al ritmo de la música.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v4') THEN
+    ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check;
+    ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check_v2;
+    ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check_v3;
+    ALTER TABLE gala_slides ADD CONSTRAINT gala_slides_kind_check_v4
+      CHECK (kind IN ('text', 'photos', 'award', 'year', 'design', 'trailer'));
+  END IF;
+END $$;
 `;

@@ -642,7 +642,7 @@ export async function getPresentationData({
       image: x.imageId && (withResults || x.kind !== "award") ? imageUrl(x.imageId) : null,
       winnerName: withResults ? x.winnerName : "",
       winnerUserId: withResults ? (x.winnerUserId ?? null) : null,
-      photos: x.kind === "photos" ? await slidePhotos(x.folderId, lite) : [],
+      photos: x.kind === "photos" || x.kind === "trailer" ? await slidePhotos(x.folderId, lite) : [],
       months: x.kind === "year" ? await yearMonths(x.folderId) : [],
       song: playable(x.songId),
       design: x.kind === "design" ? x.design : null,

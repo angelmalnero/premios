@@ -29,6 +29,14 @@ export function loadSong(song: ShowSong): Promise<string> {
 
 const VOLUME = 0.85;
 
+/** Lo que suena ahora mismo (para cortar el tráiler al ritmo). */
+let nowPlaying: { id: string; audio: HTMLAudioElement } | null = null;
+
+/** Segundo por el que va la canción `id`, o null si no está sonando. */
+export function songPosition(id: string): number | null {
+  return nowPlaying && nowPlaying.id === id && !nowPlaying.audio.paused ? nowPlaying.audio.currentTime : null;
+}
+
 /** Sube o baja el volumen poco a poco. Devuelve cómo pararlo. */
 function fade(audio: HTMLAudioElement, to: number, ms: number, done?: () => void) {
   const from = audio.volume;
@@ -101,6 +109,7 @@ export function useGalaMusic({
         audio.volume = 0;
         const start = () => {
           current.current = { id: song.id, audio, stopFade: fade(audio, VOLUME, 1200) };
+          nowPlaying = { id: song.id, audio };
           waiting.current = null;
           setBlocked(false);
         };
@@ -159,6 +168,7 @@ export function useGalaMusic({
         const id = targetId;
         if (!id) return;
         current.current = { id, audio, stopFade: fade(audio, VOLUME, 1200) };
+        nowPlaying = { id, audio };
         waiting.current = null;
         setBlocked(false);
       })
