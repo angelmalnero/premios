@@ -201,7 +201,7 @@ export function CategoryEditor({
         return;
       }
       toast.success(initial ? "Categoría guardada" : "Categoría creada");
-      router.push("/creacion");
+      router.push("/creacion/categorias");
     });
   }
 
@@ -209,7 +209,7 @@ export function CategoryEditor({
     <form onSubmit={save}>
       <SubBand
         left={
-          <Link href="/creacion" className="inline-flex items-center gap-2 hover:underline hover:underline-offset-4">
+          <Link href="/creacion/categorias" className="inline-flex items-center gap-2 hover:underline hover:underline-offset-4">
             <ArrowLeft size={18} strokeWidth={2.5} aria-hidden />
             Salir sin guardar
           </Link>
@@ -604,7 +604,7 @@ export function CategoryEditor({
             )}
           </p>
           <div className="flex shrink-0 gap-2">
-            <Link href="/creacion" className="btn btn-ghost btn-lg">
+            <Link href="/creacion/categorias" className="btn btn-ghost btn-lg">
               Cancelar
             </Link>
             <button

@@ -37,7 +37,7 @@ export default async function PresentationPage() {
     );
   }
 
-  const exitHref = isAdmin ? "/creacion" : "/votar";
+  const exitHref = isAdmin ? "/creacion/gala" : "/votar";
 
   if (mode === "live") {
     // En directo, los votantes no reciben ningún resultado hasta que se destapa.

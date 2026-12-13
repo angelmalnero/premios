@@ -67,14 +67,15 @@ export default async function AppLayout({
           <div>
             <Wordmark name={settings.eventName} />
             <nav aria-label="Pie" className="mt-10 flex flex-wrap gap-x-9 gap-y-3 text-[16px] font-bold text-fg uppercase">
-              <Link href="/votar" className="hover:text-primary">Votar</Link>
-              <Link href="/album" className="hover:text-primary">Álbum</Link>
+              {isAdmin && <Link href="/creacion" className="hover:text-primary">Creación</Link>}
+              <Link href="/votar" className="hover:text-primary">{isAdmin ? "Votación" : "Votar"}</Link>
               {settings.proposalsOpen && !isAdmin && (
                 <Link href="/proponer" className="hover:text-primary">Proponer</Link>
               )}
               <Link href="/presentacion" className="hover:text-primary">Gala</Link>
+              <Link href="/album" className="hover:text-primary">Álbum</Link>
               <Link href="/ganadores" className="hover:text-primary">Ganadores</Link>
-              {isAdmin && <Link href="/creacion" className="hover:text-primary">Creación</Link>}
+              <Link href="/recuerdo" className="hover:text-primary">Recuerdo</Link>
             </nav>
           </div>
           <p className="text-[14px] text-fg-mute">

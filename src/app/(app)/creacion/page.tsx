@@ -1,163 +1,191 @@
-import { Plus } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AwardImage } from "@/components/award-image";
-import { Countdown } from "@/components/countdown";
-import { Counter, SubBand } from "@/components/sub-band";
 import { requireAdmin } from "@/lib/auth";
-import {
-  galaMode,
-  getAdminOverview,
-  getPendingProposals,
-  getSettings,
-  isVotingClosed,
-} from "@/lib/data";
-import { plural } from "@/lib/format";
-import { imageUrl, MAX_USERS } from "@/lib/types";
-import {
-  CategoryRowActions,
-  EditionPanel,
-  GalaPanel,
-  InviteCodePanel,
-  PeoplePanel,
-  ProposalsPanel,
-  SettingsPanel,
-} from "./panels";
+import { galaMode, getAdminOverview, getPendingProposals, getSettings, isVotingClosed } from "@/lib/data";
+import { formatDateTime, plural } from "@/lib/format";
+import { MAX_USERS } from "@/lib/types";
+import { SectionHead } from "./tabs";
 
 export const metadata: Metadata = { title: "Creación · Premios" };
 
-export default async function CreationPage() {
+type Phase = { title: string; status: string; done: boolean; href: string; action: string };
+type Attention = { text: string; href: string };
+
+type Overview = Awaited<ReturnType<typeof getAdminOverview>>;
+type Settings = Awaited<ReturnType<typeof getSettings>>;
+
+/** Las cinco fases de una edición, en orden, con cómo va cada una. */
+function season(o: Overview, s: Settings, proposals: number) {
+  const now = Date.now();
+  const mode = galaMode(s);
+  const closed = isVotingClosed(s);
+  const empty = o.categories.filter((c) => c.nomineeCount === 0);
+  const voters = o.people.length;
+  const complete = o.people.filter((p) => p.votesCast >= o.votableCount).length;
+  const before = s.opensAt !== null && s.opensAt.getTime() > now;
+
+  const phases: Phase[] = [
+    {
+      title: "Categorías",
+      done: o.votableCount > 0,
+      status:
+        o.categories.length === 0
+          ? "Todavía no hay ninguna."
+          : `${plural(o.categories.length, "categoría", "categorías")}${empty.length ? `, ${empty.length} sin nominados` : ", todas con nominados"}.`,
+      href: o.categories.length ? "/creacion/categorias" : "/creacion/categorias/nueva",
+      action: o.categories.length ? "Ver categorías" : "Crear la primera",
+    },
+    {
+      title: "Invitar",
+      done: voters > 0,
+      status: voters ? `${voters} de ${MAX_USERS} personas dentro.` : "Nadie se ha unido todavía.",
+      href: "/creacion/personas",
+      action: voters ? "Ver personas" : "Copiar la invitación",
+    },
+    {
+      title: "Votación",
+      done: closed,
+      status: closed
+        ? `Cerrada. ${complete} de ${voters} votaron en todo.`
+        : before
+          ? `Abre el ${formatDateTime(s.opensAt!)}.`
+          : `Abierta${s.closesAt ? ` hasta el ${formatDateTime(s.closesAt)}` : ", sin fecha de cierre"}. ${complete} de ${voters} han votado en todo.`,
+      href: "/creacion/ajustes",
+      action: "Cambiar fechas",
+    },
+    {
+      title: "La gala",
+      done: mode === "open",
+      status:
+        mode === "live"
+          ? "En directo ahora mismo."
+          : mode === "open"
+            ? "Abierta: cada uno la ve a su ritmo."
+            : s.galaStartsAt
+              ? `El ${formatDateTime(s.galaStartsAt)}.`
+              : "Sin hora todavía.",
+      href: "/creacion/gala",
+      action: mode === "live" ? "Llevar la gala" : "Preparar el guion",
+    },
+    {
+      title: "Cerrar la edición",
+      done: false,
+      status: "Guarda el palmarés y deja todo listo para el año que viene.",
+      href: "/creacion/ajustes",
+      action: "Cerrar la edición",
+    },
+  ];
+  const current = mode === "live" ? 3 : Math.max(0, phases.findIndex((p) => !p.done));
+
+  const attention: Attention[] = [];
+  if (proposals) {
+    attention.push({
+      text: `${plural(proposals, "propuesta", "propuestas")} por revisar.`,
+      href: "/creacion/categorias",
+    });
+  }
+  for (const c of empty.slice(0, 3)) {
+    attention.push({ text: `«${c.title}» no tiene nominados y no sale en la votación.`, href: `/creacion/categorias/${c.id}` });
+  }
+  if (empty.length > 3) attention.push({ text: `Y ${empty.length - 3} categorías más sin nominados.`, href: "/creacion/categorias" });
+  if (!closed && !before && voters > complete && o.votableCount > 0) {
+    attention.push({
+      text: `A ${plural(voters - complete, "persona", "personas")} les faltan votos. Copia el recordatorio.`,
+      href: "/creacion/personas",
+    });
+  }
+  if (closed && mode === "closed" && !s.galaStartsAt) {
+    attention.push({ text: "Pon la hora de la gala para la cuenta atrás de la sala de espera.", href: "/creacion/gala" });
+  }
+  return { phases, current, attention };
+}
+
+export default async function OverviewPage() {
   await requireAdmin();
-  const [{ categories, people, votableCount }, settings, proposals] = await Promise.all([
-    getAdminOverview(),
-    getSettings(),
-    getPendingProposals(),
-  ]);
-  const voters = people.length;
+  const [overview, settings, proposals] = await Promise.all([getAdminOverview(), getSettings(), getPendingProposals()]);
+  const { phases, current, attention } = season(overview, settings, proposals.length);
 
   return (
-    <>
-      <SubBand
-        left={
-          <Countdown
-            opensAt={settings.opensAt?.toISOString() ?? null}
-            closesAt={settings.closesAt?.toISOString() ?? null}
-          />
+    <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
+      <SectionHead
+        title={settings.eventName}
+        intro={
+          <>
+            Ahora toca: <b className="text-fg">{phases[current].title.toLowerCase()}</b>. {phases[current].status}
+          </>
         }
-        right={<Counter label="Personas" done={voters} total={MAX_USERS} />}
       />
 
-      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
-        <section className="max-w-[900px] pt-12 pb-10 md:pt-20 md:pb-14">
-          <h1 className="title-serif text-[clamp(40px,7vw,75px)] leading-[1.05]">
-            Creación
-          </h1>
-          <p className="mt-5 text-[18px] leading-snug text-fg md:text-[20px]">
-            Prepara las categorías, decide cuándo se cierra la votación y
-            lleva la gala en directo desde el mando.
-          </p>
-        </section>
-
-        <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-12">
-          <section aria-labelledby="categorias">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <h2 id="categorias" className="text-[32px] leading-none font-extrabold uppercase">
-                Categorías
-              </h2>
-              <Link href="/creacion/categorias/nueva" className="btn btn-primary">
-                <Plus size={18} strokeWidth={2.5} aria-hidden />
-                Nueva categoría
-              </Link>
-            </div>
-
-            {categories.length === 0 ? (
-              <div className="panel mt-6 px-6 py-14 text-center">
-                <h3 className="text-[24px] font-extrabold uppercase">
-                  Crea la primera categoría
-                </h3>
-                <p className="mx-auto mt-3 max-w-[46ch] text-fg-mute">
-                  Ponle título, una foto de portada y añade a todos los
-                  nominados con su foto y lo que hicieron.
-                </p>
+      <ol aria-label="Fases de la edición" className="grid gap-3 lg:grid-cols-5 lg:gap-0">
+        {phases.map((p, i) => {
+          const now = i === current;
+          const past = i < current || (p.done && !now);
+          return (
+            <li
+              key={p.title}
+              aria-current={now ? "step" : undefined}
+              className={`relative flex gap-5 rounded-md p-5 lg:flex-col lg:gap-3 lg:rounded-none lg:border-t-4 lg:px-5 lg:pt-6 lg:pb-7 ${
+                now
+                  ? "bg-surface-deep shadow-glow-primary lg:rounded-b-md lg:border-primary"
+                  : past
+                    ? "lg:border-primary/50"
+                    : "lg:border-slate"
+              }`}
+            >
+              <span
+                aria-hidden
+                className={`w-10 shrink-0 font-serif text-[48px] leading-none tabular lg:w-auto lg:text-[64px] ${
+                  now ? "text-primary" : past ? "text-primary/50" : "text-fg-faint"
+                }`}
+              >
+                {i + 1}
+              </span>
+              <div className="min-w-0">
+                <h2 className="flex items-center gap-2 text-[20px] leading-tight font-extrabold text-fg uppercase">
+                  {p.title}
+                  {p.done && !now && <Check size={18} strokeWidth={3} className="text-primary" aria-label="(hecho)" />}
+                </h2>
+                <p className="mt-1.5 text-[15px] leading-snug text-fg-mute">{p.status}</p>
+                <Link
+                  href={p.href}
+                  className={
+                    now
+                      ? "btn btn-primary btn-sm mt-4"
+                      : "mt-3 inline-flex items-center gap-1 text-[15px] font-bold text-primary hover:underline hover:underline-offset-4"
+                  }
+                >
+                  {p.action}
+                  {!now && <ChevronRight size={16} aria-hidden />}
+                </Link>
               </div>
-            ) : (
-              <ol className="panel mt-6 divide-y divide-slate px-4 sm:px-6">
-                {categories.map((c, i) => (
-                  <li key={c.id} className="flex items-center gap-4 py-5">
-                    <span className="award-media relative block size-16 shrink-0 overflow-hidden rounded-sm sm:size-20">
-                      <AwardImage
-                        src={c.thumbnailId ? imageUrl(c.thumbnailId) : null}
-                        name={c.title}
-                      />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        href={`/creacion/categorias/${c.id}`}
-                        className="block truncate text-[20px] leading-tight font-extrabold text-fg uppercase hover:text-primary"
-                      >
-                        {c.title}
-                      </Link>
-                      <p className="mt-1 text-[15px] text-fg-mute">
-                        {plural(c.nomineeCount, "nominado", "nominados")}.{" "}
-                        {c.liveVote
-                          ? "Se vota en directo en la gala."
-                          : `Han votado ${c.voteCount} de ${voters}.`}
-                      </p>
-                      {(c.liveVote || c.hideVotes || c.revealStyle !== "eliminate") && (
-                        <p className="mt-1.5 flex flex-wrap gap-1.5">
-                          {c.liveVote && <span className="chip bg-primary text-on-primary">En directo</span>}
-                          {c.hideVotes && <span className="chip bg-surface-deep text-fg">Votos ocultos</span>}
-                          {c.revealStyle === "direct" && (
-                            <span className="chip bg-surface-deep text-fg">Ganador directo</span>
-                          )}
-                          {c.revealStyle === "podium" && (
-                            <span className="chip bg-surface-deep text-fg">Podio</span>
-                          )}
-                        </p>
-                      )}
-                      <div className="mt-2.5 h-1.5 max-w-[260px] overflow-hidden rounded-full bg-slate">
-                        <div
-                          className="h-full origin-left rounded-full bg-primary"
-                          style={{
-                            transform: `scaleX(${voters ? c.voteCount / voters : 0})`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                    <CategoryRowActions
-                      id={c.id}
-                      title={c.title}
-                      isFirst={i === 0}
-                      isLast={i === categories.length - 1}
-                      hasVotes={c.voteCount > 0}
-                    />
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
+            </li>
+          );
+        })}
+      </ol>
 
-          <aside className="space-y-5">
-            <GalaPanel
-              mode={galaMode(settings)}
-              votingClosed={isVotingClosed(settings)}
-              startsAt={settings.galaStartsAt?.toISOString() ?? null}
-            />
-            <ProposalsPanel open={settings.proposalsOpen} pending={proposals} />
-            <SettingsPanel
-              eventName={settings.eventName}
-              opensAt={settings.opensAt?.toISOString() ?? null}
-              closesAt={settings.closesAt?.toISOString() ?? null}
-            />
-            <InviteCodePanel
-              code={settings.inviteCode}
-              seatsLeft={Math.max(0, MAX_USERS - voters)}
-            />
-            <PeoplePanel people={people} categoryCount={votableCount} />
-            <EditionPanel eventName={settings.eventName} />
-          </aside>
-        </div>
-      </div>
-    </>
+      <section aria-labelledby="pendiente" className="mt-14 max-w-[760px]">
+        <h2 id="pendiente" className="text-[24px] leading-none font-extrabold uppercase">
+          Pendiente
+        </h2>
+        {attention.length === 0 ? (
+          <p className="mt-4 text-[16px] text-fg-mute">Nada pendiente. Todo en orden.</p>
+        ) : (
+          <ul className="mt-4 divide-y divide-slate rounded-md bg-surface">
+            {attention.map((a) => (
+              <li key={a.text}>
+                <Link
+                  href={a.href}
+                  className="flex items-center justify-between gap-4 px-5 py-4 text-[16px] text-fg hover:bg-surface-deep"
+                >
+                  {a.text}
+                  <ChevronRight size={18} className="shrink-0 text-primary" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }

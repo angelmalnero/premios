@@ -183,7 +183,7 @@ export function GalaPanel({
     : " La votación normal se cierra en ese momento, aunque no haya llegado la fecha de cierre.";
 
   return (
-    <Panel title="Gala" highlight>
+    <Panel title="En directo" highlight>
       <p className="mt-3 text-[15px] leading-snug text-fg-mute" role="status">
         {mode === "live" &&
           "En directo: los móviles de todos siguen lo que hagas en la pantalla grande o en el mando. Nadie puede adelantarse."}
@@ -261,11 +261,6 @@ export function GalaPanel({
         )}
       </div>
       <ul className="mt-5 space-y-2 text-[15px]">
-        <li>
-          <Link href="/creacion/gala" className="font-bold text-primary underline underline-offset-4">
-            Orden de la gala y diapositivas propias
-          </Link>
-        </li>
         <li>
           <Link
             href="/presentacion/ejemplo"
@@ -506,7 +501,7 @@ export function SettingsPanel({
   }
 
   return (
-    <Panel title="Votación">
+    <Panel title="Premios y votación">
       <form onSubmit={submit} className="mt-4 space-y-4">
         <div>
           <label htmlFor="event-name" className="label">

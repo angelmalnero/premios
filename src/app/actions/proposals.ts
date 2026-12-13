@@ -18,7 +18,7 @@ const MAX_PENDING = 10;
 
 function refresh() {
   revalidatePath("/proponer");
-  revalidatePath("/creacion");
+  revalidatePath("/creacion", "layout");
 }
 
 const proposalSchema = z

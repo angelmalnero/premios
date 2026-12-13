@@ -16,7 +16,7 @@ export default async function DemoPresentationPage() {
       data={buildDemoData(settings.eventName)}
       preview
       demo
-      exitHref="/creacion"
+      exitHref="/creacion/gala"
     />
   );
 }

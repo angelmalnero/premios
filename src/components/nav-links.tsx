@@ -14,18 +14,28 @@ type NavProps = {
 type NavLink = { href: string; label: string; locked?: boolean; live?: boolean };
 
 function useLinks({ isAdmin, galaMode, proposalsOpen }: NavProps): NavLink[] {
+  const gala: NavLink = {
+    href: "/presentacion",
+    label: galaMode === "live" ? "Gala en directo" : "Gala",
+    locked: galaMode === "closed" && !isAdmin,
+    live: galaMode === "live",
+  };
+  // El admin no vota: su sitio es Creación, y la votación la ve como vista previa.
+  if (isAdmin) {
+    return [
+      { href: "/creacion", label: "Creación" },
+      gala,
+      { href: "/votar", label: "Votación" },
+      { href: "/album", label: "Álbum" },
+      { href: "/ganadores", label: "Ganadores" },
+    ];
+  }
   return [
     { href: "/votar", label: "Votar" },
-    ...(proposalsOpen && !isAdmin ? [{ href: "/proponer", label: "Proponer" }] : []),
+    ...(proposalsOpen ? [{ href: "/proponer", label: "Proponer" }] : []),
+    gala,
     { href: "/album", label: "Álbum" },
-    {
-      href: "/presentacion",
-      label: galaMode === "live" ? "Gala en directo" : "Gala",
-      locked: galaMode === "closed" && !isAdmin,
-      live: galaMode === "live",
-    },
     { href: "/ganadores", label: "Ganadores" },
-    ...(isAdmin ? [{ href: "/creacion", label: "Creación" }] : []),
   ];
 }
 

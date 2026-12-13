@@ -2,7 +2,6 @@
 
 import {
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   CalendarRange,
   Clapperboard,
@@ -30,7 +29,6 @@ import {
 import { createDesignSlide, duplicateDesignSlide } from "@/app/actions/design";
 import { DesignThumb } from "@/components/design/design-view";
 import { TEMPLATES } from "@/lib/design-templates";
-import { SubBand } from "@/components/sub-band";
 import type { DesignDoc } from "@/lib/design";
 import { plural } from "@/lib/format";
 import { FIXED_HINT, FIXED_KEYS, FIXED_TITLE } from "@/lib/design-fields";
@@ -208,24 +206,12 @@ export function GalaEditor({
 
   return (
     <>
-      <SubBand
-        left={
-          <Link href="/creacion" className="inline-flex items-center gap-2 hover:underline hover:underline-offset-4">
-            <ArrowLeft size={18} strokeWidth={2.5} aria-hidden />
-            Creación
-          </Link>
-        }
-        right={<span>{plural(items.length, "elemento", "elementos")}</span>}
-      />
-      <div className="mx-auto max-w-[900px] px-4 pb-20 sm:px-6">
-        <h1 className="title-serif mt-12 text-[clamp(40px,6vw,64.5px)] leading-[1.05] md:mt-16">
-          Orden de la gala
-        </h1>
-        <p className="mt-4 max-w-[62ch] text-[18px] text-fg-mute">
-          El orden en que se entregan los premios, distinto del de la zona de
-          votación. Mete entre medias diapositivas tuyas: diapositivas libres
-          que diseñas como en PowerPoint, textos, pases de fotos, el año en un
-          minuto o premios especiales que decides tú.
+      <div className="pb-20">
+        <h2 className="text-[32px] leading-none font-extrabold uppercase">Orden de la gala</h2>
+        <p className="mt-3 max-w-[62ch] text-[16px] text-fg-mute">
+          El orden en que se entregan los premios, distinto del de la zona de votación. Mete entre
+          medias diapositivas tuyas: libres que diseñas como en PowerPoint, textos, pases de fotos,
+          el año en un minuto, premios especiales, preguntas del quiz o la cápsula del tiempo.
         </p>
 
         <MusicLibrary songs={songs} usedBytes={usedBytes} songBytes={songBytes} />
