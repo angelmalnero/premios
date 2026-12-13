@@ -36,6 +36,7 @@ import {
 import { loadSong, useGalaMusic } from "@/lib/music";
 import { drumroll, fanfare, heartbeat, tick, unlockAudio, useSoundSetting } from "@/lib/sound";
 import {
+  type GalaBets,
   type GalaPoll,
   type GalaReveal,
   type PorraEntry,
@@ -199,6 +200,10 @@ export function Presentation({
   const [porra, setPorra] = useState<PorraEntry[] | null>(initialPoll?.porra ?? null);
   const [awards, setAwards] = useState<GalaPoll["awards"]>(initialPoll?.awards ?? {});
   const [liveVote, setLiveVote] = useState<GalaPoll["liveVote"]>(initialPoll?.liveVote ?? null);
+  const [bets, setBets] = useState<GalaBets | null>(initialPoll?.bets ?? null);
+  const [ranking, setRanking] = useState<GalaPoll["ranking"]>(initialPoll?.ranking ?? []);
+  const betting = useRef(0);
+  const betsJson = useRef(JSON.stringify([initialPoll?.bets ?? null, initialPoll?.ranking ?? []]));
   const show = useMemo(
     () => mergeReveal(data, reveal, porra, awards),
     [data, reveal, porra, awards],
@@ -336,6 +341,12 @@ export function Presentation({
       setAwards(poll.awards);
     }
     setLiveVote(poll.liveVote);
+    const nextBets = JSON.stringify([poll.bets, poll.ranking]);
+    if (nextBets !== betsJson.current && betting.current === 0) {
+      betsJson.current = nextBets;
+      setBets(poll.bets);
+      setRanking(poll.ranking);
+    }
     const nextPresent = JSON.stringify(poll.present);
     if (nextPresent !== presentJson.current) {
       presentJson.current = nextPresent;
@@ -444,6 +455,31 @@ export function Presentation({
 
   const onRevealEnd = () => setPhase(2);
 
+  async function bet(categoryId: string, nomineeId: string) {
+    if (mode !== "follow") return;
+    buzz(30);
+    const previous = bets;
+    setBets((b) => (b && b.categoryId === categoryId ? { ...b, mine: nomineeId } : b));
+    betting.current += 1;
+    try {
+      const response = await fetch("/api/gala/bet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ categoryId, nomineeId }),
+      });
+      if (!response.ok) {
+        const { error } = (await response.json().catch(() => ({}))) as { error?: string };
+        setBets(previous);
+        toast.error(error ?? "No se pudo apostar.");
+      }
+    } catch {
+      setBets(previous);
+      toast.error("No se pudo apostar. Revisa la conexión.");
+    } finally {
+      betting.current -= 1;
+    }
+  }
+
   // Las diapositivas libres eligen cómo entran.
   const transition = designOf(slide)?.transition ?? "slide";
   const variants = slideVariants(reduce ? "fade" : transition);
@@ -490,6 +526,9 @@ export function Presentation({
             present={present}
             demo={demo}
             me={me}
+            bets={bets}
+            ranking={ranking}
+            onBet={bet}
             onRevealEnd={onRevealEnd}
           />
         </motion.section>
@@ -724,6 +763,9 @@ function SlideView({
   present,
   demo,
   me,
+  bets,
+  ranking,
+  onBet,
   onRevealEnd,
 }: {
   slide: Slide;
@@ -737,6 +779,9 @@ function SlideView({
   present: string[] | null;
   demo: boolean;
   me: string | null;
+  bets: GalaBets | null;
+  ranking: GalaPoll["ranking"];
+  onBet: (categoryId: string, nomineeId: string) => void;
   onRevealEnd: () => void;
 }) {
   const total = data.categories.length;
@@ -798,6 +843,9 @@ function SlideView({
           reduce={reduce}
           phone={phone}
           me={me}
+          bets={bets?.categoryId === slide.category.id ? bets : null}
+          ranking={ranking}
+          onBet={(id) => onBet(slide.category.id, id)}
         />
       );
     case "results":
@@ -1156,6 +1204,9 @@ function NomineesSlide({
   reduce,
   phone,
   me,
+  bets,
+  ranking,
+  onBet,
 }: {
   category: ShowCategory;
   phase: Phase;
@@ -1164,6 +1215,9 @@ function NomineesSlide({
   reduce: boolean;
   phone: boolean;
   me: string | null;
+  bets: GalaBets | null;
+  ranking: GalaPoll["ranking"];
+  onBet: (nomineeId: string) => void;
 }) {
   const style = c.revealStyle;
   const winners = winnersOf(c);
@@ -1324,8 +1378,9 @@ function NomineesSlide({
     return losers.length - k === 2 ? "Tercero" : "Segundo";
   }
 
+  const canBet = phone && phase === 0 && Boolean(bets?.open);
   let heading = "Y el premio es para…";
-  if (phase === 0) heading = "Los nominados";
+  if (phase === 0) heading = canBet ? (bets?.mine ? "Apuesta hecha" : "¿Quién gana? Toca tu apuesta") : "Los nominados";
   else if (deserted) heading = "Sin votos";
   else if (isCrowned) heading = winners.length > 1 ? "¡Empate!" : "¡Tenemos ganador!";
   else if (envelope !== "hidden") heading = "El sobre, por favor";
@@ -1368,6 +1423,14 @@ function NomineesSlide({
             </AnimatePresence>
           </div>
         </div>
+        {phase === 0 && bets && bets.total > 0 && !phone && (
+          <div className="shrink-0 text-right" aria-live="polite">
+            <p className="text-[clamp(13px,1.2vw,18px)] font-extrabold tracking-[0.06em] text-fg-mute uppercase">
+              Apuestas de la sala
+            </p>
+            <p className="font-serif text-[clamp(44px,5.2vw,88px)] leading-none text-primary tabular">{bets.total}</p>
+          </div>
+        )}
         {showCounter && (
           <div className="shrink-0 text-right" aria-live="polite">
             <p className="text-[clamp(13px,1.2vw,18px)] font-extrabold tracking-[0.06em] text-fg-mute uppercase">
@@ -1409,16 +1472,24 @@ function NomineesSlide({
               const won = isCrowned && winners.includes(n);
               const place = placeOf(n.id);
               const out = (removed.has(n.id) && !place) || deserted;
+              const myBet = phase === 0 && bets?.mine === n.id;
+              const share = phase === 0 && bets && bets.total > 0 ? (bets.counts[n.id] ?? 0) / bets.total : null;
               const state = won
                 ? "winner"
-                : place
-                  ? "placed"
-                  : out
-                    ? "out"
-                    : finalists
-                      ? "finalist"
-                      : "idle";
-              const label = won
+                : myBet
+                  ? "picked"
+                  : place
+                    ? "placed"
+                    : out
+                      ? "out"
+                      : finalists
+                        ? "finalist"
+                        : "idle";
+              const label = myBet
+                ? "Tu apuesta"
+                : share !== null
+                  ? `${Math.round(share * 100)}% de la sala`
+                  : won
                 ? "Ganador"
                 : place
                   ? place
@@ -1447,17 +1518,31 @@ function NomineesSlide({
                     ease: EASE_OUT,
                   }}
                 >
-                  <div className="award-frame" style={SLOW_FRAME}>
+                  <BetFrame
+                    canBet={canBet}
+                    label={`Apostar por ${n.name}`}
+                    pressed={myBet}
+                    onBet={() => onBet(n.id)}
+                  >
                     <div className="award-media">
                       <AwardImage src={n.image} name={n.name} eager />
                     </div>
                     <div
-                      className="award-bar"
+                      className="award-bar relative overflow-hidden"
                       style={{ minHeight: layout.barH, fontSize: layout.barFont }}
                     >
-                      {label}
+                      {share !== null && !myBet && (
+                        <motion.span
+                          aria-hidden
+                          className="absolute inset-y-0 left-0 w-full origin-left bg-primary/35"
+                          initial={false}
+                          animate={{ scaleX: share }}
+                          transition={{ duration: 0.6, ease: EASE_OUT }}
+                        />
+                      )}
+                      <span className="relative">{label}</span>
                     </div>
-                  </div>
+                  </BetFrame>
                   <p
                     className={`award-title ${layout.nameLines === 2 ? "line-clamp-2" : "truncate"}`}
                     style={{ fontSize: layout.nameFont, marginTop: 10 }}
@@ -1495,7 +1580,15 @@ function NomineesSlide({
       {phase === 1 && <DramaLayer beat={beat} count={count} dark={dark} reduce={reduce} />}
 
       {phase === 2 && (
-        <WinnerReveal category={c} winners={winners} origin={origin} reduce={reduce} />
+        <WinnerReveal
+          category={c}
+          winners={winners}
+          origin={origin}
+          reduce={reduce}
+          bets={bets}
+          ranking={ranking}
+          phone={phone}
+        />
       )}
 
       {phone && me && isCrowned && winners.some((w) => w.userId === me) && (
@@ -1505,16 +1598,116 @@ function NomineesSlide({
   );
 }
 
+/** Tarjeta de nominado: en el móvil, mientras se puede, se toca para apostar. */
+function BetFrame({
+  canBet,
+  label,
+  pressed,
+  onBet,
+  children,
+}: {
+  canBet: boolean;
+  label: string;
+  pressed: boolean;
+  onBet: () => void;
+  children: React.ReactNode;
+}) {
+  if (!canBet) {
+    return (
+      <div className="award-frame" style={SLOW_FRAME}>
+        {children}
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="award-frame w-full text-left"
+      style={SLOW_FRAME}
+      aria-pressed={pressed}
+      aria-label={label}
+      onClick={(e) => {
+        e.stopPropagation();
+        onBet();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Tras el sobre: quién de la sala acertó y quién conoce mejor al grupo. */
+function BetResults({
+  bets,
+  ranking,
+  winnerIds,
+  phone,
+  reduce,
+}: {
+  bets: GalaBets;
+  ranking: GalaPoll["ranking"];
+  winnerIds: string[];
+  phone: boolean;
+  reduce: boolean;
+}) {
+  const right = bets.right ?? [];
+  const mine = ranking.findIndex((r) => r.me);
+  const top = ranking.filter((r) => r.hits > 0).slice(0, 3);
+  if (phone) {
+    if (!bets.mine) return null;
+    const hit = winnerIds.includes(bets.mine);
+    return (
+      <FadeIn delay={2.4} reduce={reduce}>
+        <p className={`chip mt-[3vmin] min-h-11 px-4 text-[16px] ${hit ? "bg-primary text-on-primary" : "bg-surface text-fg"}`}>
+          {hit ? "¡Acertaste tu apuesta!" : "Esta vez no acertaste"}
+          {mine >= 0 && ` · vas ${mine + 1}º con ${plural(ranking[mine].hits, "acierto", "aciertos")}`}
+        </p>
+      </FadeIn>
+    );
+  }
+  return (
+    <FadeIn delay={2.6} reduce={reduce}>
+      <div className="mt-[3vmin] max-w-[52ch] rounded-md bg-surface/80 p-[2vmin] backdrop-blur-[20px]">
+        <p className="text-[clamp(13px,1.2vw,18px)] font-extrabold tracking-[0.06em] text-primary uppercase">
+          {right.length === 0
+            ? `Nadie lo vio venir (${plural(bets.total, "apuesta", "apuestas")})`
+            : `Acertaron ${right.length} de ${bets.total}`}
+        </p>
+        {right.length > 0 && (
+          <p className="mt-1 text-[clamp(16px,1.6vw,26px)] leading-snug text-fg">{joinNames(right.slice(0, 8))}{right.length > 8 ? "…" : ""}</p>
+        )}
+        {top.length > 0 && (
+          <p className="mt-[1.5vmin] text-[clamp(14px,1.3vw,20px)] text-fg-mute">
+            Quién conoce mejor al grupo:{" "}
+            {top.map((r, i) => (
+              <span key={r.name}>
+                {i > 0 && ", "}
+                <b className="text-fg">{r.name}</b> {r.hits}
+              </span>
+            ))}
+          </p>
+        )}
+      </div>
+    </FadeIn>
+  );
+}
+
 function WinnerReveal({
   category: c,
   winners,
   origin,
   reduce,
+  bets,
+  ranking,
+  phone,
 }: {
   category: ShowCategory;
   winners: ShowNominee[];
   origin: { x: number; y: number } | null;
   reduce: boolean;
+  bets: GalaBets | null;
+  ranking: GalaPoll["ranking"];
+  phone: boolean;
 }) {
   useCelebration(winners.length > 0, reduce);
 
@@ -1600,6 +1793,15 @@ function WinnerReveal({
                 {tie ? " cada uno" : ""}
               </p>
             </FadeIn>
+          )}
+          {bets && bets.total > 0 && bets.right !== null && (
+            <BetResults
+              bets={bets}
+              ranking={ranking}
+              winnerIds={winners.map((w) => w.id)}
+              phone={phone}
+              reduce={reduce}
+            />
           )}
           {quotes.length > 0 && (
             <FadeIn delay={2} reduce={reduce}>

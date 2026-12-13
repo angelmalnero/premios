@@ -312,4 +312,14 @@ CREATE TABLE IF NOT EXISTS gala_moments (
   n integer NOT NULL DEFAULT 0,
   PRIMARY KEY (gala_key, emoji)
 );
+
+-- Apuestas en directo antes de cada sobre.
+CREATE TABLE IF NOT EXISTS gala_bets (
+  category_id uuid NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  nominee_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (category_id, user_id),
+  FOREIGN KEY (nominee_id, category_id) REFERENCES nominees (id, category_id) ON DELETE CASCADE
+);
 `;

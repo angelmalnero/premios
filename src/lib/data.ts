@@ -48,6 +48,7 @@ const {
   albumFolders,
   categories,
   editions,
+  galaBets,
   galaMoments,
   galaPresence,
   galaReactions,
@@ -784,6 +785,8 @@ export async function getGalaPoll(user: SessionUser, since: number | null): Prom
     lastReaction: last?.id ?? 0,
     present: [],
     liveVote: null,
+    bets: null,
+    ranking: [],
   };
   if (!s.galaLive && !isAdmin) return poll;
 
@@ -861,6 +864,7 @@ export async function getGalaPoll(user: SessionUser, since: number | null): Prom
   }
 
   const current = slides.find((slide) => slide.key === s.galaKey);
+  if (s.galaLive) await addBets(poll, user, slides, at, current, tally);
   if (current?.kind === "vote" && s.galaLive) {
     const categoryId = current.category.id;
     const [[voted], [mine], voterTotal] = await Promise.all([
@@ -881,6 +885,77 @@ export async function getGalaPoll(user: SessionUser, since: number | null): Prom
   }
 
   return poll;
+}
+
+/**
+ * Apuestas en directo: las del premio en pantalla (cuántas por nominado y la
+ * mía) y el ranking de aciertos en los premios ya destapados.
+ */
+async function addBets(
+  poll: GalaPoll,
+  user: SessionUser,
+  slides: Slide[],
+  at: { key: string; step: number },
+  current: Slide | undefined,
+  tally: Map<string, number>,
+) {
+  const db = await getDb();
+  const revealed = revealedCategoryIds(slides, at);
+  const onScreen =
+    current && (current.kind === "category" || current.kind === "vote" || current.kind === "nominees" || current.kind === "results")
+      ? current.category.id
+      : null;
+  const ids = [...new Set([...revealed, ...(onScreen ? [onScreen] : [])])];
+  if (ids.length === 0) return;
+  const [rows, noms] = await Promise.all([
+    db
+      .select({
+        categoryId: galaBets.categoryId,
+        userId: galaBets.userId,
+        nomineeId: galaBets.nomineeId,
+        name: users.displayName,
+      })
+      .from(galaBets)
+      .innerJoin(users, eq(users.id, galaBets.userId))
+      .where(inArray(galaBets.categoryId, ids)),
+    db
+      .select({ id: nominees.id, categoryId: nominees.categoryId })
+      .from(nominees)
+      .where(inArray(nominees.categoryId, revealed.length ? revealed : ["00000000-0000-0000-0000-000000000000"])),
+  ]);
+
+  // Ganadores de lo ya destapado (con empate, cuentan todos).
+  const winners = new Map<string, Set<string>>();
+  const byCategory = new Map<string, string[]>();
+  for (const n of noms) byCategory.set(n.categoryId, [...(byCategory.get(n.categoryId) ?? []), n.id]);
+  for (const [categoryId, list] of byCategory) {
+    const max = Math.max(0, ...list.map((id) => tally.get(id) ?? 0));
+    winners.set(categoryId, new Set(max > 0 ? list.filter((id) => (tally.get(id) ?? 0) === max) : []));
+  }
+  const won = (r: { categoryId: string; nomineeId: string }) => winners.get(r.categoryId)?.has(r.nomineeId) ?? false;
+
+  if (onScreen) {
+    const here = rows.filter((r) => r.categoryId === onScreen);
+    const counts: Record<string, number> = {};
+    for (const r of here) counts[r.nomineeId] = (counts[r.nomineeId] ?? 0) + 1;
+    poll.bets = {
+      categoryId: onScreen,
+      open: current?.kind === "nominees" ? at.step === 0 : current?.kind !== "results",
+      counts,
+      total: here.length,
+      mine: here.find((r) => r.userId === user.id)?.nomineeId ?? null,
+      right: winners.has(onScreen) ? here.filter(won).map((r) => r.name) : null,
+    };
+  }
+
+  const hits = new Map<string, { name: string; hits: number; me: boolean }>();
+  for (const r of rows) {
+    if (!winners.has(r.categoryId)) continue;
+    const entry = hits.get(r.userId) ?? { name: r.name, hits: 0, me: r.userId === user.id };
+    if (won(r)) entry.hits += 1;
+    hits.set(r.userId, entry);
+  }
+  poll.ranking = [...hits.values()].sort((a, b) => b.hits - a.hits || a.name.localeCompare(b.name, "es"));
 }
 
 /** Datos del panel de la gala: orden, diapositivas propias y música. */

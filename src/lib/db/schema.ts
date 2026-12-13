@@ -163,6 +163,18 @@ export const galaReactions = pgTable("gala_reactions", {
 });
 
 /** Recuento de reacciones por diapositiva, para el recuerdo (las sueltas se borran al día). */
+/** Apuestas en directo: quién cree cada uno que gana, justo antes del sobre. */
+export const galaBets = pgTable(
+  "gala_bets",
+  {
+    categoryId: uuid("category_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    nomineeId: uuid("nominee_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.categoryId, t.userId] })],
+);
+
 export const galaMoments = pgTable(
   "gala_moments",
   {

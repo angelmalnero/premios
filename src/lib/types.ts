@@ -184,6 +184,21 @@ export type GalaPoll = GalaState & {
     total: number;
     mine: string | null;
   } | null;
+  /** Apuestas de la sala en el premio que está en pantalla. */
+  bets: GalaBets | null;
+  /** Quién conoce mejor al grupo: aciertos en los premios ya destapados. */
+  ranking: { name: string; hits: number; me: boolean }[];
+};
+
+export type GalaBets = {
+  categoryId: string;
+  /** Aún se puede apostar (los nominados están en pantalla, sin destapar). */
+  open: boolean;
+  counts: Record<string, number>;
+  total: number;
+  mine: string | null;
+  /** Quién acertó, cuando ya se ha destapado. */
+  right: string[] | null;
 };
 
 export const REACTIONS = ["👏", "😂", "🔥", "😮", "❤️", "🍻"] as const;
