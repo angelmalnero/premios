@@ -18,13 +18,20 @@ import {
   useRef,
   useState,
 } from "react";
+import { AwardImage } from "@/components/award-image";
 import { BrandMark } from "@/components/brand-mark";
-import { initials } from "@/lib/format";
 import type { ShowCategory, ShowData, ShowNominee } from "@/lib/types";
 
-// Curvas fuertes (skill de animación): salida rápida, nada de ease-in.
+// Curvas fuertes: salida rápida, nada de ease-in.
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
+const CONFETTI = ["#f2a366", "#ff9f59", "#ffffff", "#639da7"];
+
+// En la gala las tarjetas cambian de estado despacio, para que se vea.
+const SLOW_FRAME = {
+  transition:
+    "box-shadow 700ms var(--ease-out), transform 700ms var(--ease-out)",
+};
 
 type Slide =
   | { kind: "intro" }
@@ -153,7 +160,7 @@ export function Presentation({
 
   return (
     <div
-      className={`fixed inset-0 z-50 overflow-hidden bg-canvas text-ink select-none ${
+      className={`stage-night fixed inset-0 z-50 overflow-hidden text-fg select-none ${
         idle ? "cursor-none" : ""
       }`}
       onClick={() => go(1)}
@@ -200,9 +207,9 @@ export function Presentation({
       </AnimatePresence>
 
       {/* Progreso */}
-      <div className="absolute inset-x-0 bottom-0 z-40 h-1 bg-ink/10">
+      <div className="absolute inset-x-0 bottom-0 z-40 h-1 bg-slate">
         <div
-          className="h-full origin-left bg-ink transition-transform duration-500 ease-out"
+          className="h-full origin-left bg-primary transition-transform duration-500 ease-(--ease-out)"
           style={{ transform: `scaleX(${(index + 1) / slides.length})` }}
         />
       </div>
@@ -215,35 +222,35 @@ export function Presentation({
       >
         <div className="flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
           {demo && (
-            <span className="chip bg-ink text-canvas">
+            <span className="chip bg-primary text-on-primary">
               Ejemplo con datos inventados
             </span>
           )}
           {preview && !demo && (
-            <span className="chip bg-ink text-canvas">
+            <span className="chip bg-primary text-on-primary">
               Vista previa: los votantes aún no la ven
             </span>
           )}
         </div>
         <div
-          className="flex items-center gap-0.5 rounded-full bg-canvas/90 p-1 text-ink shadow-[0_0_0_1px_rgb(0_0_0/0.06)] backdrop-blur-md"
+          className="flex items-center gap-1.5 rounded-md bg-surface/90 p-1.5 shadow-float backdrop-blur-[30px]"
           onClick={(e) => e.stopPropagation()}
         >
           <button
             type="button"
-            className="btn btn-ghost btn-icon"
+            className="btn btn-outline btn-icon"
             onClick={() => go(-1)}
             disabled={index === 0}
             aria-label="Anterior"
           >
             <ChevronLeft size={20} aria-hidden />
           </button>
-          <span className="tabular min-w-14 text-center text-[13px] font-semibold">
+          <span className="tabular min-w-16 text-center text-[14px] font-bold">
             {index + 1} / {slides.length}
           </span>
           <button
             type="button"
-            className="btn btn-ghost btn-icon"
+            className="btn btn-outline btn-icon"
             onClick={() => go(1)}
             disabled={index === slides.length - 1}
             aria-label="Siguiente"
@@ -252,7 +259,7 @@ export function Presentation({
           </button>
           <button
             type="button"
-            className="btn btn-ghost btn-icon"
+            className="btn btn-outline btn-icon"
             onClick={toggleFullscreen}
             aria-label={fullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
             title="Pantalla completa (F)"
@@ -261,7 +268,7 @@ export function Presentation({
           </button>
           <Link
             href={exitHref}
-            className="btn btn-ghost btn-icon"
+            className="btn btn-outline btn-icon"
             aria-label="Salir de la presentación"
             title="Salir"
           >
@@ -330,36 +337,12 @@ function FadeIn({
   );
 }
 
-function Photo({
-  src,
-  name,
-  className = "",
-  tone = "light",
-}: {
-  src: string | null;
-  name: string;
-  className?: string;
-  tone?: "light" | "red";
-}) {
-  if (src) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={src}
-        alt=""
-        draggable={false}
-        className={`size-full object-cover object-[50%_30%] ${className}`}
-      />
-    );
-  }
+/** Rótulo naranja en mayúsculas que encabeza cada diapositiva. */
+function Kicker({ children }: { children: React.ReactNode }) {
   return (
-    <span
-      className={`grid size-full place-items-center font-condensed text-[clamp(40px,6vw,120px)] font-extrabold ${
-        tone === "red" ? "bg-primary-pressed text-on-dark-mute" : "bg-surface-card text-stone"
-      } ${className}`}
-    >
-      {initials(name)}
-    </span>
+    <p className="text-[clamp(15px,1.5vw,24px)] font-extrabold tracking-[0.06em] text-primary uppercase">
+      {children}
+    </p>
   );
 }
 
@@ -368,14 +351,17 @@ function Photo({
 function IntroSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
   const count = data.categories.length;
   return (
-    <div className="flex h-full flex-col justify-between bg-primary p-[6vmin] text-on-primary">
-      <BrandMark inverted />
+    <div className="stage-warm flex h-full flex-col justify-between p-[6vmin]">
+      <BrandMark size={56} tone="primary" />
       <div>
-        <h1 className="font-condensed text-[clamp(72px,15vw,280px)] leading-[0.84] font-extrabold tracking-[-0.035em] text-on-primary">
+        <FadeIn reduce={reduce}>
+          <Kicker>Empieza la gala</Kicker>
+        </FadeIn>
+        <h1 className="title-serif mt-[2vmin] text-[clamp(64px,12vw,220px)] leading-[0.98] text-fg">
           <MaskedWords text={data.eventName} delay={0.15} reduce={reduce} />
         </h1>
         <FadeIn delay={0.8} reduce={reduce}>
-          <p className="mt-[3vmin] max-w-[40ch] text-[clamp(18px,2vw,30px)] leading-snug text-on-dark-mute">
+          <p className="mt-[3vmin] max-w-[40ch] text-[clamp(18px,2vw,30px)] leading-snug text-fg">
             {count > 0
               ? `Esta noche entregamos ${plural(count, "premio", "premios")}. Han votado ${plural(data.voterCount, "persona", "personas")}.`
               : "Todavía no hay categorías que presentar."}
@@ -383,8 +369,8 @@ function IntroSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
         </FadeIn>
       </div>
       <FadeIn delay={1.4} reduce={reduce}>
-        <p className="text-[15px] font-semibold text-on-dark-mute">
-          Avanza con la flecha derecha, la barra espaciadora o un clic.
+        <p className="text-[15px] font-bold tracking-[0.06em] text-fg-mute uppercase">
+          Avanza con la flecha derecha, la barra espaciadora o un clic
         </p>
       </FadeIn>
     </div>
@@ -404,22 +390,22 @@ function CategorySlide({
 }) {
   return (
     <div
-      className={`grid h-full items-center gap-[6vmin] overflow-y-auto bg-canvas p-[6vmin] ${
-        c.image ? "lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]" : ""
+      className={`grid h-full items-center gap-[6vmin] overflow-y-auto p-[6vmin] ${
+        c.image ? "lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]" : ""
       }`}
     >
       <div>
         <FadeIn reduce={reduce}>
-          <p className="text-[clamp(16px,1.6vw,24px)] font-semibold text-mute">
+          <Kicker>
             Premio {index + 1} de {total}
-          </p>
+          </Kicker>
         </FadeIn>
-        <h2 className="mt-[1.5vmin] font-condensed text-[clamp(56px,9vw,180px)] leading-[0.86] font-extrabold tracking-[-0.03em]">
+        <h2 className="title-serif mt-[2vmin] text-[clamp(52px,8.5vw,160px)] leading-[0.98]">
           <MaskedWords text={c.title} delay={0.1} reduce={reduce} />
         </h2>
         {c.description && (
           <FadeIn delay={0.55} reduce={reduce}>
-            <p className="mt-[3vmin] max-w-[44ch] text-[clamp(18px,1.9vw,30px)] leading-snug whitespace-pre-line">
+            <p className="mt-[3vmin] max-w-[44ch] text-[clamp(18px,1.9vw,30px)] leading-snug whitespace-pre-line text-fg">
               {c.description}
             </p>
           </FadeIn>
@@ -427,12 +413,14 @@ function CategorySlide({
       </div>
       {c.image && (
         <motion.div
-          className="hidden h-[78vh] overflow-hidden rounded-lg lg:block"
+          className="hidden lg:block"
           initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ delay: 0.25, duration: 0.8, ease: EASE_OUT }}
         >
-          <Photo src={c.image} name={c.title} />
+          <div className="award-media mx-auto size-[min(70vh,38vw)] rounded-md shadow-glow">
+            <AwardImage src={c.image} name={c.title} eager />
+          </div>
         </motion.div>
       )}
     </div>
@@ -459,20 +447,21 @@ function NomineesSlide({
   reduce: boolean;
 }) {
   const winners = useMemo(() => winnersOf(c), [c]);
-  // Salen primero los menos votados. Los ganadores nunca salen.
+  // Se apagan primero los menos votados. Los ganadores nunca se apagan.
   // Sin votos no hay eliminación: el premio queda desierto.
   const losers = useMemo(
     () =>
       winners.length === 0
         ? []
         : c.nominees
-        .map((n, position) => ({ n, position }))
-        .filter(({ n }) => !winners.includes(n))
-        .sort((a, b) => a.n.votes - b.n.votes || b.position - a.position)
-        .map(({ n }) => n.id),
+            .map((n, position) => ({ n, position }))
+            .filter(({ n }) => !winners.includes(n))
+            .sort((a, b) => a.n.votes - b.n.votes || b.position - a.position)
+            .map(({ n }) => n.id),
     [c, winners],
   );
   const [gone, setGone] = useState(0);
+  const [crowned, setCrowned] = useState(false);
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
   const cardRefs = useRef(new Map<string, HTMLElement>());
 
@@ -484,31 +473,41 @@ function NomineesSlide({
     losers.forEach((_, k) => {
       timers.push(window.setTimeout(() => setGone(k + 1), start + step * k));
     });
+    const end = start + step * losers.length;
+    // Primero se ilumina la tarjeta ganadora; después llega el gran momento.
+    if (winners.length > 0) {
+      timers.push(window.setTimeout(() => setCrowned(true), end + 300));
+    }
     timers.push(
-      window.setTimeout(() => {
-        // El barrido rojo nace en la foto del ganador.
-        const el = winners[0] && cardRefs.current.get(winners[0].id);
-        if (el) {
-          const r = el.getBoundingClientRect();
-          setOrigin({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-        }
-        onRevealEnd();
-      }, start + step * losers.length + 600),
+      window.setTimeout(
+        () => {
+          const el = winners[0] && cardRefs.current.get(winners[0].id);
+          if (el) {
+            const r = el.getBoundingClientRect();
+            setOrigin({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+          }
+          onRevealEnd();
+        },
+        end + (winners.length > 0 ? 2300 : 600),
+      ),
     );
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [phase, losers, winners, onRevealEnd]);
 
-  const removed = new Set(losers.slice(0, phase === 2 ? losers.length : phase === 1 ? gone : 0));
-  const visible = c.nominees.filter((n) => !removed.has(n.id));
+  const removed = new Set(
+    losers.slice(0, phase === 2 ? losers.length : phase === 1 ? gone : 0),
+  );
+  const isCrowned = crowned || phase === 2;
+  const deserted = winners.length === 0 && phase >= 1;
   const cols = columnsFor(c.nominees.length);
   const rows = Math.ceil(c.nominees.length / cols);
 
-  const heading =
-    phase === 0 ? `Nominados a ${c.title}` : "Y el premio es para…";
+  const heading = phase === 0 ? "Los nominados" : "Y el premio es para…";
 
   return (
-    <div className="relative flex h-full flex-col overflow-y-auto bg-canvas p-[6vmin] pb-[10vmin]">
-      <div className="h-[clamp(44px,7vh,90px)]">
+    <div className="relative flex h-full flex-col overflow-y-auto p-[5vmin] pb-[11vmin]">
+      <Kicker>{c.title}</Kicker>
+      <div className="mt-[1vmin] h-[clamp(44px,8vh,90px)]">
         <AnimatePresence mode="wait" initial={false}>
           <motion.h2
             key={heading}
@@ -516,7 +515,7 @@ function NomineesSlide({
             animate={{ opacity: 1, y: 0 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: -12 }}
             transition={{ duration: 0.3, ease: EASE_OUT }}
-            className="font-condensed text-[clamp(32px,4.6vw,76px)] leading-[0.95] font-extrabold tracking-[-0.025em]"
+            className="title-serif text-[clamp(32px,4.6vw,75px)] leading-[1.05]"
           >
             {heading}
           </motion.h2>
@@ -524,49 +523,48 @@ function NomineesSlide({
       </div>
 
       <ul
-        className="mt-[4vmin] grid grid-cols-2 gap-x-[2vmin] gap-y-[3vmin] lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))]"
-        style={{ "--cols": cols } as React.CSSProperties}
+        className="mt-[4vmin] grid grid-cols-2 gap-x-[2.5vmin] gap-y-[4vmin] lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))]"
+        style={
+          {
+            "--cols": cols,
+            "--card": `calc((100dvh - 30vmin - 150px) / ${rows} - 120px)`,
+          } as React.CSSProperties
+        }
       >
-        <AnimatePresence mode="popLayout">
-          {visible.map((n, i) => (
+        {c.nominees.map((n, i) => {
+          const won = isCrowned && winners.includes(n);
+          const out = removed.has(n.id) || deserted;
+          const state = won ? "winner" : out ? "out" : "idle";
+          return (
             <motion.li
               key={n.id}
               ref={(el) => {
                 if (el) cardRefs.current.set(n.id, el);
                 else cardRefs.current.delete(n.id);
               }}
-              layout={!reduce}
-              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={
-                reduce
-                  ? { opacity: 0, transition: { duration: 0.3 } }
-                  : { opacity: 0, scale: 0.9, y: 28, transition: { duration: 0.4, ease: EASE_OUT } }
-              }
-              transition={{
-                default: { delay: phase === 0 ? 0.15 + i * 0.07 : 0, duration: 0.55, ease: EASE_OUT },
-                layout: { type: "spring", duration: 0.6, bounce: 0.15 },
-              }}
+              className="award-card mx-auto w-full lg:max-w-[max(150px,var(--card))]"
+              data-state={state}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.15 + i * 0.07, duration: 0.55, ease: EASE_OUT }}
             >
-              <div
-                className="overflow-hidden rounded-md bg-surface-card"
-                style={{
-                  height: `max(160px, calc((100dvh - 34vmin - 90px) / ${rows} - 84px))`,
-                }}
-              >
-                <Photo src={n.image} name={n.name} />
+              <div className="award-frame" style={SLOW_FRAME}>
+                <div className="award-media">
+                  <AwardImage src={n.image} name={n.name} eager />
+                </div>
+                <div className="award-bar text-[clamp(14px,1.3vw,18px)]">
+                  {won ? "Ganador" : out ? (deserted ? "Sin votos" : "Fuera") : "Nominado"}
+                </div>
               </div>
-              <p className="mt-3 text-[clamp(18px,1.7vw,28px)] leading-tight font-semibold text-ink">
-                {n.name}
-              </p>
+              <p className="award-title text-[clamp(17px,1.6vw,26px)]">{n.name}</p>
               {n.achievement && (
-                <p className="mt-1 line-clamp-2 text-[clamp(13px,1.05vw,17px)] leading-snug text-mute">
+                <p className="award-sub line-clamp-2 text-[clamp(13px,1.1vw,18px)]">
                   {n.achievement}
                 </p>
               )}
             </motion.li>
-          ))}
-        </AnimatePresence>
+          );
+        })}
       </ul>
 
       {phase === 2 && (
@@ -589,7 +587,6 @@ function WinnerReveal({
 }) {
   useEffect(() => {
     if (reduce || winners.length === 0) return;
-    const colors = ["#ffffff", "#262622", "#c7f0da", "#e5e5e0"];
     const burst = (x: number, angle: number, count: number) =>
       confetti({
         particleCount: count,
@@ -597,7 +594,7 @@ function WinnerReveal({
         spread: 70,
         startVelocity: 62,
         origin: { x, y: 0.95 },
-        colors,
+        colors: CONFETTI,
         zIndex: 45,
         disableForReducedMotion: true,
       });
@@ -616,12 +613,13 @@ function WinnerReveal({
 
   if (winners.length === 0) {
     return (
-      <div className="absolute inset-0 grid place-items-center bg-canvas p-[6vmin] text-center">
+      <div className="stage-night absolute inset-0 grid place-items-center p-[6vmin] text-center">
         <div>
-          <h2 className="font-condensed text-[clamp(48px,7vw,120px)] leading-[0.9] font-extrabold tracking-[-0.03em]">
-            Nadie votó en esta categoría
+          <Kicker>{c.title}</Kicker>
+          <h2 className="title-serif mt-[2vmin] text-[clamp(48px,7vw,120px)] leading-[1]">
+            Nadie votó
           </h2>
-          <p className="mt-4 text-[clamp(18px,1.8vw,28px)] text-mute">
+          <p className="mt-4 text-[clamp(18px,1.8vw,28px)] text-fg-mute">
             El premio queda desierto.
           </p>
         </div>
@@ -635,32 +633,36 @@ function WinnerReveal({
 
   return (
     <motion.div
-      className="absolute inset-0 z-10 overflow-y-auto bg-primary text-on-primary"
+      className="stage-warm absolute inset-0 z-10 overflow-y-auto"
       initial={reduce ? { opacity: 0 } : { clipPath: `circle(0% at ${at})` }}
       animate={reduce ? { opacity: 1 } : { clipPath: `circle(150% at ${at})` }}
       transition={{ duration: reduce ? 0.4 : 0.95, ease: EASE_IN_OUT }}
     >
-      <div className="grid min-h-full items-center gap-[5vmin] p-[6vmin] pb-[12vmin] lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-        <div className="flex gap-[2vmin]">
+      <div className="grid min-h-full items-center gap-[6vmin] p-[6vmin] pb-[12vmin] lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <div className="flex items-start justify-center gap-[2.5vmin] pt-4">
           {winners.slice(0, 3).map((w, i) => (
             <motion.div
               key={w.id}
-              className="aspect-[4/5] max-h-[74vh] flex-1 overflow-hidden rounded-lg"
-              initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.92, y: 24 }}
+              className="award-card w-full max-w-[min(56vh,100%)]"
+              data-state="winner"
+              initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 24 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={{ delay: 0.4 + i * 0.1, duration: 0.8, ease: EASE_OUT }}
             >
-              <Photo src={w.image} name={w.name} tone="red" />
+              <div className="award-frame">
+                <div className="award-media">
+                  <AwardImage src={w.image} name={w.name} eager />
+                </div>
+                <div className="award-bar text-[clamp(15px,1.5vw,22px)]">Ganador</div>
+              </div>
             </motion.div>
           ))}
         </div>
         <div>
           <FadeIn delay={0.5} reduce={reduce}>
-            <p className="text-[clamp(16px,1.7vw,26px)] font-semibold text-on-dark-mute">
-              {tie ? `Empate en ${c.title}` : `Se lleva ${c.title}`}
-            </p>
+            <Kicker>{tie ? `Empate en ${c.title}` : `Se lleva ${c.title}`}</Kicker>
           </FadeIn>
-          <h2 className="mt-[1.5vmin] font-condensed text-[clamp(56px,9.5vw,190px)] leading-[0.86] font-extrabold tracking-[-0.03em] text-on-primary">
+          <h2 className="title-serif mt-[2vmin] text-[clamp(52px,9vw,170px)] leading-[0.98] text-fg">
             <MaskedWords
               text={joinNames(winners.map((w) => w.name))}
               delay={0.6}
@@ -669,13 +671,13 @@ function WinnerReveal({
           </h2>
           {!tie && single.achievement && (
             <FadeIn delay={1.1} reduce={reduce}>
-              <p className="mt-[3vmin] max-w-[40ch] text-[clamp(18px,1.9vw,30px)] leading-snug whitespace-pre-line text-on-primary">
+              <p className="mt-[3vmin] max-w-[40ch] text-[clamp(18px,1.9vw,30px)] leading-snug whitespace-pre-line text-fg">
                 {single.achievement}
               </p>
             </FadeIn>
           )}
           <FadeIn delay={1.3} reduce={reduce}>
-            <p className="chip mt-[3vmin] min-h-10 bg-canvas px-4 text-[15px] text-primary tabular">
+            <p className="chip mt-[3vmin] min-h-11 bg-primary px-4 text-[16px] text-on-primary tabular">
               {plural(single.votes, "voto", "votos")} de {c.totalVotes}
               {tie ? " cada uno" : ""}
             </p>
@@ -698,12 +700,13 @@ function ResultsSlide({
   const top = ranked[0]?.votes ?? 0;
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto bg-canvas p-[6vmin] pb-[10vmin]">
+    <div className="flex h-full flex-col overflow-y-auto p-[6vmin] pb-[11vmin]">
       <FadeIn reduce={reduce}>
-        <h2 className="font-condensed text-[clamp(36px,5vw,84px)] leading-[0.95] font-extrabold tracking-[-0.025em]">
-          Así votasteis en {c.title}
+        <Kicker>{c.title}</Kicker>
+        <h2 className="title-serif mt-[1.5vmin] text-[clamp(36px,5vw,75px)] leading-[1.05]">
+          Así votasteis
         </h2>
-        <p className="mt-2 text-[clamp(16px,1.5vw,24px)] text-mute">
+        <p className="mt-2 text-[clamp(16px,1.5vw,24px)] text-fg-mute">
           {plural(c.totalVotes, "voto", "votos")} en total
         </p>
       </FadeIn>
@@ -714,30 +717,32 @@ function ResultsSlide({
           return (
             <motion.li
               key={n.id}
-              className="grid grid-cols-[auto_minmax(0,clamp(120px,18vw,300px))_minmax(0,1fr)_auto] items-center gap-[2vmin]"
+              className="grid grid-cols-[auto_minmax(0,clamp(120px,20vw,320px))_minmax(0,1fr)_auto] items-center gap-[2vmin]"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.15 + i * 0.08, duration: 0.4 }}
             >
-              <span className="block size-[clamp(36px,5vh,60px)] overflow-hidden rounded-full">
-                <Photo src={n.image} name={n.name} />
+              <span className="award-media block size-[clamp(40px,6vh,68px)] rounded-sm">
+                <AwardImage src={n.image} name={n.name} eager />
               </span>
-              <span className="truncate text-[clamp(16px,1.7vw,28px)] font-semibold text-ink">
+              <span
+                className={`truncate text-[clamp(16px,1.7vw,28px)] font-extrabold uppercase ${
+                  winner ? "text-primary" : "text-fg"
+                }`}
+              >
                 {n.name}
               </span>
-              <span className="h-[clamp(12px,2.2vh,26px)] overflow-hidden rounded-full bg-hairline-soft">
+              <span className="h-[clamp(12px,2.2vh,26px)] overflow-hidden rounded-xs bg-slate">
                 <motion.span
-                  className={`block h-full origin-left rounded-full ${
-                    winner ? "bg-primary" : "bg-charcoal"
-                  }`}
+                  className={`block h-full origin-left ${winner ? "bg-primary" : "bg-teal"}`}
                   initial={reduce ? { opacity: 0, scaleX: n.votes / max } : { scaleX: 0 }}
                   animate={{ opacity: 1, scaleX: n.votes / max }}
                   transition={{ delay: 0.25 + i * 0.08, duration: 0.9, ease: EASE_OUT }}
                 />
               </span>
               <span
-                className={`tabular min-w-[2ch] text-right font-condensed text-[clamp(22px,2.6vw,44px)] font-extrabold ${
-                  winner ? "text-primary" : "text-ink"
+                className={`tabular min-w-[2ch] text-right font-serif text-[clamp(26px,3vw,50px)] leading-none ${
+                  winner ? "text-primary" : "text-fg"
                 }`}
               >
                 {n.votes}
@@ -752,33 +757,42 @@ function ResultsSlide({
 
 function FinalSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
   return (
-    <div className="h-full overflow-y-auto bg-canvas p-[6vmin] pb-[12vmin]">
-      <h2 className="font-condensed text-[clamp(64px,10vw,200px)] leading-[0.84] font-extrabold tracking-[-0.035em]">
+    <div className="h-full overflow-y-auto p-[6vmin] pb-[12vmin]">
+      <h2 className="title-serif text-[clamp(56px,9vw,170px)] leading-[0.98]">
         <MaskedWords text="Palmarés" reduce={reduce} />
       </h2>
       <FadeIn delay={0.3} reduce={reduce}>
-        <p className="mt-[2vmin] text-[clamp(18px,1.9vw,30px)] text-mute">
+        <p className="mt-[2vmin] text-[clamp(18px,1.9vw,30px)] text-fg-mute">
           {data.eventName}. Gracias por votar.
         </p>
       </FadeIn>
 
-      <ul className="mt-[5vmin] grid grid-cols-2 gap-x-[2vmin] gap-y-[4vmin] md:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
+      <ul className="mt-[6vmin] grid grid-cols-2 gap-x-[3vmin] gap-y-[5vmin] md:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
         {data.categories.map((c, i) => {
           const winners = winnersOf(c);
           return (
             <motion.li
               key={c.id}
+              className="award-card"
+              data-state={winners.length ? "picked" : "closed"}
               initial={reduce ? { opacity: 0 } : { opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.45 + i * 0.06, duration: 0.6, ease: EASE_OUT }}
             >
-              <div className="aspect-square overflow-hidden rounded-md">
-                <Photo src={winners[0]?.image ?? null} name={winners[0]?.name ?? "?"} />
+              <div className="award-frame">
+                <div className="award-media">
+                  <AwardImage
+                    src={winners[0]?.image ?? null}
+                    name={winners[0]?.name ?? c.title}
+                    eager
+                  />
+                </div>
+                <div className="award-bar">{winners.length ? "Ganador" : "Desierto"}</div>
               </div>
-              <p className="mt-3 text-[clamp(13px,1.1vw,17px)] text-mute">{c.title}</p>
-              <p className="text-[clamp(18px,1.6vw,26px)] leading-tight font-semibold text-ink">
-                {winners.length ? joinNames(winners.map((w) => w.name)) : "Desierto"}
+              <p className="award-title text-[clamp(17px,1.5vw,24px)]">
+                {winners.length ? joinNames(winners.map((w) => w.name)) : "Sin votos"}
               </p>
+              <p className="award-sub text-[clamp(14px,1.1vw,18px)]">{c.title}</p>
             </motion.li>
           );
         })}

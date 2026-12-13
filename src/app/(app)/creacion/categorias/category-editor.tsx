@@ -2,8 +2,8 @@
 
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
-  ChevronLeft,
   CircleAlert,
   Plus,
   Trash2,
@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { saveCategory } from "@/app/actions/admin";
+import { SubBand } from "@/components/sub-band";
 import type { NomineeView } from "@/lib/types";
 import { ImageInput } from "./image-input";
 
@@ -128,20 +129,22 @@ export function CategoryEditor({
   }
 
   return (
-    <form onSubmit={save} className="mx-auto max-w-[1100px] px-4 sm:px-6">
-      <Link
-        href="/creacion"
-        className="btn btn-ghost btn-sm mt-4 -ml-2 text-[14px]"
-      >
-        <ChevronLeft size={18} aria-hidden />
-        Creación
-      </Link>
-
-      <h1 className="mt-4 font-condensed text-[clamp(40px,6vw,64px)] leading-[0.98] font-bold tracking-[-1.2px]">
+    <form onSubmit={save}>
+      <SubBand
+        left={
+          <Link href="/creacion" className="inline-flex items-center gap-2 hover:underline hover:underline-offset-4">
+            <ArrowLeft size={18} strokeWidth={2.5} aria-hidden />
+            Salir sin guardar
+          </Link>
+        }
+        right={<span>{nominees.length} {nominees.length === 1 ? "nominado" : "nominados"}</span>}
+      />
+      <div className="mx-auto max-w-[1100px] px-4 sm:px-6">
+      <h1 className="title-serif mt-12 text-[clamp(40px,6vw,64.5px)] leading-[1.05] md:mt-16">
         {initial ? "Editar categoría" : "Nueva categoría"}
       </h1>
       {voteCount > 0 && (
-        <p className="mt-3 max-w-[62ch] text-mute">
+        <p className="mt-4 max-w-[62ch] text-[18px] text-fg-mute">
           Ya tiene {voteCount} {voteCount === 1 ? "voto" : "votos"}. Puedes
           cambiar textos y fotos sin perderlos; si quitas a un nominado, se
           borran los votos que tenía.
@@ -158,7 +161,7 @@ export function CategoryEditor({
               label="Subir miniatura"
             />
           </div>
-          <p className="mt-1.5 text-[13px] text-mute">
+          <p className="mt-1.5 text-[14px] text-fg-mute">
             La portada de la card en la zona de votación.
           </p>
         </div>
@@ -169,7 +172,7 @@ export function CategoryEditor({
             </label>
             <input
               id="category-title"
-              className="field text-[20px] font-semibold"
+              className="field text-[20px] font-bold"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Mejor momento del año"
@@ -195,9 +198,9 @@ export function CategoryEditor({
       </section>
 
       <section className="mt-12" aria-labelledby="nominados">
-        <h2 id="nominados" className="text-heading-xl">
+        <h2 id="nominados" className="text-[32px] leading-none font-extrabold uppercase">
           Nominados{" "}
-          <span className="font-semibold text-mute">({nominees.length})</span>
+          <span className="font-serif font-normal text-primary">{nominees.length}</span>
         </h2>
 
         <ol className="mt-4 space-y-3">
@@ -205,7 +208,7 @@ export function CategoryEditor({
             <li
               key={n.key}
               data-new={n.isNew || undefined}
-              className="nominee-row grid grid-cols-[88px_1fr] gap-4 rounded-lg bg-surface-card p-3 sm:grid-cols-[120px_1fr_auto] sm:p-4"
+              className="nominee-row grid grid-cols-[88px_1fr] gap-4 rounded-md bg-surface p-3 sm:grid-cols-[140px_1fr_auto] sm:p-5"
             >
               <ImageInput
                 value={n.imageId}
@@ -247,7 +250,7 @@ export function CategoryEditor({
               <div className="col-span-2 flex justify-end gap-1 sm:col-span-1 sm:flex-col sm:justify-start">
                 <button
                   type="button"
-                  className="btn btn-ghost btn-icon"
+                  className="btn btn-outline btn-icon"
                   onClick={() => move(i, -1)}
                   disabled={i === 0}
                   aria-label={`Subir a ${n.name || "este nominado"}`}
@@ -257,7 +260,7 @@ export function CategoryEditor({
                 </button>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-icon"
+                  className="btn btn-outline btn-icon"
                   onClick={() => move(i, 1)}
                   disabled={i === nominees.length - 1}
                   aria-label={`Bajar a ${n.name || "este nominado"}`}
@@ -267,7 +270,7 @@ export function CategoryEditor({
                 </button>
                 <button
                   type="button"
-                  className="btn btn-danger btn-icon"
+                  className="btn btn-outline btn-icon text-error"
                   onClick={() => remove(n)}
                   aria-label={`Quitar a ${n.name || "este nominado"}`}
                   title="Quitar"
@@ -289,7 +292,9 @@ export function CategoryEditor({
         </button>
       </section>
 
-      <div className="sticky bottom-0 z-30 -mx-4 mt-10 border-t border-hairline-soft bg-canvas/95 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6">
+      </div>
+      <div className="sticky bottom-0 z-30 mt-12 border-t-2 border-primary bg-elevated px-4 py-3 backdrop-blur-[30px] sm:px-6">
+        <div className="mx-auto max-w-[1100px]">
         <div className="flex items-center justify-between gap-3">
           <p
             role={error ? "alert" : undefined}
@@ -318,6 +323,7 @@ export function CategoryEditor({
                   : "Crear categoría"}
             </button>
           </div>
+        </div>
         </div>
       </div>
     </form>

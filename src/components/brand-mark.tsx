@@ -1,14 +1,43 @@
 import { Trophy } from "lucide-react";
 
-export function BrandMark({ inverted = false }: { inverted?: boolean }) {
+/** Marca propia de los premios: trofeo de trazo grueso. */
+export function BrandMark({
+  size = 36,
+  tone = "light",
+}: {
+  size?: number;
+  tone?: "light" | "primary" | "dark";
+}) {
+  const color =
+    tone === "primary"
+      ? "text-primary"
+      : tone === "dark"
+        ? "text-on-primary"
+        : "text-fg";
   return (
-    <span
+    <Trophy
       aria-hidden
-      className={`grid size-9 shrink-0 place-items-center rounded-full ${
-        inverted ? "bg-canvas text-primary" : "bg-primary text-on-primary"
-      }`}
-    >
-      <Trophy size={18} strokeWidth={2.25} />
+      size={size}
+      strokeWidth={2.25}
+      className={`shrink-0 ${color}`}
+    />
+  );
+}
+
+/** Nombre de los premios apilado, para el pie y la portada. */
+export function Wordmark({
+  name,
+  className = "",
+}: {
+  name: string;
+  className?: string;
+}) {
+  return (
+    <span className={`flex items-center gap-4 ${className}`}>
+      <BrandMark size={72} tone="primary" />
+      <span className="max-w-[9ch] text-[clamp(32px,4vw,48px)] leading-[0.95] font-extrabold text-primary uppercase">
+        {name}
+      </span>
     </span>
   );
 }

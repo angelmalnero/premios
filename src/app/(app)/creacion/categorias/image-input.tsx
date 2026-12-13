@@ -35,7 +35,7 @@ export function ImageInput({
   value,
   onChange,
   label,
-  shape = "portrait",
+  shape = "square",
 }: {
   value: string | null;
   onChange: (id: string | null) => void;
@@ -99,12 +99,12 @@ export function ImageInput({
             setDragging(false);
             upload(e.dataTransfer.files[0]);
           }}
-          className={`group relative flex ${aspect} w-full cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-md border-2 text-center transition-colors duration-150 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus-outer ${
+          className={`group relative flex ${aspect} w-full cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-md border-2 text-center transition-colors duration-150 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${
             value
-              ? "border-transparent bg-surface-card"
+              ? "border-transparent bg-surface"
               : dragging
-                ? "border-ink bg-secondary-bg"
-                : "border-dashed border-stone bg-canvas hover:border-ash"
+                ? "border-primary bg-slate"
+                : "border-dashed border-teal bg-bg hover:border-fg"
           }`}
         >
           {value ? (
@@ -116,20 +116,20 @@ export function ImageInput({
             />
           ) : (
             <>
-              <ImagePlus size={24} className="text-mute" aria-hidden />
-              <span className="px-2 text-[13px] font-semibold text-ink">
+              <ImagePlus size={26} className="text-primary" aria-hidden />
+              <span className="px-2 text-[13px] font-bold text-fg uppercase">
                 {label}
               </span>
             </>
           )}
           {value && !busy && (
-            <span className="absolute inset-x-2 bottom-2 rounded-full bg-canvas/90 py-1.5 text-[12px] font-bold text-ink opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+            <span className="absolute inset-x-2 bottom-2 rounded-sm bg-primary py-1.5 text-[12px] font-bold text-on-primary uppercase opacity-0 transition-opacity duration-150 group-hover:opacity-100">
               Cambiar foto
             </span>
           )}
           {busy && (
-            <span className="absolute inset-0 grid place-items-center bg-canvas/70">
-              <LoaderCircle size={24} className="animate-spin text-ink" aria-label="Subiendo foto" />
+            <span className="absolute inset-0 grid place-items-center bg-bg/70">
+              <LoaderCircle size={24} className="animate-spin text-primary" aria-label="Subiendo foto" />
             </span>
           )}
           <input
@@ -148,7 +148,7 @@ export function ImageInput({
           <button
             type="button"
             onClick={() => onChange(null)}
-            className="absolute top-2 right-2 grid size-8 place-items-center rounded-full bg-canvas/90 text-ink"
+            className="absolute top-2 right-2 grid size-8 place-items-center rounded-sm bg-bg/90 text-fg"
             aria-label="Quitar foto"
             title="Quitar foto"
           >
@@ -157,7 +157,7 @@ export function ImageInput({
         )}
       </div>
       {error && (
-        <p role="alert" className="mt-1.5 text-[13px] font-semibold text-error">
+        <p role="alert" className="mt-1.5 text-[14px] font-bold text-error">
           {error}
         </p>
       )}

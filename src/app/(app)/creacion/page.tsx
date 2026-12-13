@@ -1,6 +1,9 @@
 import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AwardImage } from "@/components/award-image";
+import { Countdown } from "@/components/countdown";
+import { Counter, SubBand } from "@/components/sub-band";
 import { requireAdmin } from "@/lib/auth";
 import { getAdminOverview, getSettings, isVotingClosed } from "@/lib/data";
 import { plural } from "@/lib/format";
@@ -24,100 +27,105 @@ export default async function CreationPage() {
   const voters = people.length;
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 pb-20 sm:px-6">
-      <section className="max-w-[760px] py-10 sm:py-14">
-        <h1 className="font-condensed text-[clamp(44px,7vw,70px)] leading-[0.98] font-bold tracking-[-1.2px]">
-          Creación
-        </h1>
-        <p className="mt-4 max-w-[58ch] text-[18px] leading-snug">
-          Prepara las categorías, decide cuándo se cierra la votación y
-          desbloquea la presentación cuando empiece la gala.
-        </p>
-      </section>
+    <>
+      <SubBand
+        left={<Countdown closesAt={settings.closesAt?.toISOString() ?? null} />}
+        right={<Counter label="Personas" done={voters} total={MAX_USERS} />}
+      />
 
-      <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <section aria-labelledby="categorias">
-          <div className="flex items-center justify-between gap-4">
-            <h2 id="categorias" className="text-heading-xl">
-              Categorías
-            </h2>
-            <Link href="/creacion/categorias/nueva" className="btn btn-primary">
-              <Plus size={18} strokeWidth={2.5} aria-hidden />
-              Nueva categoría
-            </Link>
-          </div>
-
-          {categories.length === 0 ? (
-            <div className="mt-6 rounded-lg bg-surface-card px-6 py-14 text-center">
-              <h3 className="text-heading-lg">Crea la primera categoría</h3>
-              <p className="mx-auto mt-2 max-w-[46ch] text-mute">
-                Ponle título, una foto de portada y añade a todos los
-                nominados con su foto y lo que hicieron.
-              </p>
-            </div>
-          ) : (
-            <ol className="mt-6 divide-y divide-hairline-soft rounded-lg bg-surface-card px-4 sm:px-5">
-              {categories.map((c, i) => (
-                <li key={c.id} className="flex items-center gap-4 py-4">
-                  {c.thumbnailId ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={imageUrl(c.thumbnailId)}
-                      alt=""
-                      className="size-16 shrink-0 rounded-sm object-cover"
-                    />
-                  ) : (
-                    <span className="size-16 shrink-0 rounded-sm bg-secondary-bg" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <Link
-                      href={`/creacion/categorias/${c.id}`}
-                      className="block truncate text-heading-md hover:underline"
-                    >
-                      {c.title}
-                    </Link>
-                    <p className="mt-0.5 text-body-sm text-mute">
-                      {plural(c.nomineeCount, "nominado", "nominados")}. Han
-                      votado {c.voteCount} de {voters}.
-                    </p>
-                    <div className="mt-2 h-1.5 max-w-[240px] overflow-hidden rounded-full bg-hairline">
-                      <div
-                        className="h-full origin-left rounded-full bg-ink"
-                        style={{
-                          transform: `scaleX(${voters ? c.voteCount / voters : 0})`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                  <CategoryRowActions
-                    id={c.id}
-                    title={c.title}
-                    isFirst={i === 0}
-                    isLast={i === categories.length - 1}
-                    hasVotes={c.voteCount > 0}
-                  />
-                </li>
-              ))}
-            </ol>
-          )}
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
+        <section className="max-w-[900px] pt-12 pb-10 md:pt-20 md:pb-14">
+          <h1 className="title-serif text-[clamp(40px,7vw,75px)] leading-[1.05]">
+            Creación
+          </h1>
+          <p className="mt-5 text-[18px] leading-snug text-fg md:text-[20px]">
+            Prepara las categorías, decide cuándo se cierra la votación y
+            desbloquea la presentación cuando empiece la gala.
+          </p>
         </section>
 
-        <aside className="space-y-4">
-          <PresentationPanel
-            unlocked={settings.presentationUnlocked}
-            votingClosed={isVotingClosed(settings)}
-          />
-          <SettingsPanel
-            eventName={settings.eventName}
-            closesAt={settings.closesAt?.toISOString() ?? null}
-          />
-          <InviteCodePanel
-            code={settings.inviteCode}
-            seatsLeft={Math.max(0, MAX_USERS - voters)}
-          />
-          <PeoplePanel people={people} categoryCount={categories.length} />
-        </aside>
+        <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-12">
+          <section aria-labelledby="categorias">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 id="categorias" className="text-[32px] leading-none font-extrabold uppercase">
+                Categorías
+              </h2>
+              <Link href="/creacion/categorias/nueva" className="btn btn-primary">
+                <Plus size={18} strokeWidth={2.5} aria-hidden />
+                Nueva categoría
+              </Link>
+            </div>
+
+            {categories.length === 0 ? (
+              <div className="panel mt-6 px-6 py-14 text-center">
+                <h3 className="text-[24px] font-extrabold uppercase">
+                  Crea la primera categoría
+                </h3>
+                <p className="mx-auto mt-3 max-w-[46ch] text-fg-mute">
+                  Ponle título, una foto de portada y añade a todos los
+                  nominados con su foto y lo que hicieron.
+                </p>
+              </div>
+            ) : (
+              <ol className="panel mt-6 divide-y divide-slate px-4 sm:px-6">
+                {categories.map((c, i) => (
+                  <li key={c.id} className="flex items-center gap-4 py-5">
+                    <span className="award-media relative block size-16 shrink-0 overflow-hidden rounded-sm sm:size-20">
+                      <AwardImage
+                        src={c.thumbnailId ? imageUrl(c.thumbnailId) : null}
+                        name={c.title}
+                      />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        href={`/creacion/categorias/${c.id}`}
+                        className="block truncate text-[20px] leading-tight font-extrabold text-fg uppercase hover:text-primary"
+                      >
+                        {c.title}
+                      </Link>
+                      <p className="mt-1 text-[15px] text-fg-mute">
+                        {plural(c.nomineeCount, "nominado", "nominados")}. Han
+                        votado {c.voteCount} de {voters}.
+                      </p>
+                      <div className="mt-2.5 h-1.5 max-w-[260px] overflow-hidden rounded-full bg-slate">
+                        <div
+                          className="h-full origin-left rounded-full bg-primary"
+                          style={{
+                            transform: `scaleX(${voters ? c.voteCount / voters : 0})`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <CategoryRowActions
+                      id={c.id}
+                      title={c.title}
+                      isFirst={i === 0}
+                      isLast={i === categories.length - 1}
+                      hasVotes={c.voteCount > 0}
+                    />
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          <aside className="space-y-5">
+            <PresentationPanel
+              unlocked={settings.presentationUnlocked}
+              votingClosed={isVotingClosed(settings)}
+            />
+            <SettingsPanel
+              eventName={settings.eventName}
+              closesAt={settings.closesAt?.toISOString() ?? null}
+            />
+            <InviteCodePanel
+              code={settings.inviteCode}
+              seatsLeft={Math.max(0, MAX_USERS - voters)}
+            />
+            <PeoplePanel people={people} categoryCount={categories.length} />
+          </aside>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

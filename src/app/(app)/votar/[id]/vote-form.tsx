@@ -1,13 +1,18 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, LoaderCircle } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { castVote } from "@/app/actions/vote";
-import { initials } from "@/lib/format";
+import { AwardImage } from "@/components/award-image";
 import { imageUrl, type NomineeView } from "@/lib/types";
 
+/**
+ * Rejilla de nominados. Se vota tocando la tarjeta: el voto se guarda al
+ * momento y se puede cambiar tocando otra mientras la votación siga abierta.
+ */
 export function VoteForm({
   categoryId,
   nominees,
@@ -23,166 +28,124 @@ export function VoteForm({
   isAdmin: boolean;
   nextId: string | null;
 }) {
-  const [selected, setSelected] = useState(savedNomineeId);
-  const [saved, setSaved] = useState(savedNomineeId);
-  const [pending, startTransition] = useTransition();
-
+  const router = useRouter();
+  const [picked, setPicked] = useState(savedNomineeId);
+  const [sending, setSending] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
   const locked = closed || isAdmin;
-  const selectedNominee = nominees.find((n) => n.id === selected);
-  const savedNominee = nominees.find((n) => n.id === saved);
-  const dirty = selected !== null && selected !== saved;
 
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (!selectedNominee || !dirty || locked) return;
-    const nominee = selectedNominee;
+  function vote(nominee: NomineeView) {
+    if (locked || sending || nominee.id === picked) return;
+    const previous = picked;
+    const changed = previous !== null;
+    setPicked(nominee.id);
+    setSending(nominee.id);
     startTransition(async () => {
       const result = await castVote(categoryId, nominee.id);
-      if (result.ok) {
-        setSaved(nominee.id);
-        toast.success(`Voto guardado para ${nominee.name}`);
-      } else {
+      setSending(null);
+      if (!result.ok) {
+        setPicked(previous);
         toast.error(result.error);
+        return;
       }
+      toast.success(
+        changed ? `Voto cambiado a ${nominee.name}` : `Has votado a ${nominee.name}`,
+        nextId && nextId !== categoryId
+          ? {
+              action: {
+                label: "Siguiente",
+                onClick: () => router.push(`/votar/${nextId}`),
+              },
+            }
+          : undefined,
+      );
     });
   }
 
-  let status: React.ReactNode;
-  let action: React.ReactNode = null;
-
+  let hint: React.ReactNode;
   if (isAdmin) {
-    status = "Vista de votante: el admin no vota.";
-    action = (
-      <Link href={`/creacion/categorias/${categoryId}`} className="btn btn-secondary">
-        Editar categoría
-      </Link>
+    hint = (
+      <>
+        <span>Vista de votante: el admin no vota.</span>
+        <Link href={`/creacion/categorias/${categoryId}`} className="btn btn-secondary btn-sm">
+          Editar categoría
+        </Link>
+      </>
     );
   } else if (closed) {
-    status = savedNominee
-      ? <>Votaste a <b className="text-ink">{savedNominee.name}</b>.</>
-      : "No llegaste a votar en esta categoría.";
-    action = (
-      <Link href="/votar" className="btn btn-secondary">
-        Ver todas
-      </Link>
-    );
-  } else if (dirty && selectedNominee) {
-    status = savedNominee ? (
-      <>
-        Cambiar tu voto a <b className="text-ink">{selectedNominee.name}</b>
-      </>
-    ) : (
-      <>
-        Vas a votar a <b className="text-ink">{selectedNominee.name}</b>
-      </>
-    );
-    action = (
-      <button type="submit" className="btn btn-primary btn-lg" disabled={pending}>
-        {pending ? "Guardando…" : savedNominee ? "Cambiar voto" : "Votar"}
-      </button>
-    );
-  } else if (savedNominee) {
-    status = (
-      <span className="inline-flex items-center gap-2">
-        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-success-pale text-success-deep">
-          <Check size={14} strokeWidth={3} aria-hidden />
-        </span>
-        <span className="truncate">
-          Tu voto: <b className="text-ink">{savedNominee.name}</b>
-        </span>
-      </span>
-    );
-    action = nextId ? (
-      <Link href={`/votar/${nextId}`} className="btn btn-dark btn-lg">
-        Siguiente categoría
-      </Link>
-    ) : (
-      <Link href="/votar" className="btn btn-dark btn-lg">
-        Ver todas
-      </Link>
-    );
+    const saved = nominees.find((n) => n.id === picked);
+    hint = saved ? `Votaste a ${saved.name}.` : "No llegaste a votar en esta categoría.";
   } else {
-    status = "Toca a un nominado para elegirlo.";
-    action = (
-      <button type="submit" className="btn btn-primary btn-lg" disabled>
-        Votar
-      </button>
-    );
+    hint = picked
+      ? "Tu voto está guardado. Toca otra tarjeta para cambiarlo."
+      : "Toca la tarjeta de tu favorito para votarle.";
   }
 
   return (
-    <form onSubmit={submit}>
-      <fieldset disabled={locked}>
-        <legend className="sr-only">Nominados</legend>
-        <div className="grid grid-cols-2 gap-x-2 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 lg:grid-cols-4 xl:grid-cols-5">
-          {nominees.map((n) => {
-            const isSelected = n.id === selected;
-            return (
-              <label
-                key={n.id}
-                className={`vote-card group block ${locked ? "" : "cursor-pointer"}`}
-                data-selected={isSelected || undefined}
-              >
-                <input
-                  type="radio"
-                  name="nominee"
-                  value={n.id}
-                  checked={isSelected}
-                  onChange={() => setSelected(n.id)}
-                  className="sr-only"
-                />
-                <span className="vote-media relative block">
-                  <span className="relative block aspect-[4/5] overflow-hidden rounded-md bg-surface-card">
-                    {n.imageId ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={imageUrl(n.imageId)}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className="size-full object-cover"
-                      />
-                    ) : (
-                      <span className="grid size-full place-items-center font-condensed text-[56px] font-extrabold text-stone">
-                        {initials(n.name)}
-                      </span>
-                    )}
-                    {!locked && (
-                      <span className="absolute inset-0 bg-ink/0 transition-colors duration-150 group-hover:bg-ink/10" />
-                    )}
-                  </span>
-                  <span className="vote-ring" aria-hidden />
-                  <span className="vote-check" aria-hidden>
-                    <Check size={18} strokeWidth={3} />
-                  </span>
-                </span>
-                <span className="block px-1 pt-3">
-                  <span className="block text-heading-md text-ink">{n.name}</span>
-                  {n.achievement && (
-                    <span className="mt-1 block text-body-sm whitespace-pre-line text-mute">
-                      {n.achievement}
-                    </span>
-                  )}
-                  {saved === n.id && (
-                    <span className="chip mt-2 bg-success-pale text-success-deep">
-                      Tu voto actual
-                    </span>
-                  )}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
+    <section aria-label="Nominados">
+      <p
+        className="mb-8 flex flex-wrap items-center gap-4 text-[16px] text-fg-mute md:mb-10 md:text-[18px]"
+        aria-live="polite"
+      >
+        {hint}
+      </p>
 
-      <div className="sticky bottom-0 z-30 -mx-4 mt-10 border-t border-hairline-soft bg-canvas/95 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6">
-        <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 text-[15px] sm:text-[16px]" aria-live="polite">
-            {status}
-          </p>
-          <div className="shrink-0">{action}</div>
-        </div>
-      </div>
-    </form>
+      <ul className="grid grid-cols-2 gap-x-3 gap-y-10 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 lg:gap-x-10 lg:gap-y-14">
+        {nominees.map((n, i) => {
+          const isPicked = n.id === picked;
+          const state = isPicked ? "picked" : closed ? "closed" : "idle";
+          const isSending = sending === n.id;
+
+          let bar: React.ReactNode;
+          if (isSending) {
+            bar = (
+              <>
+                <LoaderCircle size={18} className="animate-spin" aria-hidden />
+                Guardando
+              </>
+            );
+          } else if (isPicked) {
+            bar = (
+              <>
+                <Check size={18} strokeWidth={3} aria-hidden />
+                Tu voto
+              </>
+            );
+          } else if (closed) {
+            bar = "Votación cerrada";
+          } else if (isAdmin) {
+            bar = "Nominado";
+          } else {
+            bar = "Votar";
+          }
+
+          return (
+            <li key={n.id} className="award-card" data-state={state}>
+              <button
+                type="button"
+                className="award-frame"
+                onClick={() => vote(n)}
+                disabled={locked || sending !== null}
+                aria-pressed={isPicked}
+                aria-label={isPicked ? `Tu voto: ${n.name}` : `Votar a ${n.name}`}
+              >
+                <span className="award-media block">
+                  <AwardImage
+                    src={n.imageId ? imageUrl(n.imageId) : null}
+                    name={n.name}
+                    eager={i < 4}
+                  />
+                </span>
+                <span className="award-bar">{bar}</span>
+              </button>
+              <h2 className="award-title">{n.name}</h2>
+              {n.achievement && (
+                <p className="award-sub whitespace-pre-line">{n.achievement}</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

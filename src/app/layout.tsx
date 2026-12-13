@@ -1,12 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque } from "next/font/google";
+import { DM_Serif_Display, Outfit } from "next/font/google";
 import { Toaster } from "sonner";
 import "./globals.css";
 
-const bricolage = Bricolage_Grotesque({
-  variable: "--font-bricolage",
+// Sustitutos libres de las fuentes del diseño de referencia (con licencia propia).
+const outfit = Outfit({
+  variable: "--font-outfit",
   subsets: ["latin"],
-  axes: ["opsz", "wdth"],
+});
+
+const serif = DM_Serif_Display({
+  variable: "--font-serif-display",
+  subsets: ["latin"],
+  weight: "400",
 });
 
 export const metadata: Metadata = {
@@ -16,23 +22,28 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#ffffff",
+  themeColor: "#0a1011",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="es" className={`${bricolage.variable} h-full`}>
+    <html lang="es" className={`${outfit.variable} ${serif.variable} h-full`}>
       <body className="flex min-h-full flex-col">
         {children}
         <Toaster
+          theme="dark"
           position="bottom-center"
           toastOptions={{
             style: {
               fontFamily: "var(--font-sans)",
-              borderRadius: "16px",
-              fontSize: "14px",
+              borderRadius: "8px",
+              fontSize: "15px",
+              background: "#1f2425",
+              border: "1px solid #283f43",
+              color: "#ffffff",
             },
           }}
         />

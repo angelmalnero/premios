@@ -1,6 +1,5 @@
 "use client";
 
-import { Clock } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
 const TICK = 30_000;
@@ -27,23 +26,19 @@ export function timeLeft(ms: number) {
   return `${mins} min`;
 }
 
+/** Texto del cierre para la banda naranja ("Cierra en 2 d 4 h"). */
 export function Countdown({ closesAt }: { closesAt: string | null }) {
   const now = useNow();
 
-  if (!closesAt) return null;
+  if (!closesAt) return <span>Votación abierta</span>;
 
   const remaining = now === null ? Infinity : Date.parse(closesAt) - now;
-  const closed = remaining <= 0;
 
   return (
-    <span
-      className={`chip tabular ${closed ? "bg-ink text-canvas" : ""}`}
-      suppressHydrationWarning
-    >
-      <Clock size={14} strokeWidth={2.25} aria-hidden />
+    <span className="tabular" suppressHydrationWarning>
       {now === null
         ? "Votación abierta"
-        : closed
+        : remaining <= 0
           ? "Votación cerrada"
           : `Cierra en ${timeLeft(remaining)}`}
     </span>

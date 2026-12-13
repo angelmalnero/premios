@@ -1,7 +1,10 @@
 import { Check } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AvatarStack } from "@/components/avatar";
+import { AwardImage } from "@/components/award-image";
+import { BrandMark } from "@/components/brand-mark";
+import { Countdown } from "@/components/countdown";
+import { SubBand, VoteCounter } from "@/components/sub-band";
 import { requireUser } from "@/lib/auth";
 import { getSettings, getVotingOverview, isVotingClosed } from "@/lib/data";
 import { formatDateTime, plural } from "@/lib/format";
@@ -30,8 +33,8 @@ export default async function VotePage() {
     intro =
       "Tú no votas en esta edición. Para crear o cambiar categorías, ve a Creación.";
   } else if (closed) {
-    title = "La votación está cerrada";
-    intro = `Votaste en ${voted} de ${plural(cats.length, "categoría", "categorías")}. Los ganadores se descubren en la presentación.`;
+    title = "Votación cerrada";
+    intro = `Votaste en ${voted} de ${plural(cats.length, "categoría", "categorías")}. Los ganadores se descubren en la gala.`;
   } else if (cats.length > 0 && voted === cats.length) {
     title = "Ya has votado en todo";
     intro = `Puedes cambiar cualquier voto ${deadline}. Los ganadores se descubren en la gala.`;
@@ -41,106 +44,118 @@ export default async function VotePage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 pb-16 sm:px-6">
-      <section className="max-w-[760px] py-10 sm:py-14">
-        <h1 className="font-condensed text-[clamp(44px,7vw,70px)] leading-[0.98] font-bold tracking-[-1.2px]">
-          {title}
-        </h1>
-        <p className="mt-4 max-w-[58ch] text-[18px] leading-snug">{intro}</p>
+    <>
+      <SubBand
+        left={
+          isAdmin ? (
+            <span>Vista de votante</span>
+          ) : (
+            <Countdown closesAt={settings.closesAt?.toISOString() ?? null} />
+          )
+        }
+        right={
+          isAdmin ? (
+            <span>{plural(cats.length, "categoría", "categorías")}</span>
+          ) : (
+            <VoteCounter done={voted} total={cats.length} />
+          )
+        }
+      />
 
-        {!isAdmin && cats.length > 0 && (
-          <div className="mt-8 max-w-[420px]">
-            <div className="flex justify-between text-[14px] font-semibold text-ink">
-              <span>
-                Has votado en {voted} de {cats.length}
-              </span>
-              {voted === cats.length && (
-                <span className="text-success-deep">Completo</span>
-              )}
-            </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-hairline-soft">
-              <div
-                className="h-full origin-left rounded-full bg-ink transition-transform duration-300 ease-(--ease-out)"
-                style={{ transform: `scaleX(${voted / cats.length})` }}
-              />
-            </div>
-          </div>
-        )}
-      </section>
-
-      {cats.length === 0 ? (
-        <div className="rounded-lg bg-surface-card px-6 py-16 text-center">
-          <h2 className="text-heading-lg">Todavía no hay categorías</h2>
-          <p className="mx-auto mt-2 max-w-[44ch] text-mute">
-            {isAdmin
-              ? "Crea la primera en Creación y aparecerá aquí."
-              : "Cuando el admin publique la primera, aparecerá aquí."}
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
+        <section className="max-w-[900px] pt-12 pb-10 md:pt-20 md:pb-14">
+          <h1 className="title-serif text-[clamp(40px,7vw,75px)] leading-[1.05]">
+            {title}
+          </h1>
+          <p className="mt-5 text-[18px] leading-snug text-fg md:text-[20px]">
+            {intro}
           </p>
-          {isAdmin && (
-            <Link
-              href="/creacion/categorias/nueva"
-              className="btn btn-primary mt-6"
-            >
-              Crear categoría
-            </Link>
-          )}
-        </div>
-      ) : (
-        <ul className="columns-2 gap-2 sm:columns-3 sm:gap-4 lg:columns-4 2xl:columns-5">
-          {cats.map((c) => (
-            <CategoryCard key={c.id} category={c} />
-          ))}
-        </ul>
-      )}
-    </div>
+        </section>
+      </div>
+
+      <div className="tagline-band" aria-hidden>
+        <p className="mx-auto flex max-w-[1440px] items-center justify-center gap-6 px-4 py-5 text-center text-[13px] font-medium tracking-[0.3em] text-fg uppercase sm:text-[16px] md:py-7 md:text-[20px]">
+          <span>Un voto por categoría</span>
+          <BrandMark size={28} tone="primary" />
+          <span className="hidden sm:inline">Ganadores en la gala</span>
+        </p>
+      </div>
+
+      <div className="mx-auto max-w-[1440px] px-4 pt-14 sm:px-6 md:px-[72px] md:pt-20">
+        {cats.length === 0 ? (
+          <div className="panel px-6 py-16 text-center">
+            <h2 className="text-[24px] font-extrabold uppercase">
+              Todavía no hay categorías
+            </h2>
+            <p className="mx-auto mt-3 max-w-[44ch] text-fg-mute">
+              {isAdmin
+                ? "Crea la primera en Creación y aparecerá aquí."
+                : "Cuando se publique la primera, aparecerá aquí."}
+            </p>
+            {isAdmin && (
+              <Link href="/creacion/categorias/nueva" className="btn btn-primary mt-7">
+                Crear categoría
+              </Link>
+            )}
+          </div>
+        ) : (
+          <ul className="grid grid-cols-2 gap-x-3 gap-y-10 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 lg:gap-x-10 lg:gap-y-14">
+            {cats.map((c, i) => (
+              <CategoryCard key={c.id} category={c} closed={closed} eager={i < 4} />
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
   );
 }
 
-function CategoryCard({ category: c }: { category: CategoryCardView }) {
+function CategoryCard({
+  category: c,
+  closed,
+  eager,
+}: {
+  category: CategoryCardView;
+  closed: boolean;
+  eager: boolean;
+}) {
   const votedFor = c.nominees.find((n) => n.id === c.votedNomineeId);
+  const state = votedFor ? "picked" : closed ? "closed" : "idle";
+  const label = votedFor
+    ? `${c.title}, ya votado`
+    : closed
+      ? `${c.title}, votación cerrada`
+      : `Votar en ${c.title}`;
 
   return (
-    <li className="mb-2 break-inside-avoid sm:mb-4">
-      <Link href={`/votar/${c.id}`} className="group block rounded-md">
-        <div className="relative overflow-hidden rounded-md bg-surface-card">
-          {c.thumbnailId ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={imageUrl(c.thumbnailId)}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="block h-auto w-full"
-            />
-          ) : (
-            <div className="flex aspect-[4/5] items-end p-4">
-              <span className="font-condensed text-[clamp(28px,4vw,44px)] leading-[0.9] font-extrabold tracking-[-0.02em] text-ink">
-                {c.title}
-              </span>
-            </div>
-          )}
-          <span className="absolute inset-0 bg-ink/0 transition-colors duration-150 group-hover:bg-ink/10" />
-          {votedFor && (
-            <span className="chip absolute top-3 left-3 bg-success-pale text-success-deep">
-              <Check size={14} strokeWidth={3} aria-hidden />
+    <li className="award-card" data-state={state}>
+      <Link href={`/votar/${c.id}`} className="award-frame" aria-label={label}>
+        <span className="award-media block">
+          <AwardImage
+            src={c.thumbnailId ? imageUrl(c.thumbnailId) : null}
+            name={c.title}
+            eager={eager}
+          />
+        </span>
+        <span className="award-bar">
+          {votedFor ? (
+            <>
+              <Check size={18} strokeWidth={3} aria-hidden />
               Votado
-            </span>
+            </>
+          ) : closed ? (
+            "Votación cerrada"
+          ) : (
+            "Votar"
           )}
-        </div>
-
-        <div className="px-1 pt-2.5 pb-1">
-          <h2 className="text-heading-md">{c.title}</h2>
-          <p className="mt-1.5 flex items-center gap-2 text-body-sm text-mute">
-            <AvatarStack people={c.nominees} />
-            {plural(c.nominees.length, "nominado", "nominados")}
-          </p>
-          {votedFor && (
-            <p className="mt-1 text-body-sm text-mute">
-              Tu voto: <span className="font-semibold text-ink">{votedFor.name}</span>
-            </p>
-          )}
-        </div>
+        </span>
       </Link>
+      <h2 className="award-title">{c.title}</h2>
+      <p className="award-sub">
+        {votedFor
+          ? `Tu voto: ${votedFor.name}`
+          : plural(c.nominees.length, "nominado", "nominados")}
+      </p>
     </li>
   );
 }

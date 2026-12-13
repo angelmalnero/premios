@@ -1,86 +1,87 @@
 @import "tailwindcss";
 
-/* Tokens del sistema de diseño (tokens.json / theme.css). */
+/*
+ * Sistema visual: noche verde azulada, acento naranja, títulos serif en
+ * mayúsculas y etiquetas en sans geométrica. Colores, radios y sombras
+ * salen de los tokens del paquete de diseño (tokens/variables.css).
+ * Desviaciones documentadas: --color-error (no hay token de error) y
+ * --shadow-glow-primary (el resplandor naranja de las capturas).
+ */
 @theme {
-  --color-primary: #e60023;
-  --color-on-primary: #ffffff;
-  --color-primary-pressed: #cc001f;
-  --color-ink: #000000;
-  --color-ink-soft: #211922;
-  --color-body: #33332e;
-  --color-charcoal: #262622;
-  --color-mute: #62625b;
-  --color-ash: #91918c;
-  --color-stone: #c8c8c1;
-  --color-hairline: #dadad3;
-  --color-hairline-soft: #e5e5e0;
-  --color-secondary-bg: #e5e5e0;
-  --color-secondary-pressed: #c8c8c1;
-  --color-canvas: #ffffff;
-  --color-surface-soft: #fbfbf9;
-  --color-surface-card: #f6f6f3;
-  --color-surface-dark: #262622;
-  --color-on-dark: #ffffff;
-  --color-on-dark-mute: rgba(255, 255, 255, 0.7);
-  --color-focus-outer: #435ee5;
-  --color-success-deep: #103c25;
-  --color-success-pale: #c7f0da;
-  --color-error: #9e0a0a;
+  --color-bg: #0a1011;
+  --color-surface: #141f21;
+  --color-surface-deep: #072533;
+  --color-elevated: #1f2425f3;
+  --color-slate: #283f43;
+  --color-teal: #639da7;
+  --color-primary: #f2a366;
+  --color-primary-strong: #ff9f59;
+  --color-on-primary: #141f21;
+  --color-fg: #ffffff;
+  --color-fg-mute: #ffffffcc;
+  --color-fg-faint: #ffffff38;
+  --color-focus: #3b9eff;
+  --color-error: #ff8a7a;
 
-  --font-sans: var(--font-bricolage), system-ui, sans-serif;
+  --font-sans: var(--font-outfit), system-ui, sans-serif;
+  --font-serif: var(--font-serif-display), Georgia, serif;
 
-  --text-display-xl: 70px;
-  --text-display-xl--line-height: 1.02;
-  --text-display-xl--letter-spacing: -1.2px;
-  --text-display-xl--font-weight: 700;
-  --text-display-lg: 44px;
-  --text-display-lg--line-height: 1.05;
-  --text-display-lg--letter-spacing: -0.8px;
-  --text-display-lg--font-weight: 700;
-  --text-heading-xl: 28px;
-  --text-heading-xl--line-height: 1.2;
-  --text-heading-xl--letter-spacing: -0.6px;
-  --text-heading-xl--font-weight: 700;
-  --text-heading-lg: 22px;
-  --text-heading-lg--line-height: 1.25;
-  --text-heading-lg--font-weight: 600;
-  --text-heading-md: 18px;
-  --text-heading-md--line-height: 1.3;
-  --text-heading-md--font-weight: 600;
-  --text-body-md: 16px;
-  --text-body-md--line-height: 1.45;
-  --text-body-sm: 14px;
-  --text-body-sm--line-height: 1.4;
-  --text-caption: 12px;
+  --text-display: 75px;
+  --text-display--line-height: 1.1;
+  --text-display-sm: 64.5px;
+  --text-display-sm--line-height: 1.1;
+  --text-lead: 36px;
+  --text-lead--line-height: 1.1;
+  --text-h1: 32px;
+  --text-h1--line-height: 1.2;
+  --text-h2: 24px;
+  --text-h2--line-height: 1.1;
+  --text-caption: 20px;
   --text-caption--line-height: 1.4;
+  --text-label: 18px;
+  --text-label--line-height: 1.2;
+  --text-body: 16px;
+  --text-body--line-height: 1.45;
 
-  --radius-sm: 8px;
-  --radius-md: 16px;
-  --radius-lg: 32px;
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-input: 5px;
+  --radius-md: 8px;
+
+  --shadow-glow: 0 0 50px 0 rgb(59 94 100 / 0.7);
+  --shadow-glow-primary: 0 0 50px 0 rgb(242 163 102 / 0.55);
+  --shadow-float: 0 4px 20px 0 rgb(0 0 0 / 0.7);
+  --shadow-lift: 0 12px 40px 0 rgb(0 0 0 / 0.35);
+  --shadow-soft: 0 2px 8px 0 rgb(0 0 0 / 0.35);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
   html {
-    background: var(--color-canvas);
-    color: var(--color-body);
+    color-scheme: dark;
+    background: var(--color-bg);
+    color: var(--color-fg-mute);
     -webkit-text-size-adjust: 100%;
   }
 
   body {
     font-family: var(--font-sans);
-    font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* Fondo atmosférico: manchas de verde azulado sobre la noche. */
+    background:
+      radial-gradient(ellipse 80% 60% at 85% 0%, rgb(7 37 51 / 0.95), transparent 70%),
+      radial-gradient(ellipse 70% 50% at 0% 100%, rgb(40 63 67 / 0.55), transparent 70%),
+      var(--color-bg);
+    background-attachment: fixed;
   }
 
   h1,
   h2,
   h3 {
-    color: var(--color-ink);
+    color: var(--color-fg);
     text-wrap: balance;
   }
 
@@ -89,23 +90,32 @@
   }
 
   :focus-visible {
-    outline: 3px solid var(--color-focus-outer);
+    outline: 3px solid var(--color-focus);
     outline-offset: 2px;
   }
 
   ::selection {
-    background: rgb(230 0 35 / 0.15);
-    color: var(--color-ink);
+    background: rgb(242 163 102 / 0.35);
+    color: var(--color-fg);
   }
-}
-
-/* Ancho condensado de Bricolage para títulos tipo cartel. */
-@utility font-condensed {
-  font-variation-settings: "wdth" 75;
 }
 
 @utility tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* Título serif en mayúsculas: la voz de la gala. */
+@utility title-serif {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0;
+}
+
+/* Rótulo sans en mayúsculas con aire (menús, barras, botones). */
+@utility caps {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 
 @layer components {
@@ -116,15 +126,18 @@
     gap: 8px;
     min-height: 44px;
     padding: 0 20px;
-    border-radius: 9999px;
-    font-size: 14px;
+    border-radius: var(--radius-sm);
+    font-size: 16px;
     font-weight: 700;
     line-height: 1;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
     white-space: nowrap;
     cursor: pointer;
     user-select: none;
     transition:
       background-color 150ms ease,
+      border-color 150ms ease,
       color 150ms ease,
       transform 120ms var(--ease-out);
   }
@@ -138,39 +151,39 @@
   .btn-sm {
     min-height: 36px;
     padding: 0 14px;
-    font-size: 12px;
+    font-size: 13px;
   }
   .btn-lg {
     min-height: 52px;
-    padding: 0 26px;
-    font-size: 16px;
+    padding: 0 28px;
+    font-size: 18px;
   }
   .btn-icon {
-    width: 40px;
-    min-height: 40px;
+    width: 44px;
+    min-height: 44px;
     padding: 0;
   }
+  /* Acción principal: naranja con texto oscuro. */
   .btn-primary {
     background: var(--color-primary);
     color: var(--color-on-primary);
   }
-  .btn-primary:active:not(:disabled) {
-    background: var(--color-primary-pressed);
-  }
+  /* Secundario: panel oscuro con borde naranja. */
   .btn-secondary {
-    background: var(--color-secondary-bg);
-    color: var(--color-ink);
+    border: 2px solid var(--color-primary);
+    background: rgb(40 63 67 / 0.9);
+    color: var(--color-primary);
   }
-  .btn-secondary:active:not(:disabled) {
-    background: var(--color-secondary-pressed);
-  }
-  .btn-dark {
-    background: var(--color-ink);
-    color: var(--color-canvas);
+  /* Contorno verde azulado (botones de icono). */
+  .btn-outline {
+    border: 1px solid var(--color-teal);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-fg);
   }
   .btn-ghost {
     background: transparent;
-    color: var(--color-ink);
+    color: var(--color-fg);
   }
   .btn-danger {
     background: transparent;
@@ -179,50 +192,56 @@
 
   @media (hover: hover) and (pointer: fine) {
     .btn-primary:hover:not(:disabled) {
-      background: var(--color-primary-pressed);
+      background: var(--color-primary-strong);
     }
     .btn-secondary:hover:not(:disabled) {
-      background: var(--color-secondary-pressed);
+      background: var(--color-slate);
     }
-    .btn-dark:hover:not(:disabled) {
-      background: var(--color-charcoal);
+    .btn-outline:hover:not(:disabled) {
+      border-color: var(--color-fg);
     }
     .btn-ghost:hover:not(:disabled),
     .btn-danger:hover:not(:disabled) {
-      background: var(--color-secondary-bg);
+      background: rgb(255 255 255 / 0.08);
     }
   }
 
+  /* Campo: blanco sobre la noche, texto oscuro. */
   .field {
     display: block;
     width: 100%;
     min-height: 48px;
-    padding: 12px 16px;
-    border: 2px solid var(--color-hairline);
-    border-radius: var(--radius-md);
-    background: var(--color-canvas);
-    color: var(--color-ink);
+    padding: 12px 14px;
+    border: 2px solid transparent;
+    border-radius: var(--radius-input);
+    background: var(--color-fg);
+    color: var(--color-bg);
     font-size: 16px;
     line-height: 1.4;
     transition: border-color 150ms ease;
   }
   .field::placeholder {
-    color: var(--color-ash);
+    color: #5f6b6d;
   }
   .field:focus {
     outline: none;
-    border-color: var(--color-focus-outer);
+    border-color: var(--color-focus);
   }
   textarea.field {
     resize: vertical;
   }
+  .field[type="datetime-local"] {
+    color-scheme: light;
+  }
 
   .label {
     display: block;
-    margin-bottom: 6px;
-    color: var(--color-ink);
+    margin-bottom: 8px;
+    color: var(--color-fg);
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
   }
 
   .chip {
@@ -231,60 +250,215 @@
     gap: 6px;
     min-height: 32px;
     padding: 0 12px;
-    border-radius: 9999px;
-    background: var(--color-secondary-bg);
-    color: var(--color-ink);
-    font-size: 12px;
-    font-weight: 600;
+    border-radius: var(--radius-sm);
+    background: var(--color-slate);
+    color: var(--color-fg);
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
     white-space: nowrap;
+  }
+
+  .panel {
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
   }
 }
 
-/* Tarjeta de nominado: la selección responde al toque (feedback). */
-.vote-media {
-  transition: transform 120ms var(--ease-out);
+/*
+ * Tarjeta de premio: foto, barra de estado debajo y título en mayúsculas.
+ * Estados con data-state: idle, picked (tu voto), winner, closed, out.
+ * Va en la capa de componentes para que las utilidades puedan ajustarla.
+ */
+@layer components {
+  .award-card {
+    display: flex;
+    flex-direction: column;
+    color: var(--color-fg);
+  }
+  .award-frame {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    transition:
+      box-shadow 300ms var(--ease-out),
+      transform 160ms var(--ease-out);
+  }
+  .award-media {
+    position: relative;
+    aspect-ratio: 1;
+    overflow: hidden;
+    background: var(--color-surface);
+  }
+  /* Brillo de carga mientras llega la foto (1400 ms, lineal). */
+  .award-media::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      100deg,
+      transparent 30%,
+      rgb(255 255 255 / 0.06) 50%,
+      transparent 70%
+    );
+    transform: translateX(-100%);
+    animation: award-shimmer 1400ms linear infinite;
+  }
+  .award-media img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 30%;
+    transition: filter 500ms ease;
+  }
+  .award-bar {
+    display: flex;
+    width: 100%;
+    min-height: 56px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: var(--color-slate);
+    color: var(--color-fg);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.1;
+    text-align: center;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+  /* El marco entero es el enlace o el botón de voto. */
+  a.award-frame,
+  button.award-frame {
+    display: block;
+    width: 100%;
+    text-align: inherit;
+    cursor: pointer;
+  }
+  button.award-frame:disabled {
+    cursor: default;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .award-card[data-state="idle"] a.award-frame:hover .award-bar,
+    .award-card[data-state="idle"] button.award-frame:not(:disabled):hover .award-bar {
+      background: var(--color-primary);
+      color: var(--color-on-primary);
+    }
+  }
+  .award-frame:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+  .award-title {
+    margin-top: 16px;
+    color: var(--color-fg);
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1.05;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+  .award-sub {
+    margin-top: 6px;
+    color: var(--color-fg-mute);
+    font-size: 18px;
+    line-height: 1.35;
+  }
+  @media (max-width: 639px) {
+    .award-bar {
+      min-height: 48px;
+      font-size: 15px;
+    }
+    .award-title {
+      margin-top: 12px;
+      font-size: 18px;
+    }
+    .award-sub {
+      font-size: 15px;
+    }
+  }
+
+  .award-card[data-state="picked"] .award-frame,
+  .award-card[data-state="winner"] .award-frame {
+    box-shadow:
+      0 0 0 3px var(--color-primary),
+      var(--shadow-glow-primary);
+  }
+  .award-card[data-state="picked"] .award-bar,
+  .award-card[data-state="winner"] .award-bar {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+  .award-card[data-state="winner"] .award-frame {
+    transform: translateY(-16px);
+  }
+  .award-card[data-state="closed"] .award-media img,
+  .award-card[data-state="out"] .award-media img {
+    filter: grayscale(1);
+  }
+  .award-card[data-state="closed"] .award-bar,
+  .award-card[data-state="out"] .award-bar {
+    background: var(--color-surface-deep);
+    color: var(--color-teal);
+  }
+  .award-card[data-state="out"] {
+    opacity: 0.55;
+    transition: opacity 500ms ease;
+  }
 }
-.vote-card:active:not(:has(input:disabled)) .vote-media {
-  transform: scale(0.98);
+
+@keyframes award-shimmer {
+  to {
+    transform: translateX(100%);
+  }
 }
-.vote-ring {
-  position: absolute;
-  inset: -6px;
-  border: 3px solid var(--color-primary);
-  border-radius: 22px;
-  opacity: 0;
-  transform: scale(0.97);
-  pointer-events: none;
+
+/*
+ * Escenario cálido (portada, inicio de la gala y ganador): resplandor
+ * naranja que se funde con la noche. El marrón intermedio sale de mezclar
+ * --color-primary con --color-bg.
+ */
+.stage-warm {
+  background:
+    radial-gradient(ellipse 80% 70% at 12% 0%, rgb(242 163 102 / 0.5), transparent 65%),
+    radial-gradient(ellipse 60% 60% at 100% 100%, rgb(255 159 89 / 0.18), transparent 70%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-primary) 24%, var(--color-bg)),
+      var(--color-bg)
+    );
+}
+
+/* Escenario nocturno: el mismo fondo que el resto de la web. */
+.stage-night {
+  background:
+    radial-gradient(ellipse 80% 60% at 85% 0%, rgb(7 37 51 / 0.95), transparent 70%),
+    radial-gradient(ellipse 70% 50% at 0% 100%, rgb(40 63 67 / 0.55), transparent 70%),
+    var(--color-bg);
+}
+
+/* Menú de móvil: baja un poco al abrirse. */
+.mobile-menu {
   transition:
-    opacity 160ms var(--ease-out),
-    transform 160ms var(--ease-out);
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
 }
-.vote-check {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9999px;
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-  opacity: 0;
-  transform: scale(0.9);
-  transition:
-    opacity 160ms var(--ease-out),
-    transform 160ms var(--ease-out);
-}
-.vote-card[data-selected] .vote-ring,
-.vote-card[data-selected] .vote-check {
-  opacity: 1;
-  transform: none;
-}
-.vote-card:has(input:focus-visible) .vote-media {
-  outline: 3px solid var(--color-focus-outer);
-  outline-offset: 10px;
-  border-radius: 16px;
+
+/* Banda de lema entre filetes naranjas. */
+.tagline-band {
+  border-block: 1px solid rgb(242 163 102 / 0.6);
+  background: rgb(20 31 33 / 0.7);
 }
 
 /* Nominado recién añadido en el editor: aparece en su sitio. */
@@ -298,12 +472,21 @@
   }
 }
 
-/* Movimiento reducido: sin desplazamientos, solo cambios de opacidad. */
+/* Movimiento reducido: sin desplazamientos ni brillos en bucle. */
 @media (prefers-reduced-motion: reduce) {
-  .btn:active:not(:disabled),
-  .vote-card:active .vote-media,
-  .vote-ring,
-  .vote-check {
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+  .award-media::before {
+    animation: none;
+    transform: none;
+    background: none;
+  }
+  .award-card[data-state="winner"] .award-frame,
+  .award-frame:active:not(:disabled) {
+    transform: none;
+  }
+  .mobile-menu {
     transform: none;
   }
 }

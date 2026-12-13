@@ -1,14 +1,44 @@
-import { ChevronLeft } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SubBand, VoteCounter } from "@/components/sub-band";
 import { requireUser } from "@/lib/auth";
 import { getCategoryForVoting, getSettings, isVotingClosed } from "@/lib/data";
 import { formatDateTime } from "@/lib/format";
-import { imageUrl } from "@/lib/types";
 import { VoteForm } from "./vote-form";
 
 export const metadata: Metadata = { title: "Votar · Premios" };
+
+function StepLink({
+  id,
+  dir,
+  className = "",
+  children,
+}: {
+  id: string | null;
+  dir: "prev" | "next";
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const label = dir === "prev" ? "Categoría anterior" : "Categoría siguiente";
+  if (!id) {
+    return (
+      <span aria-hidden className={`inline-flex items-center gap-2 opacity-35 ${className}`}>
+        {children}
+      </span>
+    );
+  }
+  return (
+    <Link
+      href={`/votar/${id}`}
+      aria-label={label}
+      className={`inline-flex items-center gap-2 hover:underline hover:underline-offset-4 ${className}`}
+    >
+      {children}
+    </Link>
+  );
+}
 
 export default async function CategoryVotePage({
   params,
@@ -23,53 +53,89 @@ export default async function CategoryVotePage({
   ]);
   if (!data) notFound();
 
-  const { category: c, position, total, nextId } = data;
+  const { category: c, position, total, prevId, nextInOrderId, nextId, votedCount } = data;
   const closed = isVotingClosed(settings);
+  const isAdmin = user.role === "admin";
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 sm:px-6">
-      <Link href="/votar" className="btn btn-ghost btn-sm mt-4 -ml-2 text-[14px]">
-        <ChevronLeft size={18} aria-hidden />
-        Todas las categorías
-      </Link>
+    <>
+      <SubBand
+        left={
+          <>
+            <StepLink id={prevId} dir="prev" className="md:hidden">
+              <ArrowLeft size={18} strokeWidth={2.5} aria-hidden />
+              Ant.
+            </StepLink>
+            <Link href="/votar" className="hidden items-center gap-2 hover:underline hover:underline-offset-4 md:inline-flex">
+              <ArrowLeft size={18} strokeWidth={2.5} aria-hidden />
+              Salir de la categoría
+            </Link>
+          </>
+        }
+        center={
+          <span className="flex items-center gap-8">
+            <StepLink id={prevId} dir="prev" className="hidden md:inline-flex">
+              <ArrowLeft size={18} strokeWidth={2.5} aria-hidden />
+              Anterior
+            </StepLink>
+            <Link href="/votar" className="text-[18px] font-extrabold hover:underline hover:underline-offset-4 md:text-[20px]">
+              Ver todas
+            </Link>
+            <StepLink id={nextInOrderId} dir="next" className="hidden md:inline-flex">
+              Siguiente
+              <ArrowRight size={18} strokeWidth={2.5} aria-hidden />
+            </StepLink>
+          </span>
+        }
+        right={
+          <>
+            <StepLink id={nextInOrderId} dir="next" className="md:hidden">
+              Sig.
+              <ArrowRight size={18} strokeWidth={2.5} aria-hidden />
+            </StepLink>
+            <span className="hidden md:flex">
+              {isAdmin ? (
+                <span>
+                  {position} de {total}
+                </span>
+              ) : (
+                <VoteCounter done={votedCount} total={total} />
+              )}
+            </span>
+          </>
+        }
+      />
 
-      <header className="grid items-end gap-6 pt-4 pb-8 sm:grid-cols-[minmax(0,200px)_1fr] lg:grid-cols-[minmax(0,280px)_1fr] lg:gap-10">
-        {c.thumbnailId && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={imageUrl(c.thumbnailId)}
-            alt=""
-            className="aspect-[4/5] w-40 rounded-lg object-cover sm:w-full"
-          />
-        )}
-        <div className={c.thumbnailId ? "" : "sm:col-span-2"}>
-          <p className="text-[14px] font-semibold text-mute">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
+        <header className="max-w-[960px] pt-12 pb-12 md:pt-16 md:pb-20">
+          <p className="text-[14px] font-bold tracking-[0.06em] text-primary uppercase md:text-[16px]">
             Categoría {position} de {total}
           </p>
-          <h1 className="mt-1 font-condensed text-[clamp(44px,8vw,96px)] leading-[0.92] font-extrabold tracking-[-0.025em]">
+          <h1 className="title-serif mt-3 text-[clamp(40px,7vw,75px)] leading-[1.05]">
             {c.title}
           </h1>
           {c.description && (
-            <p className="mt-4 max-w-[62ch] text-[18px] leading-snug whitespace-pre-line">
+            <p className="mt-5 text-[18px] leading-snug whitespace-pre-line text-fg md:text-[20px]">
               {c.description}
             </p>
           )}
           {closed && settings.closesAt && (
-            <p className="chip mt-5 bg-ink text-canvas">
+            <p className="chip mt-6 bg-surface-deep text-teal">
               La votación se cerró el {formatDateTime(settings.closesAt)}
             </p>
           )}
-        </div>
-      </header>
+        </header>
 
-      <VoteForm
-        categoryId={c.id}
-        nominees={c.nominees}
-        savedNomineeId={c.votedNomineeId}
-        closed={closed}
-        isAdmin={user.role === "admin"}
-        nextId={nextId}
-      />
-    </div>
+        <VoteForm
+          key={c.id}
+          categoryId={c.id}
+          nominees={c.nominees}
+          savedNomineeId={c.votedNomineeId}
+          closed={closed}
+          isAdmin={isAdmin}
+          nextId={nextId}
+        />
+      </div>
+    </>
   );
 }

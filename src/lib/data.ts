@@ -110,6 +110,9 @@ export async function getCategoryForVoting(categoryId: string, userId: string) {
     category: all[index],
     position: index + 1,
     total: all.length,
+    votedCount: all.filter((c) => c.votedNomineeId).length,
+    prevId: all[index - 1]?.id ?? null,
+    nextInOrderId: all[index + 1]?.id ?? null,
     nextId: next?.id ?? null,
   };
 }

@@ -3,14 +3,15 @@ import type { ShowData } from "@/lib/types";
 // Datos inventados para ver la presentación sin votos reales.
 // Las "fotos" son ilustraciones SVG generadas aquí mismo.
 
+// Tonos de la propia paleta de la web, para que el ejemplo encaje.
 const PALETTE = [
-  { bg: "#c7f0da", fg: "#103c25" },
-  { bg: "#262622", fg: "#ffffff" },
-  { bg: "#6845ab", fg: "#ffffff" },
-  { bg: "#e5e5e0", fg: "#262622" },
-  { bg: "#435ee5", fg: "#ffffff" },
-  { bg: "#7e238b", fg: "#ffffff" },
-  { bg: "#f6f6f3", fg: "#62625b" },
+  { bg: "#f2a366", fg: "#141f21" },
+  { bg: "#283f43", fg: "#ffffff" },
+  { bg: "#072533", fg: "#f2a366" },
+  { bg: "#639da7", fg: "#0a1011" },
+  { bg: "#141f21", fg: "#639da7" },
+  { bg: "#ff9f59", fg: "#0a1011" },
+  { bg: "#1f2425", fg: "#ffffff" },
 ];
 
 function svgUrl(svg: string) {
@@ -25,11 +26,11 @@ function portrait(name: string, i: number) {
     .join("")
     .slice(0, 2);
   return svgUrl(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">` +
-      `<rect width="400" height="500" fill="${bg}"/>` +
-      `<circle cx="200" cy="190" r="92" fill="${fg}" opacity=".16"/>` +
-      `<path d="M40 500c0-110 72-180 160-180s160 70 160 180z" fill="${fg}" opacity=".16"/>` +
-      `<text x="200" y="222" font-family="system-ui,sans-serif" font-size="92" font-weight="800" fill="${fg}" text-anchor="middle">${letters}</text>` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">` +
+      `<rect width="400" height="400" fill="${bg}"/>` +
+      `<circle cx="200" cy="170" r="92" fill="${fg}" opacity=".16"/>` +
+      `<path d="M40 400c0-90 72-140 160-140s160 50 160 140z" fill="${fg}" opacity=".16"/>` +
+      `<text x="200" y="202" font-family="system-ui,sans-serif" font-size="92" font-weight="800" fill="${fg}" text-anchor="middle">${letters}</text>` +
       `</svg>`,
   );
 }
@@ -37,11 +38,11 @@ function portrait(name: string, i: number) {
 function poster(i: number) {
   const { bg, fg } = PALETTE[(i + 2) % PALETTE.length];
   return svgUrl(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">` +
-      `<rect width="400" height="500" fill="${bg}"/>` +
-      `<circle cx="300" cy="120" r="150" fill="${fg}" opacity=".14"/>` +
-      `<circle cx="90" cy="400" r="120" fill="${fg}" opacity=".1"/>` +
-      `<path d="M200 150l22 45 50 7-36 35 9 50-45-24-45 24 9-50-36-35 50-7z" fill="${fg}" opacity=".85"/>` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">` +
+      `<rect width="400" height="400" fill="${bg}"/>` +
+      `<circle cx="300" cy="100" r="150" fill="${fg}" opacity=".14"/>` +
+      `<circle cx="90" cy="340" r="120" fill="${fg}" opacity=".1"/>` +
+      `<path d="M200 125l22 45 50 7-36 35 9 50-45-24-45 24 9-50-36-35 50-7z" fill="${fg}" opacity=".85"/>` +
       `</svg>`,
   );
 }

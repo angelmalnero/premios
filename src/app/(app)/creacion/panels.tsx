@@ -37,19 +37,21 @@ async function copy(text: string, message: string) {
 function Panel({
   title,
   children,
-  dark = false,
+  highlight = false,
 }: {
   title: string;
   children: React.ReactNode;
-  dark?: boolean;
+  highlight?: boolean;
 }) {
   return (
     <section
-      className={`rounded-lg p-5 sm:p-6 ${
-        dark ? "bg-surface-dark text-on-dark" : "bg-surface-card"
+      className={`rounded-md p-5 sm:p-6 ${
+        highlight
+          ? "border-2 border-primary bg-surface-deep shadow-glow-primary"
+          : "bg-surface"
       }`}
     >
-      <h2 className={`text-heading-lg ${dark ? "text-on-dark" : ""}`}>{title}</h2>
+      <h2 className="text-[24px] leading-none font-extrabold text-fg uppercase">{title}</h2>
       {children}
     </section>
   );
@@ -90,10 +92,10 @@ export function CategoryRowActions({
   }
 
   return (
-    <div className="flex shrink-0 items-center gap-0.5">
+    <div className="flex shrink-0 items-center gap-1.5">
       <button
         type="button"
-        className="btn btn-ghost btn-icon hidden sm:inline-flex"
+        className="btn btn-outline btn-icon hidden sm:inline-flex"
         onClick={() => move(-1)}
         disabled={pending || isFirst}
         aria-label={`Subir «${title}»`}
@@ -103,7 +105,7 @@ export function CategoryRowActions({
       </button>
       <button
         type="button"
-        className="btn btn-ghost btn-icon hidden sm:inline-flex"
+        className="btn btn-outline btn-icon hidden sm:inline-flex"
         onClick={() => move(1)}
         disabled={pending || isLast}
         aria-label={`Bajar «${title}»`}
@@ -113,7 +115,7 @@ export function CategoryRowActions({
       </button>
       <Link
         href={`/creacion/categorias/${id}`}
-        className="btn btn-ghost btn-icon"
+        className="btn btn-outline btn-icon"
         aria-label={`Editar «${title}»`}
         title="Editar"
       >
@@ -121,7 +123,7 @@ export function CategoryRowActions({
       </Link>
       <button
         type="button"
-        className="btn btn-danger btn-icon"
+        className="btn btn-outline btn-icon text-error"
         onClick={remove}
         disabled={pending}
         aria-label={`Eliminar «${title}»`}
@@ -162,8 +164,8 @@ export function PresentationPanel({
   }
 
   return (
-    <Panel title="Presentación" dark>
-      <p className="mt-2 text-[15px] leading-snug text-on-dark-mute">
+    <Panel title="Presentación" highlight>
+      <p className="mt-3 text-[15px] leading-snug text-fg-mute">
         {unlocked
           ? "Desbloqueada: todo el mundo puede ver a los ganadores."
           : "Bloqueada: solo tú puedes abrirla, como vista previa. Ojo, la vista previa enseña los resultados."}
@@ -177,18 +179,15 @@ export function PresentationPanel({
         >
           {unlocked ? "Volver a bloquear" : "Desbloquear para todos"}
         </button>
-        <Link
-          href="/presentacion"
-          className="btn bg-canvas/10 text-on-dark hover:bg-canvas/20"
-        >
+        <Link href="/presentacion" className="btn btn-outline">
           Abrir presentación
         </Link>
       </div>
-      <p className="mt-4 text-[14px] text-on-dark-mute">
+      <p className="mt-5 text-[14px] text-fg-mute">
         ¿Quieres ver cómo queda sin destripar nada?{" "}
         <Link
           href="/presentacion/ejemplo"
-          className="font-semibold text-on-dark underline underline-offset-4"
+          className="font-bold text-primary underline underline-offset-4"
         >
           Ver ejemplo con datos inventados
         </Link>
@@ -248,13 +247,13 @@ export function SettingsPanel({
             onChange={(e) => setDeadline(e.target.value)}
             aria-describedby="closes-at-hint"
           />
-          <p id="closes-at-hint" className="mt-1.5 text-[13px] text-mute">
+          <p id="closes-at-hint" className="mt-1.5 text-[14px] text-fg-mute">
             Hora de España. Vacío: la votación sigue abierta hasta que pongas
             una fecha.
           </p>
         </div>
         <div className="flex gap-2">
-          <button type="submit" className="btn btn-dark" disabled={pending}>
+          <button type="submit" className="btn btn-secondary" disabled={pending}>
             {pending ? "Guardando…" : "Guardar ajustes"}
           </button>
           {deadline && (
@@ -305,17 +304,17 @@ export function InviteCodePanel({
 
   return (
     <Panel title="Código de invitación">
-      <p className="mt-2 text-[15px] leading-snug text-mute">
+      <p className="mt-3 text-[15px] leading-snug text-fg-mute">
         Compártelo con quien vaya a votar.{" "}
         {seatsLeft > 0
           ? `Quedan ${seatsLeft} de ${MAX_USERS} plazas.`
           : "Las plazas están completas."}
       </p>
-      <p className="mt-4 font-condensed text-[44px] leading-none font-extrabold tracking-[0.06em] text-ink select-all">
+      <p className="mt-5 font-serif text-[48px] leading-none tracking-[0.08em] text-primary select-all">
         {code}
       </p>
       <div className="mt-5 flex flex-wrap gap-2">
-        <button type="button" className="btn btn-dark" onClick={copyInvite}>
+        <button type="button" className="btn btn-primary" onClick={copyInvite}>
           <Copy size={16} aria-hidden />
           Copiar invitación
         </button>
@@ -350,11 +349,11 @@ export function PeoplePanel({
   return (
     <Panel title={`Personas (${people.length} de ${MAX_USERS})`}>
       {people.length === 0 ? (
-        <p className="mt-2 text-[15px] text-mute">
+        <p className="mt-3 text-[15px] text-fg-mute">
           Nadie se ha registrado todavía. Comparte el código de invitación.
         </p>
       ) : (
-        <ul className="mt-3 divide-y divide-hairline">
+        <ul className="mt-3 divide-y divide-slate">
           {people.map((p) => (
             <PersonRow key={p.id} person={p} categoryCount={categoryCount} />
           ))}
@@ -406,21 +405,21 @@ function PersonRow({
   return (
     <li className="py-3">
       <div className="flex items-center gap-3">
-        <Avatar name={person.displayName} imageId={null} size={36} />
+        <Avatar name={person.displayName} size={36} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-semibold text-ink">
+          <p className="truncate text-[16px] font-bold text-fg">
             {person.displayName}
           </p>
-          <p className="truncate text-[13px] text-mute">
+          <p className="truncate text-[14px] text-fg-mute">
             @{person.username}.{" "}
-            <span className={done ? "font-semibold text-success-deep" : ""}>
+            <span className={done ? "font-bold text-primary" : ""}>
               Votó en {person.votesCast} de {categoryCount}
             </span>
           </p>
         </div>
         <button
           type="button"
-          className="btn btn-ghost btn-icon"
+          className="btn btn-outline btn-icon"
           onClick={reset}
           disabled={pending}
           aria-label={`Nueva contraseña para ${person.displayName}`}
@@ -430,7 +429,7 @@ function PersonRow({
         </button>
         <button
           type="button"
-          className="btn btn-danger btn-icon"
+          className="btn btn-outline btn-icon text-error"
           onClick={remove}
           disabled={pending}
           aria-label={`Eliminar a ${person.displayName}`}
@@ -440,10 +439,10 @@ function PersonRow({
         </button>
       </div>
       {tempPassword && (
-        <div className="mt-2 flex items-center justify-between gap-2 rounded-sm bg-canvas px-3 py-2">
-          <p className="text-[13px] text-mute">
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-sm bg-bg px-3 py-2">
+          <p className="text-[14px] text-fg-mute">
             Contraseña nueva:{" "}
-            <b className="text-[15px] tracking-wide text-ink select-all">
+            <b className="text-[16px] tracking-wide text-primary select-all">
               {tempPassword}
             </b>
           </p>
