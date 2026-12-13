@@ -38,12 +38,14 @@ import {
   ENTRANCES,
   type ImageRef,
   isGif,
+  type LiveImage,
   type LoopEffect,
   LOOPS,
   SWATCHES,
   type Transition,
   TRANSITIONS,
 } from "@/lib/design";
+import type { FieldInfo } from "@/lib/design-fields";
 import { align, type EditorAction, patchEls, reorder } from "./editor-state";
 
 export type ImageChooser = (done: (ref: ImageRef, ratio: number) => void) => void;
@@ -55,6 +57,9 @@ type Props = {
   chooseImage: ImageChooser;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** Campos que se rellenan solos (portada, entrada de premio, despedida). */
+  fields: FieldInfo[];
+  liveImages: { name: LiveImage; label: string }[];
 };
 
 const now = () => performance.now();
@@ -437,6 +442,24 @@ function ElementPanel(props: Props & { el: DesignElement }) {
             maxLength={2000}
             onChange={(e) => set({ text: e.target.value }, "text")}
           />
+          {props.fields.length > 0 && (
+            <div>
+              <p className="text-[13px] text-fg-mute">Campos que se rellenan solos</p>
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {props.fields.map((f) => (
+                  <button
+                    key={f.token}
+                    type="button"
+                    title={`Añade {${f.token}}`}
+                    className="rounded-full border border-slate px-2 py-0.5 text-[12px] text-fg hover:bg-slate"
+                    onClick={() => set({ text: `${el.text}${el.text && !el.text.endsWith(" ") ? " " : ""}{${f.token}}` })}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <Segmented
             label="Letra"
             value={el.font}

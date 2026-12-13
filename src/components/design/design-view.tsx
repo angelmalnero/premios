@@ -5,7 +5,7 @@
 // el portátil, en el móvil y en el editor.
 import { Film } from "lucide-react";
 import { motion, type TargetAndTransition, type Transition as MotionTransition } from "motion/react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, use, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EASE_OUT, Embers } from "@/app/(app)/presentacion/stage";
 import {
   CANVAS_H,
@@ -15,13 +15,21 @@ import {
   type DesignBackground,
   type DesignDoc,
   type DesignElement,
+  type DesignFields,
   type Entrance,
+  fillFields,
   imageRefThumb,
   imageRefUrl,
   isGif,
   stepOfElement,
 } from "@/lib/design";
 import { loadSong } from "@/lib/music";
+
+/** Campos que se rellenan solos (portada, entrada de cada premio, despedida). */
+const FieldsContext = createContext<DesignFields | null>(null);
+export const DesignFieldsProvider = FieldsContext.Provider;
+
+const LIVE_LABEL = { image: "Foto del premio", background: "Fondo del premio" } as const;
 
 const FONTS = {
   serif: "var(--font-serif)",
@@ -90,19 +98,21 @@ export function DesignBackdrop({
   live: boolean;
   reduce?: boolean;
 }) {
+  const fields = use(FieldsContext);
   const base = bg.color2
     ? `linear-gradient(${bg.angle}deg, ${bg.color}, ${bg.color2})`
     : bg.color;
+  const url = bg.image ? imageRefUrl(bg.image, fields) : null;
   return (
     <div aria-hidden className="absolute inset-0 overflow-hidden" style={{ background: base }}>
-      {bg.image && (
+      {bg.image && url && (
         <>
           <div
             className="absolute bg-cover bg-center"
             style={{
               // Con desenfoque, la foto se agranda un poco para que no se vean los bordes.
               inset: bg.blur > 0 ? -bg.blur * 2 : 0,
-              backgroundImage: [imageRefUrl(bg.image), imageRefThumb(bg.image)]
+              backgroundImage: [url, imageRefThumb(bg.image)]
                 .filter(Boolean)
                 .map((u) => `url(${u})`)
                 .join(", "),
@@ -271,11 +281,25 @@ export function ElementContent({
   active?: boolean;
   muted?: boolean;
 }) {
+  const fields = use(FieldsContext);
   switch (el.t) {
     case "text":
-      return <div style={textStyle(el)}>{el.text || " "}</div>;
+      return <div style={textStyle(el)}>{fillFields(el.text, fields) || " "}</div>;
     case "image": {
       const thumb = imageRefThumb(el.src);
+      const url = imageRefUrl(el.src, fields);
+      if (!url) {
+        // Foto de la categoría que no tiene: en la gala no sale nada.
+        if (live || el.src.kind !== "live") return null;
+        return (
+          <div
+            className="grid size-full place-items-center border-4 border-dashed border-white/30 bg-[#141f21] text-center text-white/50"
+            style={{ borderRadius: el.radius, fontSize: Math.max(18, Math.min(el.w, el.h) * 0.08) }}
+          >
+            {LIVE_LABEL[el.src.name]}
+          </div>
+        );
+      }
       const polaroid = el.frame === "polaroid";
       return (
         <div
@@ -290,7 +314,7 @@ export function ElementContent({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={imageRefUrl(el.src)}
+            src={url}
             alt=""
             draggable={false}
             decoding="async"
@@ -404,17 +428,22 @@ export function DesignView({
   reduce = false,
   step = Number.POSITIVE_INFINITY,
   muted = true,
+  fields,
 }: {
   doc: DesignDoc;
   live?: boolean;
   reduce?: boolean;
+  /** Campos en vivo; sin ellos, se usan los de quien envuelva (o se ven {así}). */
+  fields?: DesignFields | null;
   /** Clics dados: lo de clics posteriores aún no se ve. */
   step?: number;
   /** Los vídeos no suenan (en los móviles). */
   muted?: boolean;
 }) {
   const steps = clickSteps(doc);
+  const inherited = use(FieldsContext);
   return (
+    <FieldsContext value={fields ?? inherited}>
     <div className="absolute inset-0 overflow-hidden" style={{ width: CANVAS_W, height: CANVAS_H }}>
       <DesignBackdrop bg={doc.bg} live={live} reduce={reduce} />
       {doc.els.map((el) => {
@@ -428,14 +457,23 @@ export function DesignView({
         );
       })}
     </div>
+    </FieldsContext>
   );
 }
 
 /** Miniatura quieta de una diapositiva libre. */
-export function DesignThumb({ doc, className = "" }: { doc: DesignDoc; className?: string }) {
+export function DesignThumb({
+  doc,
+  fields,
+  className = "",
+}: {
+  doc: DesignDoc;
+  fields?: DesignFields | null;
+  className?: string;
+}) {
   return (
     <FitStage className={`aspect-video ${className}`}>
-      <DesignView doc={doc} />
+      <DesignView doc={doc} fields={fields} />
     </FitStage>
   );
 }

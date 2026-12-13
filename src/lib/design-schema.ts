@@ -19,6 +19,7 @@ const num = (min: number, max: number) => z.number().finite().min(min).max(max);
 const imageRef = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("image"), id: z.uuid() }),
   z.object({ kind: z.literal("photo"), id: z.uuid(), thumb: z.uuid() }),
+  z.object({ kind: z.literal("live"), name: z.enum(["image", "background"]) }),
 ]);
 
 const box = {
@@ -130,7 +131,9 @@ export function parseDesign(input: unknown): { ok: true; doc: DesignDoc } | { ok
     return {
       ok: false,
       error:
-        parsed.error.issues[0]?.path[0] === "els" && parsed.error.issues[0]?.code === "too_big"
+        parsed.error.issues[0]?.path.length === 1 &&
+        parsed.error.issues[0]?.path[0] === "els" &&
+        parsed.error.issues[0]?.code === "too_big"
           ? `Caben ${MAX_ELEMENTS} elementos por diapositiva.`
           : "El diseño no es válido. Recarga la página y vuelve a probar.",
     };

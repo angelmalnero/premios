@@ -3,6 +3,15 @@ import { and, asc, count, desc, eq, gt, inArray, isNotNull, ne, sql } from "driz
 import { cache } from "react";
 import type { SessionUser } from "./auth";
 import { getDb, schema } from "./db";
+import type { DesignFields } from "./design";
+import {
+  categoryFields,
+  defaultFixedDesign,
+  FIXED_TITLE,
+  type FixedKey,
+  introFields,
+  outroFields,
+} from "./design-fields";
 import {
   buildSlides,
   porraRevealed,
@@ -26,6 +35,8 @@ import {
   type ShowCategory,
   type ShowData,
   type ShowItem,
+  type GuionItem,
+  type ShowDesigns,
   type ShowSlide,
   type ShowSong,
   type YearMonth,
@@ -37,6 +48,7 @@ const {
   editions,
   galaPresence,
   galaReactions,
+  galaDesigns,
   galaSlides,
   nominees,
   photoPeople,
@@ -582,7 +594,7 @@ export async function getPresentationData({
   lite?: boolean;
 }): Promise<ShowData> {
   const db = await getDb();
-  const [s, cats, extra, counts, [voters], wall, credits, songList] = await Promise.all([
+  const [s, cats, extra, counts, [voters], wall, credits, songList, designs] = await Promise.all([
     getSettings(),
     loadCategoriesWithNominees(),
     loadGalaSlides(),
@@ -599,6 +611,7 @@ export async function getPresentationData({
       .limit(40),
     creditsInfo(),
     readySongs(),
+    loadGalaDesigns(),
   ]);
   const songIds = new Set(songList.map((x) => x.id));
   const playable = (id: string | null) => (id && songIds.has(id) ? id : null);
@@ -658,6 +671,19 @@ export async function getPresentationData({
       credits: playable(s.creditsSongId),
       songs: songList,
     },
+    designs,
+  };
+}
+
+/** Portada, entrada de premio y despedida diseñadas a mano. */
+export async function loadGalaDesigns(): Promise<ShowDesigns> {
+  const db = await getDb();
+  const rows = await db.select({ key: galaDesigns.key, design: galaDesigns.design }).from(galaDesigns);
+  const byKey = new Map(rows.map((r) => [r.key, r.design]));
+  return {
+    intro: byKey.get("intro") ?? null,
+    category: byKey.get("category") ?? null,
+    outro: byKey.get("outro") ?? null,
   };
 }
 
@@ -904,14 +930,16 @@ export async function getGalaEditor() {
     people,
     lobbySongId: s.lobbySongId,
     creditsSongId: s.creditsSongId,
+    designs: await loadGalaDesigns(),
   };
 }
 
 /** Editor de una diapositiva libre: ella y el guion entero (para la columna de miniaturas). */
-export async function getDesignEditor(id: string) {
-  if (!isUuid(id)) return null;
+/** Lo que necesita cualquier editor de diapositivas: el guion entero, vídeos y campos de muestra. */
+async function designEditorContext() {
   const db = await getDb();
-  const [cats, extra, clips] = await Promise.all([
+  const [s, cats, extra, clips, designs, counts, [voters]] = await Promise.all([
+    getSettings(),
     loadCategoriesWithNominees(),
     loadGalaSlides(),
     db
@@ -919,19 +947,126 @@ export async function getDesignEditor(id: string) {
       .from(songs)
       .where(and(eq(songs.kind, "clip"), eq(songs.ready, true)))
       .orderBy(asc(songs.createdAt)),
+    loadGalaDesigns(),
+    tallyVotes(),
+    db.select({ n: sql<number>`count(distinct ${votes.userId})`.mapWith(Number) }).from(votes),
   ]);
-  const slide = extra.find((x) => x.id === id && x.kind === "design" && x.design);
-  if (!slide?.design) return null;
+  const order = galaOrder(cats, extra);
   const byCat = new Map(cats.map((c) => [c.id, c]));
   const bySlide = new Map(extra.map((x) => [x.id, x]));
-  const guion = galaOrder(cats, extra).map((item) => {
+  const nomineeCount = new Map((await loadNomineeCounts()).map((x) => [x.categoryId, x.n]));
+  // Como en la gala: solo cuentan los premios con nominados.
+  const total = order.filter((i) => i.type === "category" && (nomineeCount.get(i.id) ?? 0) > 0).length;
+  let votesTotal = 0;
+  for (const n of counts.tally.values()) votesTotal += n;
+  const totals = { eventName: s.eventName, categories: total, voters: voters?.n ?? 0, votes: votesTotal };
+  const fieldsOf = (c: (typeof cats)[number], index: number) =>
+    categoryFields(
+      {
+        title: c.title,
+        description: c.description,
+        nominees: 0,
+        presenter: c.presenter,
+        image: c.thumbnailId ? imageUrl(c.thumbnailId) : null,
+        background: c.background,
+      },
+      index,
+      total,
+      s.eventName,
+    );
+  let index = 0;
+  const middle: GuionItem[] = order.map((item) => {
     if (item.type === "category") {
-      return { type: "category" as const, id: item.id, title: byCat.get(item.id)!.title, kind: "category", design: null };
+      const c = byCat.get(item.id)!;
+      const count = nomineeCount.get(c.id) ?? 0;
+      const fields = fieldsOf(c, count > 0 ? index++ : index);
+      fields.text.nominados = String(nomineeCount.get(c.id) ?? 0);
+      return {
+        type: "category",
+        id: c.id,
+        title: c.title,
+        kind: "category",
+        design: designs.category,
+        fields,
+        href: "/creacion/gala/especial/category",
+      };
     }
     const x = bySlide.get(item.id)!;
-    return { type: "slide" as const, id: x.id, title: x.title, kind: x.kind, design: x.kind === "design" ? x.design : null };
+    return {
+      type: "slide",
+      id: x.id,
+      title: x.title,
+      kind: x.kind,
+      design: x.kind === "design" ? x.design : null,
+      fields: null,
+      href: x.kind === "design" ? `/creacion/gala/diapositiva/${x.id}` : null,
+    };
   });
+  const guion: GuionItem[] = [
+    {
+      type: "fixed",
+      id: "intro",
+      title: FIXED_TITLE.intro,
+      kind: "intro",
+      design: designs.intro,
+      fields: introFields(totals),
+      href: "/creacion/gala/especial/intro",
+    },
+    ...middle,
+    {
+      type: "fixed",
+      id: "outro",
+      title: FIXED_TITLE.outro,
+      kind: "outro",
+      design: designs.outro,
+      fields: outroFields(totals),
+      href: "/creacion/gala/especial/outro",
+    },
+  ];
+  // Muestra para el editor de la entrada de premio: el primero que haya.
+  const firstCategory = middle.find((x) => x.type === "category");
+  const samples: Record<FixedKey, DesignFields> = {
+    intro: introFields(totals),
+    outro: outroFields(totals),
+    category:
+      firstCategory?.fields ??
+      categoryFields(
+        { title: "Nombre del premio", description: "", nominees: 0, presenter: "", image: null, background: null },
+        0,
+        1,
+        s.eventName,
+      ),
+  };
+  return { guion, clips, designs, samples };
+}
+
+async function loadNomineeCounts() {
+  const db = await getDb();
+  return db
+    .select({ categoryId: nominees.categoryId, n: count() })
+    .from(nominees)
+    .groupBy(nominees.categoryId);
+}
+
+/** Editor de una diapositiva libre: ella y el guion entero (para la columna de miniaturas). */
+export async function getDesignEditor(id: string) {
+  if (!isUuid(id)) return null;
+  const db = await getDb();
+  const [slide] = await db
+    .select({ id: galaSlides.id, title: galaSlides.title, design: galaSlides.design })
+    .from(galaSlides)
+    .where(and(eq(galaSlides.id, id), eq(galaSlides.kind, "design")))
+    .limit(1);
+  if (!slide?.design) return null;
+  const { guion, clips } = await designEditorContext();
   return { id: slide.id, title: slide.title, design: slide.design, guion, clips };
+}
+
+/** Editor de la portada, la entrada de premio o la despedida. Sin diseño, empieza por uno parecido al automático. */
+export async function getFixedDesignEditor(key: FixedKey) {
+  const { guion, clips, designs, samples } = await designEditorContext();
+  const design = designs[key];
+  return { key, design: design ?? defaultFixedDesign(key), exists: design !== null, guion, clips, fields: samples[key] };
 }
 
 /* ───────────── Propuestas ───────────── */

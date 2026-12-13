@@ -24,6 +24,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { QrCode } from "@/components/qr-code";
 import {
   buildSlides,
+  designOf,
   indexOfKey,
   joinNames,
   mergeReveal,
@@ -45,7 +46,8 @@ import {
   type ShowSlide,
 } from "@/lib/types";
 import { DesignView, FitStage } from "@/components/design/design-view";
-import type { Transition } from "@/lib/design";
+import type { DesignDoc, DesignFields, Transition } from "@/lib/design";
+import { categoryFields, introFields, outroFields } from "@/lib/design-fields";
 import { CreditsSlide, Envelope, LobbySlide, YearSlide } from "./extra-slides";
 import {
   Backdrop,
@@ -439,8 +441,7 @@ export function Presentation({
   const onRevealEnd = () => setPhase(2);
 
   // Las diapositivas libres eligen cómo entran.
-  const transition =
-    slide.kind === "custom" && slide.slide.kind === "design" ? (slide.slide.design?.transition ?? "slide") : "slide";
+  const transition = designOf(slide)?.transition ?? "slide";
   const variants = slideVariants(reduce ? "fade" : transition);
 
   const hideControls = idle && mode !== "follow";
@@ -639,6 +640,39 @@ export function Presentation({
   );
 }
 
+/** Diapositiva diseñada en el editor, a pantalla completa. */
+function DesignedSlide({
+  doc,
+  fields,
+  step,
+  mode,
+  sound,
+  demo,
+  reduce,
+}: {
+  doc: DesignDoc;
+  fields?: DesignFields;
+  step: number;
+  mode: PresentationMode;
+  sound: boolean;
+  demo: boolean;
+  reduce: boolean;
+}) {
+  return (
+    <FitStage className="h-full bg-black">
+      <DesignView
+        doc={doc}
+        fields={fields}
+        live
+        reduce={reduce}
+        step={step}
+        // En los móviles, sin sonido; en la pantalla grande, si está activado.
+        muted={mode === "follow" || !sound || demo}
+      />
+    </FitStage>
+  );
+}
+
 /** Cómo entra y sale una diapositiva. */
 function slideVariants(kind: Transition) {
   switch (kind) {
@@ -699,6 +733,35 @@ function SlideView({
   onRevealEnd: () => void;
 }) {
   const total = data.categories.length;
+  // Diseñada a mano: se pinta su diseño, con los campos rellenos.
+  const design = designOf(slide);
+  if (design && slide.kind !== "custom") {
+    const totals = {
+      eventName: data.eventName,
+      categories: total,
+      voters: data.voterCount,
+      votes: data.categories.reduce((sum, c) => sum + c.totalVotes, 0),
+    };
+    const fields =
+      slide.kind === "category"
+        ? categoryFields(
+            {
+              title: slide.category.title,
+              description: slide.category.description,
+              nominees: slide.category.nominees.length,
+              presenter: slide.category.presenter,
+              image: slide.category.image,
+              background: slide.category.background,
+            },
+            slide.index,
+            total,
+            data.eventName,
+          )
+        : slide.kind === "intro"
+          ? introFields(totals)
+          : outroFields(totals);
+    return <DesignedSlide doc={design} fields={fields} step={step} mode={mode} sound={sound} demo={demo} reduce={reduce} />;
+  }
   switch (slide.kind) {
     case "lobby":
       return (
@@ -734,15 +797,7 @@ function SlideView({
       if (slide.slide.kind === "year") return <YearSlide slide={slide.slide} reduce={reduce} />;
       if (slide.slide.kind === "design" && slide.slide.design) {
         return (
-          <FitStage className="h-full bg-black">
-            <DesignView
-              doc={slide.slide.design}
-              live
-              reduce={reduce}
-              step={step}
-              muted={mode === "follow" || !sound || demo}
-            />
-          </FitStage>
+          <DesignedSlide doc={slide.slide.design} step={step} mode={mode} sound={sound} demo={demo} reduce={reduce} />
         );
       }
       if (slide.slide.kind === "award") {

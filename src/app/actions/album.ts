@@ -6,6 +6,7 @@ import { deleteAlbumFiles } from "@/lib/album-storage";
 import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
+import { FIXED_NAME } from "@/lib/design-fields";
 import {
   type ActionResult,
   FOLDER_NAME_MAX,
@@ -14,7 +15,7 @@ import {
   type PhotoReaction,
 } from "@/lib/types";
 
-const { albumFolders, categories, galaSlides, images, nominees, photoPeople, photoReactions, photos, users } = schema;
+const { albumFolders, categories, galaDesigns, galaSlides, images, nominees, photoPeople, photoReactions, photos, users } = schema;
 
 const EXPIRED = {
   ok: false as const,
@@ -71,6 +72,17 @@ export async function deletePhoto(photoId: string): Promise<ActionResult> {
     return {
       ok: false,
       error: `Esta foto sale en la diapositiva «${inSlide.title}» de la gala. Quítala de ahí antes de borrarla.`,
+    };
+  }
+  const [inDesign] = await db
+    .select({ key: galaDesigns.key })
+    .from(galaDesigns)
+    .where(sql`${photoId}::uuid = any(${galaDesigns.photoIds})`)
+    .limit(1);
+  if (inDesign) {
+    return {
+      ok: false,
+      error: `Esta foto sale en ${FIXED_NAME[inDesign.key]} de la gala. Quítala de ahí antes de borrarla.`,
     };
   }
 

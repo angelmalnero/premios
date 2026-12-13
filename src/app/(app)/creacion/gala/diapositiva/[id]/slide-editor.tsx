@@ -26,38 +26,34 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useReducer, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { saveSlideDesign, setGalaOrder } from "@/app/actions/design";
+import { resetFixedDesign, saveFixedDesign, saveSlideDesign, setGalaOrder } from "@/app/actions/design";
 import { AlbumPicker } from "@/components/album-picker";
-import { DesignThumb, DesignView, FitStage } from "@/components/design/design-view";
+import { DesignFieldsProvider, DesignThumb, DesignView, FitStage } from "@/components/design/design-view";
 import {
   clickSteps,
   countdownDefaults,
   type DesignDoc,
   type DesignElement,
+  type DesignFields,
   EMOJIS,
   emojiDefaults,
   type ImageRef,
   imageDefaults,
+  type LiveImage,
   MAX_ELEMENTS,
   newElementId,
   shapeDefaults,
   textDefaults,
   videoDefaults,
 } from "@/lib/design";
+import { FIELDS, FIXED_TITLE, type FixedKey, LIVE_IMAGES } from "@/lib/design-fields";
 import { TEMPLATES } from "@/lib/design-templates";
+import type { GuionItem } from "@/lib/types";
 import { compressImage } from "@/lib/image-client";
 import { EditorCanvas } from "./canvas";
 import { cloneEls, editorReducer, initEditor, patchEls, removeEls } from "./editor-state";
 import { type ImageChooser, Inspector } from "./inspector";
 import { type Clip, MediaDialog } from "./media-dialog";
-
-type GuionItem = {
-  type: "category" | "slide";
-  id: string;
-  title: string;
-  kind: string;
-  design: DesignDoc | null;
-};
 
 const SAVE_DELAY = 800;
 
@@ -67,12 +63,18 @@ export function SlideEditor({
   design,
   guion,
   clips,
+  fixed,
+  fields = null,
 }: {
   id: string;
   title: string;
   design: DesignDoc;
   guion: GuionItem[];
   clips: Clip[];
+  /** Portada, entrada de premio o despedida (en vez de una diapositiva libre). */
+  fixed?: { key: FixedKey; exists: boolean };
+  /** Valores de muestra de los campos en vivo. */
+  fields?: DesignFields | null;
 }) {
   const router = useRouter();
   const [state, dispatch] = useReducer(editorReducer, design, initEditor);
@@ -87,6 +89,8 @@ export function SlideEditor({
   const [templates] = useState(() => TEMPLATES.map((t) => ({ id: t.id, name: t.name, doc: t.build("") })));
   const [preview, setPreview] = useState(false);
   const [imageRequest, setImageRequest] = useState<((ref: ImageRef, ratio: number) => void) | null>(null);
+  const [exists, setExists] = useState(fixed?.exists ?? true);
+  const [resetting, startReset] = useTransition();
   const clipboard = useRef<DesignElement[]>([]);
   const pastes = useRef(0);
 
@@ -96,9 +100,10 @@ export function SlideEditor({
 
   const save = useEffectEvent(async (nextDoc: DesignDoc, nextTitle: string) => {
     setSaving(true);
-    const result = await saveSlideDesign(id, nextTitle, nextDoc);
+    const result = fixed ? await saveFixedDesign(fixed.key, nextDoc) : await saveSlideDesign(id, nextTitle, nextDoc);
     setSaving(false);
     if (result.ok) {
+      setExists(true);
       setSaved({ doc: nextDoc, title: nextTitle });
       setSaveError(null);
     } else {
@@ -112,6 +117,7 @@ export function SlideEditor({
     return () => window.clearTimeout(timer);
   }, [dirty, doc, title]);
 
+  const fixedKey = fixed?.key ?? null;
   // Al salir del editor, lo que quede sin guardar se manda igualmente.
   const latest = useRef({ doc, title, dirty });
   useEffect(() => {
@@ -125,9 +131,26 @@ export function SlideEditor({
     return () => {
       window.removeEventListener("beforeunload", warn);
       const last = latest.current;
-      if (last.dirty) void saveSlideDesign(id, last.title, last.doc);
+      if (!last.dirty) return;
+      if (fixedKey) void saveFixedDesign(fixedKey, last.doc);
+      else void saveSlideDesign(id, last.title, last.doc);
     };
-  }, [id]);
+  }, [id, fixedKey]);
+
+  function backToAutomatic() {
+    if (!fixed) return;
+    if (!window.confirm(`¿Volver a la ${FIXED_TITLE[fixed.key].toLowerCase()} automática? Se borra este diseño.`)) return;
+    startReset(async () => {
+      latest.current = { ...latest.current, dirty: false };
+      const result = await resetFixedDesign(fixed.key);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Vuelve a ser automática");
+      router.push("/creacion/gala");
+    });
+  }
 
   /* ───── Acciones ───── */
 
@@ -296,13 +319,26 @@ export function SlideEditor({
         >
           <ArrowLeft size={18} aria-hidden />
         </Link>
-        <input
-          className="field h-9 w-56 px-2 py-0 text-[15px] font-bold"
-          aria-label="Nombre de la diapositiva"
-          value={title}
-          maxLength={100}
-          onChange={(e) => setTitle(e.target.value)}
-        />
+        {fixed ? (
+          <div className="flex items-center gap-2">
+            <span className="px-1 text-[15px] font-bold">{FIXED_TITLE[fixed.key]}</span>
+            {exists ? (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={backToAutomatic} disabled={resetting}>
+                Volver a la automática
+              </button>
+            ) : (
+              <span className="text-[12px] text-fg-mute">Automática hasta que cambies algo</span>
+            )}
+          </div>
+        ) : (
+          <input
+            className="field h-9 w-56 px-2 py-0 text-[15px] font-bold"
+            aria-label="Nombre de la diapositiva"
+            value={title}
+            maxLength={100}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        )}
         <div className="mx-2 h-6 w-px bg-slate" />
 
         <ToolButton label="Título" onClick={() => add(textDefaults("title"))}>
@@ -416,9 +452,18 @@ export function SlideEditor({
       </header>
 
       <div className="hidden min-h-0 flex-1 lg:flex">
-        <GuionRail id={id} items={guion} doc={doc} title={title} onNavigate={(href) => router.push(href)} />
+        <GuionRail
+          id={id}
+          fixedKey={fixedKey}
+          items={guion}
+          doc={doc}
+          title={title}
+          onNavigate={(href) => router.push(href)}
+        />
         <main className="flex min-w-0 flex-1 flex-col">
-          <EditorCanvas doc={doc} sel={sel} dispatch={dispatch} editing={editing} onEdit={setEditing} />
+          <DesignFieldsProvider value={fields}>
+            <EditorCanvas doc={doc} sel={sel} dispatch={dispatch} editing={editing} onEdit={setEditing} />
+          </DesignFieldsProvider>
           <p className="shrink-0 bg-[#05090a] px-4 pb-2 text-center text-[12px] text-fg-mute">
             Doble clic en un texto para escribir. Mayúsculas: elegir varios o mantener proporción. Alt: sin imanes.
           </p>
@@ -431,11 +476,13 @@ export function SlideEditor({
             chooseImage={chooseImage}
             onDuplicate={duplicate}
             onDelete={remove}
+            fields={fixedKey ? FIELDS[fixedKey] : []}
+            liveImages={fixedKey ? LIVE_IMAGES[fixedKey] : []}
           />
         </aside>
       </div>
 
-      {preview && <Preview doc={doc} onClose={() => setPreview(false)} />}
+      {preview && <Preview doc={doc} fields={fields} onClose={() => setPreview(false)} />}
       {mediaOpen && (
         <MediaDialog
           clips={clips}
@@ -448,6 +495,7 @@ export function SlideEditor({
       )}
       {imageRequest && (
         <ImageDialog
+          liveImages={fixedKey ? LIVE_IMAGES[fixedKey] : []}
           onClose={() => setImageRequest(null)}
           onPick={(ref, ratio) => {
             setImageRequest(null);
@@ -518,12 +566,14 @@ function MenuItem({ children, onClick }: { children: React.ReactNode; onClick: (
 
 function GuionRail({
   id,
+  fixedKey,
   items,
   doc,
   title,
   onNavigate,
 }: {
   id: string;
+  fixedKey: FixedKey | null;
   items: GuionItem[];
   doc: DesignDoc;
   title: string;
@@ -537,6 +587,12 @@ function GuionRail({
   function drop(targetKey: string) {
     const from = order.findIndex((x) => `${x.type}:${x.id}` === dragging);
     const to = order.findIndex((x) => `${x.type}:${x.id}` === targetKey);
+    // Portada y despedida no se mueven, ni nada se pone delante o detrás de ellas.
+    if (order[to]?.type === "fixed") {
+      setDragging(null);
+      setOver(null);
+      return;
+    }
     setDragging(null);
     setOver(null);
     if (from < 0 || to < 0 || from === to) return;
@@ -546,7 +602,9 @@ function GuionRail({
     next.splice(to, 0, moved);
     setOrder(next);
     startTransition(async () => {
-      const result = await setGalaOrder(next.map((x) => ({ type: x.type, id: x.id })));
+      const result = await setGalaOrder(
+        next.flatMap((x) => (x.type === "fixed" ? [] : [{ type: x.type, id: x.id }])),
+      );
       if (!result.ok) {
         setOrder(previous);
         toast.error(result.error);
@@ -562,13 +620,16 @@ function GuionRail({
       <ol className="space-y-2">
         {order.map((item, i) => {
           const key = `${item.type}:${item.id}`;
-          const current = item.type === "slide" && item.id === id;
+          const current = fixedKey
+            ? (item.type === "fixed" && item.id === fixedKey) || (fixedKey === "category" && item.type === "category")
+            : item.type === "slide" && item.id === id;
           const thumbDoc = current ? doc : item.design;
-          const label = current ? title : item.title;
+          const label = current && !fixedKey ? title : item.title;
+          const movable = item.type !== "fixed";
           return (
             <li
               key={key}
-              draggable
+              draggable={movable}
               onDragStart={(e) => {
                 e.dataTransfer.effectAllowed = "move";
                 setDragging(key);
@@ -578,7 +639,7 @@ function GuionRail({
                 setOver(null);
               }}
               onDragOver={(e) => {
-                if (!dragging) return;
+                if (!dragging || !movable) return;
                 e.preventDefault();
                 setOver(key);
               }}
@@ -592,19 +653,25 @@ function GuionRail({
             >
               <span className="w-4 shrink-0 pt-0.5 text-right text-[11px] text-fg-mute tabular">{i + 1}</span>
               <div className="min-w-0 flex-1">
-                {thumbDoc ? (
+                {thumbDoc || item.href ? (
                   <button
                     type="button"
                     className={`block w-full overflow-hidden rounded-sm ${
                       current ? "outline-2 outline-offset-1 outline-primary" : "hover:outline-1 hover:outline-fg-mute"
                     }`}
                     onClick={() => {
-                      if (!current) onNavigate(`/creacion/gala/diapositiva/${item.id}`);
+                      if (!current && item.href) onNavigate(item.href);
                     }}
                     aria-current={current ? "page" : undefined}
                     aria-label={current ? `${label} (abierta)` : `Abrir ${label}`}
                   >
-                    <DesignThumb doc={thumbDoc} className="pointer-events-none" />
+                    {thumbDoc ? (
+                      <DesignThumb doc={thumbDoc} fields={item.fields} className="pointer-events-none" />
+                    ) : (
+                      <span className="grid aspect-video place-items-center border border-dashed border-slate p-1 text-center text-[10px] leading-tight text-fg-mute">
+                        {item.type === "category" ? "Premio (automático)" : `${item.title} (automática)`}
+                      </span>
+                    )}
                   </button>
                 ) : (
                   <div
@@ -635,7 +702,15 @@ const KIND_NAME: Record<string, string> = {
 
 /* ───── Vista previa ───── */
 
-function Preview({ doc, onClose }: { doc: DesignDoc; onClose: () => void }) {
+function Preview({
+  doc,
+  fields,
+  onClose,
+}: {
+  doc: DesignDoc;
+  fields: DesignFields | null;
+  onClose: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const clicks = clickSteps(doc).length;
   const [step, setStep] = useState(0);
@@ -681,7 +756,7 @@ function Preview({ doc, onClose }: { doc: DesignDoc; onClose: () => void }) {
   return (
     <div ref={ref} className="stage-night fixed inset-0 z-[60] bg-black" onClick={() => step1(1)}>
       <FitStage className="h-full w-full">
-        <DesignView key={round} doc={doc} live step={step} muted={false} />
+        <DesignView key={round} doc={doc} fields={fields} live step={step} muted={false} />
       </FitStage>
       <p className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-4 py-1.5 text-[13px] text-white/80">
         {clicks === 0
@@ -717,9 +792,11 @@ function measure(url: string) {
 }
 
 function ImageDialog({
+  liveImages,
   onPick,
   onClose,
 }: {
+  liveImages: { name: LiveImage; label: string }[];
   onPick: (ref: ImageRef, ratio: number) => void;
   onClose: () => void;
 }) {
@@ -785,6 +862,18 @@ function ImageDialog({
     >
       <h2 className="text-[22px] leading-none font-extrabold uppercase">Añadir foto</h2>
       <div className="mt-5 grid gap-2">
+        {liveImages.map((live) => (
+          <button
+            key={live.name}
+            type="button"
+            className="btn btn-primary"
+            onClick={() => onPick({ kind: "live", name: live.name }, live.name === "background" ? 16 / 9 : 1)}
+            disabled={busy}
+          >
+            <ImageIcon size={18} aria-hidden />
+            {live.label} (cambia en cada premio)
+          </button>
+        ))}
         <button type="button" className="btn btn-secondary" onClick={() => setAlbum(true)} disabled={busy}>
           <ImageIcon size={18} aria-hidden />
           Del álbum

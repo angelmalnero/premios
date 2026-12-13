@@ -1,4 +1,4 @@
-import type { DesignDoc } from "./design";
+import type { DesignDoc, DesignFields } from "./design";
 // Tipos que viajan del servidor a los componentes de cliente.
 
 export const MAX_USERS = 17;
@@ -129,7 +129,25 @@ export type ShowData = {
   photographers: { name: string; count: number }[];
   /** Música: la de la sala de espera, la de los créditos y todas las canciones. */
   music: { lobby: string | null; credits: string | null; songs: ShowSong[] };
+  /** Portada, entrada de cada premio y despedida diseñadas (null: automáticas). */
+  designs: ShowDesigns;
 };
+
+/** Una diapositiva del guion, en la columna de miniaturas del editor. */
+export type GuionItem = {
+  /** fixed: portada o despedida (id = intro u outro). */
+  type: "fixed" | "category" | "slide";
+  id: string;
+  title: string;
+  kind: string;
+  /** Diseño hecho a mano, si lo tiene. */
+  design: DesignDoc | null;
+  fields: DesignFields | null;
+  /** Dónde se edita en el editor de diapositivas (si se puede). */
+  href: string | null;
+};
+
+export type ShowDesigns = { intro: DesignDoc | null; category: DesignDoc | null; outro: DesignDoc | null };
 
 /** Dónde va la gala en directo. */
 export type GalaState = {

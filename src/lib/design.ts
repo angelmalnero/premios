@@ -11,7 +11,23 @@ export const MAX_DESIGN_CHARS = 200_000;
 /** Foto subida a mano (tabla images) o foto del álbum. */
 export type ImageRef =
   | { kind: "image"; id: string }
-  | { kind: "photo"; id: string; thumb: string };
+  | { kind: "photo"; id: string; thumb: string }
+  /** Foto que cambia sola (la de cada categoría en su entrada). */
+  | { kind: "live"; name: LiveImage };
+
+export type LiveImage = "image" | "background";
+
+/** Textos e imágenes que se rellenan solos en la gala. */
+export type DesignFields = {
+  text: Record<string, string>;
+  images: Partial<Record<LiveImage, string | null>>;
+};
+
+/** Cambia {campo} por su valor. Lo que no es un campo conocido, se queda. */
+export function fillFields(text: string, fields: DesignFields | null | undefined) {
+  if (!fields) return text;
+  return text.replace(/\{([a-z]+)\}/g, (match, key: string) => fields.text[key] ?? match);
+}
 
 /** Cómo entra un elemento en la gala. */
 export const ENTRANCES = ["fade", "rise", "drop", "left", "right", "zoom", "pop", "blur", "spin", "wipe"] as const;
@@ -164,7 +180,8 @@ export const EMOJIS = [
   "🍻", "🎂", "🎁", "💃", "🕺", "🙌", "😎", "🤫",
 ];
 
-export function imageRefUrl(ref: ImageRef) {
+export function imageRefUrl(ref: ImageRef, fields?: DesignFields | null): string | null {
+  if (ref.kind === "live") return fields?.images[ref.name] ?? null;
   return ref.kind === "image" ? `/api/images/${ref.id}` : `/api/album/${ref.id}`;
 }
 
@@ -357,6 +374,7 @@ export function designRefs(doc: DesignDoc) {
   const mediaIds = new Set<string>();
   const add = (ref: ImageRef | null) => {
     if (!ref) return;
+    if (ref.kind === "live") return;
     if (ref.kind === "image") imageIds.add(ref.id);
     else {
       photoIds.add(ref.id);

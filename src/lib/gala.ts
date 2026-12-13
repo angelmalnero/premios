@@ -1,21 +1,22 @@
 // Guion de la gala: qué diapositivas hay, en qué orden y cómo se avanza.
 // Lo usan la presentación, el mando y el servidor (para saber qué resultados
 // se pueden enseñar ya), así que no depende de nada del navegador ni del servidor.
-import { clickSteps } from "./design";
+import { clickSteps, type DesignDoc } from "./design";
 import type {
   GalaPoll,
   GalaReveal,
   PorraEntry,
   ShowCategory,
   ShowData,
+  ShowDesigns,
   ShowNominee,
   ShowSlide,
 } from "./types";
 
 export type Slide =
   | { kind: "lobby"; key: "lobby" }
-  | { kind: "intro"; key: "intro" }
-  | { kind: "category"; key: string; category: ShowCategory; index: number }
+  | { kind: "intro"; key: "intro"; design: DesignDoc | null }
+  | { kind: "category"; key: string; category: ShowCategory; index: number; design: DesignDoc | null }
   | { kind: "vote"; key: string; category: ShowCategory; index: number }
   | { kind: "nominees"; key: string; category: ShowCategory; index: number }
   | { kind: "results"; key: string; category: ShowCategory; index: number }
@@ -23,18 +24,20 @@ export type Slide =
   | { kind: "final"; key: "final" }
   | { kind: "porra"; key: "porra" }
   | { kind: "credits"; key: "credits" }
-  | { kind: "outro"; key: "outro" };
+  | { kind: "outro"; key: "outro"; design: DesignDoc | null };
 
-type Structure = Pick<ShowData, "categories" | "slides" | "order" | "porraPlayers" | "people">;
+type Structure = Pick<ShowData, "categories" | "slides" | "order" | "porraPlayers" | "people"> & {
+  designs?: ShowDesigns;
+};
 
 /**
  * Guion de la gala. Con `lobby`, empieza en la sala de espera (en directo,
  * mientras la gente entra con el móvil).
  */
 export function buildSlides(data: Structure, { lobby = false }: { lobby?: boolean } = {}): Slide[] {
-  const slides: Slide[] = lobby
-    ? [{ kind: "lobby", key: "lobby" }, { kind: "intro", key: "intro" }]
-    : [{ kind: "intro", key: "intro" }];
+  const d = data.designs;
+  const intro: Slide = { kind: "intro", key: "intro", design: d?.intro ?? null };
+  const slides: Slide[] = lobby ? [{ kind: "lobby", key: "lobby" }, intro] : [intro];
   const byCategory = new Map(data.categories.map((c) => [c.id, c]));
   const bySlide = new Map(data.slides.map((s) => [s.id, s]));
   let index = 0;
@@ -48,7 +51,7 @@ export function buildSlides(data: Structure, { lobby = false }: { lobby?: boolea
     const category = byCategory.get(item.id);
     if (!category || category.nominees.length === 0) continue;
     const c = category.id;
-    slides.push({ kind: "category", key: `cat:${c}`, category, index });
+    slides.push({ kind: "category", key: `cat:${c}`, category, index, design: d?.category ?? null });
     if (category.liveVote) slides.push({ kind: "vote", key: `vote:${c}`, category, index });
     slides.push({ kind: "nominees", key: `nom:${c}`, category, index });
     if (!category.hideVotes) slides.push({ kind: "results", key: `res:${c}`, category, index });
@@ -58,7 +61,7 @@ export function buildSlides(data: Structure, { lobby = false }: { lobby?: boolea
   if (index > 0) slides.push({ kind: "final", key: "final" });
   if (data.porraPlayers > 0) slides.push({ kind: "porra", key: "porra" });
   if (data.people.length > 0) slides.push({ kind: "credits", key: "credits" });
-  slides.push({ kind: "outro", key: "outro" });
+  slides.push({ kind: "outro", key: "outro", design: d?.outro ?? null });
   return slides;
 }
 
@@ -71,14 +74,20 @@ export function galaCategories(data: Pick<ShowData, "categories" | "order">) {
     .filter((c): c is ShowCategory => Boolean(c && c.nominees.length > 0));
 }
 
+/** Diseño hecho a mano de una diapositiva (libre, portada, entrada de premio o despedida). */
+export function designOf(slide: Slide): DesignDoc | null {
+  if (slide.kind === "custom") return slide.slide.kind === "design" ? slide.slide.design : null;
+  if (slide.kind === "intro" || slide.kind === "category" || slide.kind === "outro") return slide.design;
+  return null;
+}
+
 /** Pasos dentro de una diapositiva: los nominados y los premios especiales se destapan. */
 export function stepsOf(slide: Slide) {
   if (slide.kind === "nominees") return 2;
   if (slide.kind === "custom" && slide.slide.kind === "award") return 2;
-  // Diapositiva libre: un paso más por cada clic con animación.
-  if (slide.kind === "custom" && slide.slide.kind === "design" && slide.slide.design) {
-    return 1 + clickSteps(slide.slide.design).length;
-  }
+  // Diseñada a mano: un paso más por cada clic con animación.
+  const design = designOf(slide);
+  if (design) return 1 + clickSteps(design).length;
   return 1;
 }
 

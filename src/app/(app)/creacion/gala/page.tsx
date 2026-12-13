@@ -17,6 +17,7 @@ export default async function GalaOrderPage() {
       people={editor.people}
       lobbySongId={editor.lobbySongId}
       creditsSongId={editor.creditsSongId}
+      designs={editor.designs}
       usedBytes={quota.usedBytes}
       songBytes={quota.songBytes}
     />

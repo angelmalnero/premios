@@ -145,6 +145,16 @@ export const galaSlides = pgTable("gala_slides", {
   createdAt: createdAt(),
 });
 
+/** Portada, entrada de cada premio y despedida diseñadas a mano (si no, automáticas). */
+export const galaDesigns = pgTable("gala_designs", {
+  key: text("key", { enum: ["intro", "category", "outro"] }).primaryKey(),
+  design: jsonb("design").$type<DesignDoc>().notNull(),
+  imageIds: uuid("image_ids").array().notNull().default([]),
+  photoIds: uuid("photo_ids").array().notNull().default([]),
+  mediaIds: uuid("media_ids").array().notNull().default([]),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const galaReactions = pgTable("gala_reactions", {
   id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
   userId: uuid("user_id").notNull(),

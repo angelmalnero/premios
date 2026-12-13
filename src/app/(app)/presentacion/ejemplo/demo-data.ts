@@ -303,5 +303,6 @@ export function buildDemoData(eventName: string): ShowData {
       { name: "Teresa", count: 41 },
     ],
     music: { lobby: null, credits: null, songs: [] },
+    designs: { intro: null, category: null, outro: null },
   };
 }

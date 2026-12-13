@@ -3,16 +3,17 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { nextGalaPosition } from "@/lib/admin-helpers";
+import { deleteUnusedImages, nextGalaPosition } from "@/lib/admin-helpers";
 import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
-import { designRefs } from "@/lib/design";
+import { type DesignDoc, designRefs } from "@/lib/design";
+import { isFixedKey } from "@/lib/design-fields";
 import { buildTemplate } from "@/lib/design-templates";
 import { parseDesign } from "@/lib/design-schema";
 import type { ActionResult } from "@/lib/types";
 
-const { categories, galaSlides, songs } = schema;
+const { categories, galaDesigns, galaSlides, songs } = schema;
 
 const NOT_ADMIN = { ok: false as const, error: "Solo el admin puede hacer esto." };
 const NO_SLIDE = { ok: false as const, error: "Esa diapositiva ya no existe." };
@@ -26,6 +27,27 @@ const titleSchema = z
   .trim()
   .min(1, "Ponle nombre a la diapositiva.")
   .max(100, "El nombre puede tener hasta 100 caracteres.");
+
+const MEDIA_GONE = {
+  ok: false as const,
+  error: "Un vídeo de la diapositiva ya no está. Quítalo y vuelve a ponerlo.",
+};
+
+/** Cada vídeo tiene que existir, estar subido entero y coincidir con lo guardado. */
+async function mediaIsReady(doc: DesignDoc, mediaIds: string[]) {
+  if (!mediaIds.length) return true;
+  const db = await getDb();
+  const rows = await db
+    .select({ id: songs.id, mime: songs.mime, parts: songs.partCount })
+    .from(songs)
+    .where(and(inArray(songs.id, mediaIds), eq(songs.kind, "clip"), eq(songs.ready, true)));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return doc.els.every((el) => {
+    if (el.t !== "video") return true;
+    const row = byId.get(el.media.id);
+    return Boolean(row && row.mime === el.media.mime && row.parts === el.media.parts);
+  });
+}
 
 /** Crea una diapositiva libre al final de la gala. Devuelve su id. */
 export async function createDesignSlide(
@@ -71,21 +93,7 @@ export async function saveSlideDesign(
 
   const { imageIds, photoIds, mediaIds } = designRefs(parsed.doc);
   const db = await getDb();
-  if (mediaIds.length) {
-    // Cada vídeo tiene que existir, estar subido entero y coincidir con lo guardado.
-    const rows = await db
-      .select({ id: songs.id, mime: songs.mime, parts: songs.partCount })
-      .from(songs)
-      .where(and(inArray(songs.id, mediaIds), eq(songs.kind, "clip"), eq(songs.ready, true)));
-    const byId = new Map(rows.map((r) => [r.id, r]));
-    for (const el of parsed.doc.els) {
-      if (el.t !== "video") continue;
-      const row = byId.get(el.media.id);
-      if (!row || row.mime !== el.media.mime || row.parts !== el.media.parts) {
-        return { ok: false, error: "Un vídeo de la diapositiva ya no está. Quítalo y vuelve a ponerlo." };
-      }
-    }
-  }
+  if (!(await mediaIsReady(parsed.doc, mediaIds))) return MEDIA_GONE;
   const saved = await db
     .update(galaSlides)
     .set({ title: name.data, design: parsed.doc, imageIds, photoIds, mediaIds })
@@ -166,4 +174,37 @@ export async function duplicateDesignSlide(id: string): Promise<ActionResult<{ i
   if (!newId) return NO_SLIDE;
   revalidatePath("/", "layout");
   return { ok: true, id: newId };
+}
+
+/** Guarda la portada, la entrada de premio o la despedida (la primera vez, la crea). */
+export async function saveFixedDesign(key: string, design: unknown): Promise<ActionResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  if (!isFixedKey(key)) return { ok: false, error: "Esa diapositiva no existe." };
+  const parsed = parseDesign(design);
+  if (!parsed.ok) return parsed;
+  const { imageIds, photoIds, mediaIds } = designRefs(parsed.doc);
+  if (!(await mediaIsReady(parsed.doc, mediaIds))) return MEDIA_GONE;
+  const db = await getDb();
+  const values = { design: parsed.doc, imageIds, photoIds, mediaIds, updatedAt: new Date() };
+  await db
+    .insert(galaDesigns)
+    .values({ key, ...values })
+    .onConflictDoUpdate({ target: galaDesigns.key, set: values });
+  return { ok: true };
+}
+
+/** Vuelve a la versión automática: borra el diseño (y las fotos subidas solo para él). */
+export async function resetFixedDesign(key: string): Promise<ActionResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  if (!isFixedKey(key)) return { ok: false, error: "Esa diapositiva no existe." };
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    const [old] = await tx
+      .delete(galaDesigns)
+      .where(eq(galaDesigns.key, key))
+      .returning({ imageIds: galaDesigns.imageIds });
+    if (old?.imageIds.length) await deleteUnusedImages(tx, old.imageIds);
+  });
+  revalidatePath("/", "layout");
+  return { ok: true };
 }

@@ -30,7 +30,8 @@ import { TEMPLATES } from "@/lib/design-templates";
 import { SubBand } from "@/components/sub-band";
 import type { DesignDoc } from "@/lib/design";
 import { plural } from "@/lib/format";
-import type { AlbumPerson, RevealStyle } from "@/lib/types";
+import { FIXED_HINT, FIXED_KEYS, FIXED_TITLE } from "@/lib/design-fields";
+import type { AlbumPerson, RevealStyle, ShowDesigns } from "@/lib/types";
 import { ImageInput } from "../categorias/image-input";
 import { type EditorSong, MusicLibrary, SongSelect } from "./music";
 
@@ -109,6 +110,7 @@ export function GalaEditor({
   creditsSongId,
   usedBytes,
   songBytes,
+  designs,
 }: {
   items: Item[];
   folders: Folder[];
@@ -118,6 +120,7 @@ export function GalaEditor({
   creditsSongId: string | null;
   usedBytes: number;
   songBytes: number;
+  designs: ShowDesigns;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -200,6 +203,44 @@ export function GalaEditor({
         </p>
 
         <MusicLibrary songs={songs} usedBytes={usedBytes} songBytes={songBytes} />
+
+        <section className="mt-10" aria-labelledby="fixed-designs">
+          <h2 id="fixed-designs" className="text-[24px] leading-none font-extrabold uppercase">
+            Diapositivas fijas
+          </h2>
+          <p className="mt-2 max-w-[62ch] text-[16px] text-fg-mute">
+            Salen solas, pero puedes diseñarlas a tu gusto. Los nominados, el sobre y los resultados
+            siguen siendo automáticos.
+          </p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            {FIXED_KEYS.map((key) => {
+              const doc = designs[key];
+              return (
+                <Link
+                  key={key}
+                  href={`/creacion/gala/especial/${key}`}
+                  className="group rounded-md bg-surface p-2 hover:bg-surface-deep"
+                >
+                  {doc ? (
+                    <DesignThumb doc={doc} className="pointer-events-none rounded-sm" />
+                  ) : (
+                    <span className="grid aspect-video place-items-center rounded-sm border-2 border-dashed border-slate text-[14px] font-bold text-fg-mute">
+                      Automática
+                    </span>
+                  )}
+                  <span className="mt-2 flex items-center justify-between gap-2 px-1">
+                    <span className="font-bold text-fg">{FIXED_TITLE[key]}</span>
+                    <span className="inline-flex items-center gap-1 text-[13px] font-bold text-primary group-hover:underline">
+                      <Pencil size={14} aria-hidden />
+                      {doc ? "Editar" : "Diseñar"}
+                    </span>
+                  </span>
+                  <span className="mt-1 block px-1 text-[13px] leading-snug text-fg-mute">{FIXED_HINT[key]}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
 
         <ol className="mt-8 space-y-2">
           <FixedRow label="Sala de espera (en directo) y portada">

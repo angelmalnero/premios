@@ -21,6 +21,7 @@ import {
   moveGala,
   type Slide,
   slideLabel,
+  designOf,
   stepsOf,
   winnersOf,
 } from "@/lib/gala";
@@ -37,9 +38,7 @@ function categoryOf(slide: Slide | undefined): ShowCategory | null {
 function nextLabel(slide: Slide, step: number, isLast: boolean) {
   if (slide.kind === "lobby") return "Empezar la gala";
   if (step < stepsOf(slide) - 1) {
-    if (slide.kind === "custom" && slide.slide.kind === "design") {
-      return `Siguiente efecto (${step + 1} de ${stepsOf(slide) - 1})`;
-    }
+    if (designOf(slide)) return `Siguiente efecto (${step + 1} de ${stepsOf(slide) - 1})`;
     return "Abrir el sobre";
   }
   return isLast ? "Fin" : "Siguiente";
@@ -188,7 +187,7 @@ export function Remote({
         </h2>
         {stepsOf(slide) > 1 && (
           <p className="mt-1 text-[16px] text-fg-mute">
-            {slide.kind === "custom" && slide.slide.kind === "design"
+            {designOf(slide)
               ? `Efectos al hacer clic: ${step} de ${stepsOf(slide) - 1}`
               : step === 0
                 ? "Sin destapar todavía"

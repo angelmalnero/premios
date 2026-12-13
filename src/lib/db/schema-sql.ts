@@ -294,4 +294,14 @@ DO $$ BEGIN
   END IF;
 END $$;
 ALTER TABLE gala_slides ADD COLUMN IF NOT EXISTS media_ids uuid[] NOT NULL DEFAULT '{}';
+
+-- Parte 3 del editor: portada, entrada de premio y despedida diseñadas.
+CREATE TABLE IF NOT EXISTS gala_designs (
+  key text PRIMARY KEY CHECK (key IN ('intro', 'category', 'outro')),
+  design jsonb NOT NULL,
+  image_ids uuid[] NOT NULL DEFAULT '{}',
+  photo_ids uuid[] NOT NULL DEFAULT '{}',
+  media_ids uuid[] NOT NULL DEFAULT '{}',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
 `;
