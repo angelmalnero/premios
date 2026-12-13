@@ -39,6 +39,7 @@ import { drumroll, fanfare, heartbeat, tick, unlockAudio, useSoundSetting } from
 import {
   type GalaBets,
   type GalaPoll,
+  type GalaQuiz,
   type GalaReveal,
   type PorraEntry,
   REACTIONS,
@@ -53,6 +54,9 @@ import type { DesignDoc, DesignFields, Transition } from "@/lib/design";
 import { categoryFields, introFields, outroFields } from "@/lib/design-fields";
 import { buzz, DramaLayer, heartbeatTimes, YouWon } from "./drama";
 import { TrailerSlide } from "./trailer";
+import { CapsuleOpenSlide, CapsuleWriteSlide } from "./capsule";
+import { MessageComposer, MessageWall, type WallMessage } from "./message-wall";
+import { QuizSlide } from "./quiz";
 import { CreditsSlide, Envelope, LobbySlide, prefetchCredits, YearSlide } from "./extra-slides";
 import {
   Backdrop,
@@ -206,6 +210,12 @@ export function Presentation({
   const [bets, setBets] = useState<GalaBets | null>(initialPoll?.bets ?? null);
   const [ranking, setRanking] = useState<GalaPoll["ranking"]>(initialPoll?.ranking ?? []);
   const betting = useRef(0);
+  const [quiz, setQuiz] = useState<GalaQuiz | null>(initialPoll?.quiz ?? null);
+  const [quizBoard, setQuizBoard] = useState<GalaPoll["quizBoard"]>(initialPoll?.quizBoard ?? []);
+  const [capsule, setCapsule] = useState<GalaPoll["capsule"]>(initialPoll?.capsule ?? null);
+  const quizJson = useRef(JSON.stringify([initialPoll?.quiz ?? null, initialPoll?.quizBoard ?? [], initialPoll?.capsule ?? null]));
+  const lastMessage = useRef(initialPoll?.lastMessage ?? 0);
+  const [wall, setWall] = useState<WallMessage[]>([]);
   const betsJson = useRef(JSON.stringify([initialPoll?.bets ?? null, initialPoll?.ranking ?? []]));
   const show = useMemo(
     () => mergeReveal(data, reveal, porra, awards),
@@ -321,6 +331,40 @@ export function Presentation({
     if (mode === "control") void push(next);
   }
 
+  function addMessage(name: string, text: string, id: string) {
+    // Repartidos a distintas alturas para que no se pisen.
+    const y = 10 + ((reactionSeq.current * 37 + text.length * 13) % 60);
+    reactionSeq.current += 1;
+    setWall((list) => [...list.slice(-5), { id, name, text, y }]);
+    window.setTimeout(() => setWall((list) => list.filter((m) => m.id !== id)), 14000);
+  }
+
+  /** Manda algo al servidor desde el móvil; si falla, lo dice. */
+  async function send(url: string, body: unknown, fallback: string) {
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (response.ok) return true;
+      const { error } = (await response.json().catch(() => ({}))) as { error?: string };
+      toast.error(error ?? fallback);
+    } catch {
+      toast.error(`${fallback} Revisa la conexión.`);
+    }
+    return false;
+  }
+
+  async function sendMessage(text: string) {
+    const ok = await send("/api/gala/message", { text }, "No se pudo mandar.");
+    if (ok) {
+      reactionSeq.current += 1;
+      addMessage(me ? "Tú" : "", text, `me-m${reactionSeq.current}`);
+    }
+    return ok;
+  }
+
   function addFloating(emoji: string, id: string) {
     const item = { id, emoji, x: 8 + Math.random() * 84, drift: (Math.random() - 0.5) * 80 };
     setFloating((list) => [...list.slice(-30), item]);
@@ -368,6 +412,17 @@ export function Presentation({
       selfiesJson.current = nextSelfies;
       setSelfies(poll.selfies);
     }
+    const nextQuiz = JSON.stringify([poll.quiz, poll.quizBoard, poll.capsule]);
+    if (nextQuiz !== quizJson.current) {
+      quizJson.current = nextQuiz;
+      setQuiz(poll.quiz);
+      setQuizBoard(poll.quizBoard);
+      setCapsule(poll.capsule);
+    }
+    for (const m of poll.messages) {
+      if (!m.mine && m.id > lastMessage.current) addMessage(m.name, m.text, `m${m.id}`);
+    }
+    lastMessage.current = Math.max(lastMessage.current, poll.lastMessage);
     for (const r of poll.reactions) {
       if (!r.mine && r.id > lastReaction.current) addFloating(r.emoji, `r${r.id}`);
     }
@@ -385,7 +440,9 @@ export function Presentation({
     let timer: number | undefined;
     async function poll() {
       try {
-        const response = await fetch(`/api/gala?since=${lastReaction.current}`, { cache: "no-store" });
+        const response = await fetch(`/api/gala?since=${lastReaction.current}&m=${lastMessage.current}`, {
+          cache: "no-store",
+        });
         if (response.ok) onPoll((await response.json()) as GalaPoll);
       } catch {
         // Sin conexión un momento: se vuelve a intentar.
@@ -546,11 +603,18 @@ export function Presentation({
             bets={bets}
             ranking={ranking}
             labels={labels}
+            quiz={quiz}
+            quizBoard={quizBoard}
+            capsule={capsule}
+            onAnswer={(slideId, answer) => send("/api/gala/quiz", { slideId, answer }, "No se pudo responder.")}
+            onSeal={(text) => send("/api/gala/capsule", { text }, "No se pudo sellar.")}
             onBet={bet}
             onRevealEnd={onRevealEnd}
           />
         </motion.section>
       </AnimatePresence>
+
+      <MessageWall messages={wall} reduce={reduce} />
 
       {/* Reacciones que llegan desde los móviles */}
       <div aria-hidden className="pointer-events-none absolute inset-0 z-[46] overflow-hidden">
@@ -626,6 +690,7 @@ export function Presentation({
             role="group"
             aria-label="Reacciones"
           >
+            <MessageComposer onSend={sendMessage} />
             {REACTIONS.map((emoji) => (
               <button
                 key={emoji}
@@ -785,6 +850,11 @@ function SlideView({
   bets,
   ranking,
   labels,
+  quiz,
+  quizBoard,
+  capsule,
+  onAnswer,
+  onSeal,
   onBet,
   onRevealEnd,
 }: {
@@ -803,6 +873,11 @@ function SlideView({
   bets: GalaBets | null;
   ranking: GalaPoll["ranking"];
   labels: Map<string, string>;
+  quiz: GalaQuiz | null;
+  quizBoard: GalaPoll["quizBoard"];
+  capsule: GalaPoll["capsule"];
+  onAnswer: (slideId: string, answer: number) => Promise<boolean>;
+  onSeal: (text: string) => Promise<boolean>;
   onBet: (categoryId: string, nomineeId: string) => void;
   onRevealEnd: () => void;
 }) {
@@ -853,6 +928,8 @@ function SlideView({
       );
     case "intro":
       return <IntroSlide data={data} mode={mode} reduce={reduce} />;
+    case "capsule":
+      return <CapsuleOpenSlide notes={slide.notes} step={step} reduce={reduce} />;
     case "category":
       return <CategorySlide category={slide.category} index={slide.index} total={total} reduce={reduce} />;
     case "vote":
@@ -884,6 +961,34 @@ function SlideView({
     case "custom":
       if (slide.slide.kind === "photos") return <PhotosSlide slide={slide.slide} reduce={reduce} />;
       if (slide.slide.kind === "year") return <YearSlide slide={slide.slide} reduce={reduce} />;
+      if (slide.slide.kind === "quiz" && slide.slide.quiz) {
+        return (
+          <QuizSlide
+            key={slide.slide.id}
+            slide={slide.slide}
+            step={step}
+            phone={phone}
+            live={mode !== "local" && !demo}
+            quiz={quiz}
+            board={quizBoard}
+            sound={sound}
+            reduce={reduce}
+            onAnswer={(answer) => onAnswer(slide.slide.id, answer)}
+          />
+        );
+      }
+      if (slide.slide.kind === "capsule") {
+        return (
+          <CapsuleWriteSlide
+            slide={slide.slide}
+            phone={phone}
+            live={mode !== "local" && !demo}
+            capsule={capsule}
+            reduce={reduce}
+            onSeal={onSeal}
+          />
+        );
+      }
       if (slide.slide.kind === "trailer") {
         return (
           <TrailerSlide
@@ -918,7 +1023,9 @@ function SlideView({
     case "porra":
       return <PorraSlide entries={data.porra} players={data.porraPlayers} reduce={reduce} />;
     case "credits":
-      return <CreditsSlide data={data} reduce={reduce} demo={demo} labels={labels} ranking={ranking} />;
+      return (
+        <CreditsSlide data={data} reduce={reduce} demo={demo} labels={labels} ranking={ranking} quizBoard={quizBoard} />
+      );
     case "outro":
       return <OutroSlide data={data} reduce={reduce} />;
   }

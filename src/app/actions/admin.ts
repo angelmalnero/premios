@@ -14,7 +14,9 @@ const {
   categories,
   editions,
   galaPresence,
+  capsuleNotes,
   galaBets,
+  galaMessages,
   galaMoments,
   galaReactions,
   galaSlides,
@@ -22,6 +24,7 @@ const {
   photos,
   predictions,
   proposals,
+  quizAnswers,
   settings,
   songs,
   users,
@@ -439,7 +442,7 @@ const slideSchema = z
   .object({
     id: z.uuid().optional(),
     // Las diapositivas libres se crean y se guardan desde su editor.
-    kind: z.enum(["text", "photos", "award", "year", "trailer"]),
+    kind: z.enum(["text", "photos", "award", "year", "trailer", "quiz", "capsule"]),
     title: z
       .string()
       .trim()
@@ -451,9 +454,23 @@ const slideSchema = z
     winnerName: z.string().trim().max(80, "El nombre puede tener hasta 80 caracteres."),
     winnerUserId: z.uuid().nullable().optional(),
     songId: z.uuid().nullable().optional(),
+    quiz: z
+      .object({
+        answers: z
+          .array(z.string().trim().min(1, "Rellena todas las respuestas.").max(60, "Cada respuesta, como mucho 60 letras."))
+          .min(2, "Pon al menos 2 respuestas.")
+          .max(4, "Como mucho 4 respuestas."),
+        correct: z.number().int().min(0).max(3),
+        seconds: z.number().int().min(5).max(120),
+      })
+      .nullable()
+      .optional(),
   })
   .refine((s) => s.kind !== "award" || s.winnerName.length > 0, {
     message: "Escribe quién se lleva el premio especial.",
+  })
+  .refine((s) => s.kind !== "quiz" || (s.quiz && s.quiz.correct < s.quiz.answers.length), {
+    message: "Marca cuál es la respuesta buena.",
   });
 
 export type GalaSlideInput = z.input<typeof slideSchema>;
@@ -470,6 +487,7 @@ export async function saveGalaSlide(input: GalaSlideInput): Promise<ActionResult
     folderId: data.kind === "photos" || data.kind === "year" || data.kind === "trailer" ? data.folderId : null,
     winnerName: data.kind === "award" ? data.winnerName : "",
     winnerUserId: data.kind === "award" ? (data.winnerUserId ?? null) : null,
+    quiz: data.kind === "quiz" ? (data.quiz ?? null) : null,
     // La canción se cambia desde su propio selector; aquí solo si viene.
     songId: data.songId,
   };
@@ -594,6 +612,11 @@ export async function closeEdition(input: z.input<typeof editionSchema>): Promis
     await tx.delete(galaReactions);
     await tx.delete(galaMoments);
     await tx.delete(galaBets);
+    await tx.delete(galaMessages);
+    await tx.delete(quizAnswers);
+    // Cápsula: la del año pasado ya se abrió; la de este año queda lista.
+    await tx.delete(capsuleNotes).where(eq(capsuleNotes.state, "ready"));
+    await tx.update(capsuleNotes).set({ state: "ready" }).where(eq(capsuleNotes.state, "sealed"));
     if (clearNominees) {
       const old = await tx.select({ imageId: nominees.imageId }).from(nominees);
       await tx.delete(nominees);

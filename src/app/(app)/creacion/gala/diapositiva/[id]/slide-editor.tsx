@@ -699,6 +699,8 @@ const KIND_NAME: Record<string, string> = {
   award: "Premio especial",
   year: "El año en un minuto",
   trailer: "Tráiler",
+  quiz: "Pregunta del quiz",
+  capsule: "Cápsula del tiempo",
 };
 
 /* ───── Vista previa ───── */

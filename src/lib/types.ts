@@ -79,7 +79,7 @@ export type ShowCategory = {
 
 export type ShowSlide = {
   id: string;
-  kind: "text" | "photos" | "award" | "year" | "design" | "trailer";
+  kind: "text" | "photos" | "award" | "year" | "design" | "trailer" | "quiz" | "capsule";
   title: string;
   body: string;
   image: string | null;
@@ -96,7 +96,15 @@ export type ShowSlide = {
   design: DesignDoc | null;
   /** Notas para quien presenta (solo el admin). */
   notes: string;
+  /** Quiz: respuestas y tiempo; la buena (correct) va tapada hasta destaparla. */
+  quiz: { answers: string[]; seconds: number; correct: number | null } | null;
 };
+
+/** Pregunta del quiz tal como se guarda. */
+export type QuizSpec = { answers: string[]; correct: number; seconds: number };
+
+/** Predicción de la cápsula del tiempo, escrita en la gala del año pasado. */
+export type CapsuleNote = { name: string; text: string };
 
 export type YearMonth = { label: string; photos: string[] };
 
@@ -133,6 +141,8 @@ export type ShowData = {
   music: { lobby: string | null; credits: string | null; songs: ShowSong[] };
   /** Portada, entrada de cada premio y despedida diseñadas (null: automáticas). */
   designs: ShowDesigns;
+  /** Cápsula del tiempo del año pasado: se abre en esta gala. */
+  capsule: CapsuleNote[];
 };
 
 /** Una diapositiva del guion, en la columna de miniaturas del editor. */
@@ -190,6 +200,30 @@ export type GalaPoll = GalaState & {
   bets: GalaBets | null;
   /** Quién conoce mejor al grupo: aciertos en los premios ya destapados. */
   ranking: { name: string; hits: number; me: boolean }[];
+  /** Pregunta del quiz en pantalla. */
+  quiz: GalaQuiz | null;
+  /** Clasificación del quiz con las preguntas ya destapadas. */
+  quizBoard: { name: string; points: number; me: boolean }[];
+  /** Mensajes nuevos del muro. */
+  messages: { id: number; name: string; text: string; mine: boolean }[];
+  lastMessage: number;
+  /** Cápsula del tiempo en pantalla: cuántas predicciones hay y la mía. */
+  capsule: { sealed: number; mine: string | null } | null;
+};
+
+export type GalaQuiz = {
+  slideId: string;
+  /** Aún se puede responder. */
+  open: boolean;
+  /** Milisegundos que quedan para responder. */
+  remaining: number;
+  answered: number;
+  total: number;
+  mine: number | null;
+  /** Al destapar: cuántos eligieron cada respuesta, la buena y mis puntos. */
+  counts: number[] | null;
+  correct: number | null;
+  myPoints: number | null;
 };
 
 /** Cifras de la noche para los créditos finales. */

@@ -58,6 +58,11 @@ export default async function KeepsakePage() {
               Pitoniso del año: <b className="text-primary">{k.porra}</b>
             </p>
           )}
+          {k.quiz && (
+            <p className="mt-1 text-[18px] text-fg">
+              Campeón del quiz: <b className="text-primary">{k.quiz.name}</b> ({k.quiz.points} puntos)
+            </p>
+          )}
           <ul className="mt-6 grid gap-x-8 gap-y-4 sm:grid-cols-2">
             {k.winners.map((w) => (
               <li key={w.key} className="flex items-center gap-4">
@@ -95,6 +100,21 @@ export default async function KeepsakePage() {
               </figure>
             ))}
           </div>
+        </section>
+      )}
+
+      {k.messages.length > 0 && (
+        <section className="mt-20" aria-labelledby="muro">
+          <h2 id="muro" className="text-[28px] leading-none font-extrabold uppercase md:text-[32px]">
+            Lo que salió en la pantalla
+          </h2>
+          <ul className="mt-6 flex flex-wrap gap-2">
+            {k.messages.map((m, i) => (
+              <li key={i} className="rounded-full bg-surface px-4 py-2 text-[16px]">
+                <b className="text-primary">{m.name}</b> {m.text}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

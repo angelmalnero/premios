@@ -11,6 +11,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { DesignDoc } from "../design";
+import type { QuizSpec } from "../types";
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
   dataType() {
@@ -52,6 +53,8 @@ export const settings = pgTable("settings", {
   galaStartsAt: timestamp("gala_starts_at", { withTimezone: true }),
   lobbySongId: uuid("lobby_song_id"),
   creditsSongId: uuid("credits_song_id"),
+  /** Cuándo se movió la gala por última vez (para el reloj del quiz). */
+  galaMovedAt: timestamp("gala_moved_at", { withTimezone: true }),
 });
 
 export const categories = pgTable("categories", {
@@ -127,7 +130,7 @@ export const proposals = pgTable("proposals", {
 
 export const galaSlides = pgTable("gala_slides", {
   id: uuid("id").primaryKey().defaultRandom(),
-  kind: text("kind", { enum: ["text", "photos", "award", "year", "design", "trailer"] }).notNull(),
+  kind: text("kind", { enum: ["text", "photos", "award", "year", "design", "trailer", "quiz", "capsule"] }).notNull(),
   title: text("title").notNull(),
   body: text("body").notNull().default(""),
   folderId: uuid("folder_id"),
@@ -137,6 +140,8 @@ export const galaSlides = pgTable("gala_slides", {
   songId: uuid("song_id"),
   /** Diapositiva libre: el diseño del lienzo. */
   design: jsonb("design").$type<DesignDoc>(),
+  /** Pregunta del quiz: respuestas, cuál es la buena y segundos para contestar. */
+  quiz: jsonb("quiz").$type<QuizSpec>(),
   /** Fotos que usa el diseño (para no borrarlas). */
   imageIds: uuid("image_ids").array().notNull().default([]),
   photoIds: uuid("photo_ids").array().notNull().default([]),
@@ -174,6 +179,36 @@ export const galaBets = pgTable(
   },
   (t) => [primaryKey({ columns: [t.categoryId, t.userId] })],
 );
+
+/** Respuestas al quiz: una por persona y pregunta, con sus puntos. */
+export const quizAnswers = pgTable(
+  "quiz_answers",
+  {
+    slideId: uuid("slide_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    answer: integer("answer").notNull(),
+    points: integer("points").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.slideId, t.userId] })],
+);
+
+/** Muro de mensajes de la gala: salen flotando en la pantalla grande. */
+export const galaMessages = pgTable("gala_messages", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  userId: uuid("user_id").notNull(),
+  text: text("text").notNull(),
+  createdAt: createdAt(),
+});
+
+/** Cápsula del tiempo: sealed se escribió este año; ready se abre en esta gala. */
+export const capsuleNotes = pgTable("capsule_notes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  text: text("text").notNull(),
+  state: text("state", { enum: ["sealed", "ready"] }).notNull().default("sealed"),
+  createdAt: createdAt(),
+});
 
 export const galaMoments = pgTable(
   "gala_moments",

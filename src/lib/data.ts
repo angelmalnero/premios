@@ -15,7 +15,9 @@ import {
 import {
   buildSlides,
   joinNames,
+  MAX_CAPSULE,
   porraRevealed,
+  revealedQuizIds,
   revealedAwardIds,
   revealedCategoryIds,
   type Slide,
@@ -27,6 +29,7 @@ import {
   type AlbumPerson,
   type PhotoReaction,
   type AlbumPhoto,
+  type CapsuleNote,
   type CategoryCardView,
   type CreditStats,
   type GalaPoll,
@@ -47,9 +50,11 @@ import {
 
 const {
   albumFolders,
+  capsuleNotes,
   categories,
   editions,
   galaBets,
+  galaMessages,
   galaMoments,
   galaPresence,
   galaReactions,
@@ -61,6 +66,7 @@ const {
   photos,
   predictions,
   proposals,
+  quizAnswers,
   settings,
   songs,
   users,
@@ -647,6 +653,10 @@ export async function getPresentationData({
       song: playable(x.songId),
       design: x.kind === "design" ? x.design : null,
       notes: withNotes ? (x.design?.notes ?? "") : "",
+      quiz:
+        x.kind === "quiz" && x.quiz
+          ? { answers: x.quiz.answers, seconds: x.quiz.seconds, correct: withResults ? x.quiz.correct : null }
+          : null,
     })),
   );
 
@@ -678,7 +688,21 @@ export async function getPresentationData({
       songs: songList,
     },
     designs,
+    capsule: await loadCapsule(),
   };
+}
+
+/** Predicciones del año pasado que se abren en esta gala. */
+async function loadCapsule(): Promise<CapsuleNote[]> {
+  const db = await getDb();
+  const rows = await db
+    .select({ name: users.displayName, text: capsuleNotes.text })
+    .from(capsuleNotes)
+    .innerJoin(users, eq(users.id, capsuleNotes.userId))
+    .where(eq(capsuleNotes.state, "ready"))
+    .orderBy(asc(capsuleNotes.createdAt))
+    .limit(MAX_CAPSULE);
+  return rows;
 }
 
 /** Portada, entrada de premio y despedida diseñadas a mano. */
@@ -696,7 +720,7 @@ export async function loadGalaDesigns(): Promise<ShowDesigns> {
 /** Esqueleto de la gala (sin fotos ni votos) para saber el orden de diapositivas. */
 async function galaSkeleton(): Promise<{ slides: Slide[]; categoryIds: string[] }> {
   const db = await getDb();
-  const [cats, nomineeCounts, extra, [players], voters] = await Promise.all([
+  const [cats, nomineeCounts, extra, [players], voters, [capsuleCount]] = await Promise.all([
     db
       .select({
         id: categories.id,
@@ -722,6 +746,7 @@ async function galaSkeleton(): Promise<{ slides: Slide[]; categoryIds: string[] 
       .select({ n: sql<number>`count(distinct ${predictions.userId})`.mapWith(Number) })
       .from(predictions),
     countVoters(),
+    db.select({ n: count() }).from(capsuleNotes).where(eq(capsuleNotes.state, "ready")),
   ]);
   const sizes = new Map(nomineeCounts.map((r) => [r.categoryId, r.n]));
   // Solo importan los campos que deciden qué diapositivas hay.
@@ -742,6 +767,7 @@ async function galaSkeleton(): Promise<{ slides: Slide[]; categoryIds: string[] 
       order: galaOrder(cats, extra),
       porraPlayers: players?.n ?? 0,
       people: Array.from({ length: voters }, () => ""),
+      capsule: Array.from({ length: Math.min(MAX_CAPSULE, capsuleCount?.n ?? 0) }, () => ({ name: "", text: "" })),
     },
     { lobby: true },
   );
@@ -753,7 +779,11 @@ async function galaSkeleton(): Promise<{ slides: Slide[]; categoryIds: string[] 
  * `since`: última reacción ya vista; null al cargar la página (solo se
  * quiere saber por dónde van, no las reacciones antiguas).
  */
-export async function getGalaPoll(user: SessionUser, since: number | null): Promise<GalaPoll> {
+export async function getGalaPoll(
+  user: SessionUser,
+  since: number | null,
+  sinceMessage: number | null = null,
+): Promise<GalaPoll> {
   const db = await getDb();
   const s = await getSettings();
   const isAdmin = user.role === "admin";
@@ -789,6 +819,11 @@ export async function getGalaPoll(user: SessionUser, since: number | null): Prom
     liveVote: null,
     bets: null,
     ranking: [],
+    quiz: null,
+    quizBoard: [],
+    messages: [],
+    lastMessage: 0,
+    capsule: null,
   };
   if (!s.galaLive && !isAdmin) return poll;
 
@@ -880,7 +915,14 @@ export async function getGalaPoll(user: SessionUser, since: number | null): Prom
   }
 
   const current = slides.find((slide) => slide.key === s.galaKey);
-  if (s.galaLive) await addBets(poll, user, slides, at, current, tally);
+  if (s.galaLive) {
+    await Promise.all([
+      addBets(poll, user, slides, at, current, tally),
+      addQuiz(poll, user, slides, at, current, s.galaMovedAt),
+      addMessages(poll, user, sinceMessage),
+      addCapsule(poll, user, current),
+    ]);
+  }
   if (current?.kind === "vote" && s.galaLive) {
     const categoryId = current.category.id;
     const [[voted], [mine], voterTotal] = await Promise.all([
@@ -901,6 +943,95 @@ export async function getGalaPoll(user: SessionUser, since: number | null): Prom
   }
 
   return poll;
+}
+
+/** Milisegundos para responder (con un poco de margen por la red). */
+const QUIZ_GRACE = 1500;
+
+/** Quiz: la pregunta en pantalla y la clasificación. */
+async function addQuiz(
+  poll: GalaPoll,
+  user: SessionUser,
+  slides: Slide[],
+  at: { key: string; step: number },
+  current: Slide | undefined,
+  movedAt: Date | null,
+) {
+  const db = await getDb();
+  const done = revealedQuizIds(slides, at);
+  if (done.length) {
+    const rows = await db
+      .select({
+        userId: quizAnswers.userId,
+        name: users.displayName,
+        points: sql<number>`sum(${quizAnswers.points})`.mapWith(Number),
+      })
+      .from(quizAnswers)
+      .innerJoin(users, eq(users.id, quizAnswers.userId))
+      .where(inArray(quizAnswers.slideId, done))
+      .groupBy(quizAnswers.userId, users.displayName);
+    poll.quizBoard = rows
+      .map((r) => ({ name: r.name, points: r.points, me: r.userId === user.id }))
+      .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, "es"));
+  }
+
+  if (current?.kind !== "custom" || current.slide.kind !== "quiz") return;
+  const slideId = current.slide.id;
+  const [[spec], answers, total] = await Promise.all([
+    db.select({ quiz: galaSlides.quiz }).from(galaSlides).where(eq(galaSlides.id, slideId)).limit(1),
+    db
+      .select({ userId: quizAnswers.userId, answer: quizAnswers.answer, points: quizAnswers.points })
+      .from(quizAnswers)
+      .where(eq(quizAnswers.slideId, slideId)),
+    countVoters(),
+  ]);
+  const quiz = spec?.quiz;
+  if (!quiz) return;
+  const elapsed = movedAt ? Date.now() - movedAt.getTime() : 0;
+  const revealed = at.step >= 1;
+  const mine = answers.find((a) => a.userId === user.id);
+  const counts = quiz.answers.map((_, i) => answers.filter((a) => a.answer === i).length);
+  poll.quiz = {
+    slideId,
+    open: !revealed && elapsed <= quiz.seconds * 1000 + QUIZ_GRACE,
+    remaining: revealed ? 0 : Math.max(0, quiz.seconds * 1000 - elapsed),
+    answered: answers.length,
+    total,
+    mine: mine?.answer ?? null,
+    counts: revealed ? counts : null,
+    correct: revealed ? quiz.correct : null,
+    myPoints: revealed ? (mine?.points ?? 0) : null,
+  };
+}
+
+/** Muro: mensajes nuevos desde el último que vio este móvil. */
+async function addMessages(poll: GalaPoll, user: SessionUser, since: number | null) {
+  const db = await getDb();
+  const [[last], rows] = await Promise.all([
+    db.select({ id: sql<number>`coalesce(max(${galaMessages.id}), 0)`.mapWith(Number) }).from(galaMessages),
+    since === null
+      ? Promise.resolve([])
+      : db
+          .select({ id: galaMessages.id, userId: galaMessages.userId, name: users.displayName, text: galaMessages.text })
+          .from(galaMessages)
+          .innerJoin(users, eq(users.id, galaMessages.userId))
+          .where(gt(galaMessages.id, since))
+          .orderBy(asc(galaMessages.id))
+          .limit(12),
+  ]);
+  poll.lastMessage = last?.id ?? 0;
+  poll.messages = rows.map(({ userId, ...m }) => ({ ...m, mine: userId === user.id }));
+}
+
+/** Cápsula del tiempo: mientras está en pantalla la diapositiva para escribir. */
+async function addCapsule(poll: GalaPoll, user: SessionUser, current: Slide | undefined) {
+  if (current?.kind !== "custom" || current.slide.kind !== "capsule") return;
+  const db = await getDb();
+  const rows = await db
+    .select({ userId: capsuleNotes.userId, text: capsuleNotes.text })
+    .from(capsuleNotes)
+    .where(eq(capsuleNotes.state, "sealed"));
+  poll.capsule = { sealed: rows.length, mine: rows.find((r) => r.userId === user.id)?.text ?? null };
 }
 
 /**
@@ -1022,6 +1153,7 @@ export async function getGalaEditor() {
       winnerUserId: x.winnerUserId,
       songId: x.songId,
       design: x.design,
+      quiz: x.quiz ?? null,
     };
   });
   return {
@@ -1540,6 +1672,10 @@ export type Keepsake = {
   reactions: number;
   winners: { key: string; category: string; winner: string; image: string | null; special: boolean }[];
   porra: string | null;
+  /** Quien más puntos sacó en el quiz. */
+  quiz: { name: string; points: number } | null;
+  /** Lo que se escribió en el muro durante la gala. */
+  messages: { name: string; text: string }[];
   /** Diapositivas con más reacciones, con sus emojis más usados. */
   moments: { key: string; label: string; total: number; emojis: { emoji: string; n: number }[] }[];
   /** «Por qué» anónimos de quienes votaron a los ganadores. */
@@ -1550,7 +1686,7 @@ export type Keepsake = {
 /** Todo lo que sale en /recuerdo: ganadores, momentos, frases y fotos. */
 export async function getKeepsake(): Promise<Keepsake> {
   const db = await getDb();
-  const [data, settingsRow, momentRows, photoRows] = await Promise.all([
+  const [data, settingsRow, momentRows, photoRows, [quizTop], wallRows] = await Promise.all([
     getPresentationData({ withResults: true }),
     getSettings(),
     db.select({ galaKey: galaMoments.galaKey, emoji: galaMoments.emoji, n: galaMoments.n }).from(galaMoments),
@@ -1568,6 +1704,19 @@ export async function getKeepsake(): Promise<Keepsake> {
       .where(sql`exists (select 1 from photo_reactions r where r.photo_id = ${photos.id})`)
       .orderBy(desc(sql`(select count(*) from photo_reactions r where r.photo_id = ${photos.id})`), desc(photos.takenAt))
       .limit(9),
+    db
+      .select({ name: users.displayName, points: sql<number>`sum(${quizAnswers.points})`.mapWith(Number) })
+      .from(quizAnswers)
+      .innerJoin(users, eq(users.id, quizAnswers.userId))
+      .groupBy(users.displayName)
+      .orderBy(desc(sql`sum(${quizAnswers.points})`))
+      .limit(1),
+    db
+      .select({ name: users.displayName, text: galaMessages.text })
+      .from(galaMessages)
+      .innerJoin(users, eq(users.id, galaMessages.userId))
+      .orderBy(desc(galaMessages.id))
+      .limit(12),
   ]);
 
   const winners: Keepsake["winners"] = [];
@@ -1623,6 +1772,8 @@ export async function getKeepsake(): Promise<Keepsake> {
     reactions,
     winners,
     porra,
+    quiz: quizTop && quizTop.points > 0 ? quizTop : null,
+    messages: wallRows.reverse(),
     moments,
     quotes: quotes.slice(0, 6),
     photos: photoRows.map((p) => ({

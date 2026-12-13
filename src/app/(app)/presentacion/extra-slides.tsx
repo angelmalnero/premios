@@ -456,8 +456,16 @@ const DEMO_STATS: CreditStats = {
 };
 
 /** Cifras locas: quién mandó más de cada emoji, quién sumó más votos… */
-function nightFacts(data: ShowData, stats: CreditStats | null, labels: Map<string, string>, ranking: CreditRanking) {
+function nightFacts(
+  data: ShowData,
+  stats: CreditStats | null,
+  labels: Map<string, string>,
+  ranking: CreditRanking,
+  quizBoard: QuizBoard,
+) {
   const facts: string[] = [];
+  const quizTop = quizBoard[0];
+  if (quizTop && quizTop.points > 0) facts.push(`Campeón del quiz: ${quizTop.name}, con ${quizTop.points} puntos`);
   for (const s of stats?.senders ?? []) facts.push(`${s.name} mandó ${s.n} ${s.emoji}`);
   if (stats && stats.totalReactions > 0) facts.push(`${stats.totalReactions} reacciones desde los móviles`);
   const moment = stats?.moments.find((m) => labels.has(m.key));
@@ -482,9 +490,16 @@ function nightFacts(data: ShowData, stats: CreditStats | null, labels: Map<strin
 }
 
 type CreditRanking = { name: string; hits: number }[];
+type QuizBoard = { name: string; points: number }[];
 
 /** Lo que sale en los créditos, de arriba abajo. */
-function creditBlocks(data: ShowData, stats: CreditStats | null, labels: Map<string, string>, ranking: CreditRanking): Block[] {
+function creditBlocks(
+  data: ShowData,
+  stats: CreditStats | null,
+  labels: Map<string, string>,
+  ranking: CreditRanking,
+  quizBoard: QuizBoard,
+): Block[] {
   const blocks: Block[] = [];
   if (data.people.length) {
     blocks.push({ kind: "lines", role: "Con la participación de", lines: data.people, wide: true });
@@ -500,7 +515,7 @@ function creditBlocks(data: ShowData, stats: CreditStats | null, labels: Map<str
     .map((x) => ({ title: x.title, name: x.winnerName, image: x.image, quote: null }));
   if (winners.length || awards.length) blocks.push({ kind: "winners", role: "Los ganadores", rows: [...winners, ...awards] });
 
-  const facts = nightFacts(data, stats, labels, ranking);
+  const facts = nightFacts(data, stats, labels, ranking, quizBoard);
   if (facts.length) blocks.push({ kind: "lines", role: "Las cifras de la noche", lines: facts });
 
   const best = data.porra[0]?.points ?? 0;
@@ -534,12 +549,14 @@ export function CreditsSlide({
   demo,
   labels,
   ranking,
+  quizBoard,
 }: {
   data: ShowData;
   reduce: boolean;
   demo: boolean;
   labels: Map<string, string>;
   ranking: CreditRanking;
+  quizBoard: QuizBoard;
 }) {
   // undefined: aún llegando las cifras (como mucho 2,5 s; luego sale sin ellas).
   const [stats, setStats] = useState<CreditStats | null | undefined>(demo ? DEMO_STATS : undefined);
@@ -557,7 +574,7 @@ export function CreditsSlide({
   }, [demo]);
 
   const ready = stats !== undefined;
-  const blocks = ready ? creditBlocks(data, stats, labels, ranking) : [];
+  const blocks = ready ? creditBlocks(data, stats, labels, ranking, quizBoard) : [];
   const viewRef = useRef<HTMLDivElement>(null);
   const rollRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ view: number; roll: number } | null>(null);

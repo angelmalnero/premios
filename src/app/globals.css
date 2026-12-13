@@ -1050,3 +1050,31 @@ dialog::backdrop {
     opacity: 0;
   }
 }
+
+/* Quiz: un color y una forma por respuesta (también para quien no distingue colores). */
+.quiz-0 {
+  --quiz: #d8413a;
+}
+.quiz-1 {
+  --quiz: #2f6fd6;
+}
+.quiz-2 {
+  --quiz: #d9a51e;
+}
+.quiz-3 {
+  --quiz: #2e9b57;
+}
+.quiz-dot {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 3px;
+  background: var(--quiz);
+}
+.quiz-tile {
+  background: var(--quiz);
+  color: #fff;
+}
+.quiz-2.quiz-tile {
+  color: #1c1505;
+}

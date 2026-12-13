@@ -248,7 +248,8 @@ BEGIN
   -- (Si ya está la v3, de más abajo, no se vuelve atrás.)
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v2')
      AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v3')
-     AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v4') THEN
+     AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v4')
+     AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v5') THEN
     ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check;
     ALTER TABLE gala_slides ADD CONSTRAINT gala_slides_kind_check_v2
       CHECK (kind IN ('text', 'photos', 'award', 'year'));
@@ -280,7 +281,8 @@ ALTER TABLE gala_slides ADD COLUMN IF NOT EXISTS photo_ids uuid[] NOT NULL DEFAU
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v3')
-     AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v4') THEN
+     AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v4')
+     AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v5') THEN
     ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check;
     ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check_v2;
     ALTER TABLE gala_slides ADD CONSTRAINT gala_slides_kind_check_v3
@@ -332,7 +334,8 @@ ALTER TABLE gala_presence ADD COLUMN IF NOT EXISTS selfie_at timestamptz;
 -- El tráiler de la gala: montaje automático al ritmo de la música.
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v4') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v4')
+     AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v5') THEN
     ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check;
     ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check_v2;
     ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check_v3;
@@ -340,4 +343,45 @@ BEGIN
       CHECK (kind IN ('text', 'photos', 'award', 'year', 'design', 'trailer'));
   END IF;
 END $$;
+
+-- Quiz, muro de mensajes y cápsula del tiempo.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gala_slides_kind_check_v5') THEN
+    ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check;
+    ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check_v2;
+    ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check_v3;
+    ALTER TABLE gala_slides DROP CONSTRAINT IF EXISTS gala_slides_kind_check_v4;
+    ALTER TABLE gala_slides ADD CONSTRAINT gala_slides_kind_check_v5
+      CHECK (kind IN ('text', 'photos', 'award', 'year', 'design', 'trailer', 'quiz', 'capsule'));
+  END IF;
+END $$;
+ALTER TABLE gala_slides ADD COLUMN IF NOT EXISTS quiz jsonb;
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS gala_moved_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS quiz_answers (
+  slide_id uuid NOT NULL REFERENCES gala_slides(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  answer integer NOT NULL CHECK (answer BETWEEN 0 AND 3),
+  points integer NOT NULL CHECK (points >= 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (slide_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS gala_messages (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text text NOT NULL CHECK (char_length(text) BETWEEN 1 AND 80),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS gala_messages_user_idx ON gala_messages (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS capsule_notes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text text NOT NULL CHECK (char_length(text) BETWEEN 1 AND 200),
+  state text NOT NULL DEFAULT 'sealed' CHECK (state IN ('sealed', 'ready')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS capsule_notes_sealed_idx ON capsule_notes (user_id) WHERE state = 'sealed';
 `;

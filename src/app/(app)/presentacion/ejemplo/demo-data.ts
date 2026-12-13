@@ -140,6 +140,22 @@ const DRAFTS: Draft[] = [
 
 const BOX = { rot: 0, opacity: 1, locked: false };
 
+const QUIZ_SLIDE: ShowSlide = {
+  id: "demo-slide-quiz",
+  kind: "quiz",
+  title: "¿Quién llegó tarde a más cenas este año?",
+  body: "",
+  image: null,
+  winnerName: "",
+  winnerUserId: null,
+  photos: [],
+  months: [],
+  song: null,
+  design: null,
+  notes: "",
+  quiz: { answers: ["Hugo", "Sara", "Diego", "Paula"], seconds: 20, correct: 2 },
+};
+
 const SLIDES: ShowSlide[] = [
   {
     id: "demo-slide-0",
@@ -154,6 +170,7 @@ const SLIDES: ShowSlide[] = [
     song: null,
     design: null,
     notes: "",
+    quiz: null,
   },
   {
     id: "demo-slide-1",
@@ -168,6 +185,7 @@ const SLIDES: ShowSlide[] = [
     song: null,
     design: null,
     notes: "",
+    quiz: null,
   },
   {
     id: "demo-slide-2",
@@ -182,6 +200,7 @@ const SLIDES: ShowSlide[] = [
     song: null,
     design: null,
     notes: "",
+    quiz: null,
   },
   {
     id: "demo-slide-3",
@@ -196,6 +215,7 @@ const SLIDES: ShowSlide[] = [
     song: null,
     design: null,
     notes: "",
+    quiz: null,
   },
   {
     id: "demo-slide-4",
@@ -209,6 +229,7 @@ const SLIDES: ShowSlide[] = [
     months: [],
     song: null,
     notes: "Leer la frase despacio. Al clic sale quién la dijo.",
+    quiz: null,
     design: {
       v: 1,
       bg: { color: "#072533", color2: "#0a1011", angle: 160, image: null, dim: 0.5, blur: 0, embers: true },
@@ -270,7 +291,7 @@ export function buildDemoData(eventName: string): ShowData {
     label,
     photos: Array.from({ length: 3 + (m % 4) }, (_, k) => snapshot(m * 5 + k)),
   }));
-  const slides = SLIDES.map((x) =>
+  const slides = [...SLIDES, QUIZ_SLIDE].map((x) =>
     x.kind === "photos" ? { ...x, photos: wall.slice(0, 8) } : x.kind === "year" ? { ...x, months } : x,
   );
   const order: ShowItem[] = [
@@ -278,6 +299,7 @@ export function buildDemoData(eventName: string): ShowData {
     { type: "slide", id: slides[0].id },
     { type: "slide", id: slides[4].id },
     { type: "category", id: categories[1].id },
+    { type: "slide", id: QUIZ_SLIDE.id },
     { type: "slide", id: slides[1].id },
     { type: "category", id: categories[2].id },
     { type: "slide", id: slides[3].id },
@@ -291,6 +313,11 @@ export function buildDemoData(eventName: string): ShowData {
     categories,
     slides,
     order,
+    capsule: [
+      { name: "Sara", text: "Hugo por fin aprenderá a aparcar a la primera." },
+      { name: "Diego", text: "Este año ganaré yo la porra. Apuntadlo." },
+      { name: "Paula", text: "Alguien del grupo se irá a vivir fuera." },
+    ],
     porra: [
       { name: "Ana", points: 3 },
       { name: "Hugo", points: 2 },

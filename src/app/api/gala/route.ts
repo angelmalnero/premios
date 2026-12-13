@@ -10,12 +10,13 @@ export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return Response.json({ error: "Vuelve a entrar." }, { status: 401 });
 
-  const raw = new URL(request.url).searchParams.get("since");
-  const since = raw === null ? null : Number(raw);
-  const poll = await getGalaPoll(
-    user,
-    since !== null && Number.isFinite(since) ? Math.max(0, Math.trunc(since)) : null,
-  );
+  const params = new URL(request.url).searchParams;
+  const read = (name: string) => {
+    const raw = params.get(name);
+    const n = raw === null ? null : Number(raw);
+    return n !== null && Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : null;
+  };
+  const poll = await getGalaPoll(user, read("since"), read("m"));
   return Response.json(poll, { headers: NO_STORE });
 }
 
@@ -40,6 +41,8 @@ export async function POST(request: Request) {
       galaKey: key,
       galaStep: step,
       galaVersion: sql`${schema.settings.galaVersion} + 1`,
+      // El reloj del quiz empieza cuando la pregunta sale en pantalla.
+      galaMovedAt: sql`case when ${schema.settings.galaKey} = ${key} and ${schema.settings.galaStep} = ${step} then ${schema.settings.galaMovedAt} else now() end`,
     })
     .where(eq(schema.settings.id, 1))
     .returning({ version: schema.settings.galaVersion });

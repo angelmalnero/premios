@@ -6,6 +6,8 @@ import {
   ArrowUp,
   CalendarRange,
   Clapperboard,
+  CircleHelp,
+  Hourglass,
   Copy,
   Images,
   LayoutTemplate,
@@ -32,11 +34,11 @@ import { SubBand } from "@/components/sub-band";
 import type { DesignDoc } from "@/lib/design";
 import { plural } from "@/lib/format";
 import { FIXED_HINT, FIXED_KEYS, FIXED_TITLE } from "@/lib/design-fields";
-import type { AlbumPerson, RevealStyle, ShowDesigns } from "@/lib/types";
+import type { AlbumPerson, QuizSpec, RevealStyle, ShowDesigns } from "@/lib/types";
 import { ImageInput } from "../categorias/image-input";
 import { type EditorSong, MusicLibrary, SongSelect } from "./music";
 
-type SlideKind = "text" | "photos" | "award" | "year" | "design" | "trailer";
+type SlideKind = "text" | "photos" | "award" | "year" | "design" | "trailer" | "quiz" | "capsule";
 
 type Item =
   | {
@@ -62,6 +64,7 @@ type Item =
       winnerUserId: string | null;
       songId: string | null;
       design: DesignDoc | null;
+      quiz: QuizSpec | null;
     };
 
 type Folder = { id: string; name: string };
@@ -88,7 +91,22 @@ const KINDS: { value: SlideKind; label: string; hint: string; icon: typeof Type 
     hint: "Vídeo de un minuto que se monta solo al ritmo de la canción. Ponlo al principio.",
     icon: Clapperboard,
   },
+  {
+    value: "quiz",
+    label: "Pregunta del quiz",
+    hint: "Todos responden desde el móvil a contrarreloj. Cuanto antes aciertas, más puntos.",
+    icon: CircleHelp,
+  },
+  {
+    value: "capsule",
+    label: "Cápsula del tiempo",
+    hint: "Cada uno escribe qué pasará el año que viene. Se abre sola en la próxima gala.",
+    icon: Hourglass,
+  },
 ];
+
+const QUIZ_SECONDS = [10, 15, 20, 30, 45, 60];
+const emptyQuiz = (): QuizSpec => ({ answers: ["", ""], correct: 0, seconds: 20 });
 
 const REVEAL_LABEL: Record<RevealStyle, string> = {
   eliminate: "Uno a uno",
@@ -106,6 +124,7 @@ const emptyDraft = (kind: SlideKind = "design"): Draft => ({
   imageId: null,
   winnerName: "",
   winnerUserId: null,
+  quiz: null,
 });
 
 export function GalaEditor({
@@ -404,6 +423,7 @@ export function GalaEditor({
                           imageId: item.imageId,
                           winnerName: item.winnerName,
                           winnerUserId: item.winnerUserId,
+                          quiz: item.quiz,
                         });
                       }}
                       aria-label={`Editar «${item.title}»`}
@@ -469,7 +489,9 @@ export function GalaEditor({
                         name="slide-kind"
                         value={k.value}
                         checked={draft.kind === k.value}
-                        onChange={() => setDraft({ ...draft, kind: k.value })}
+                        onChange={() =>
+                          setDraft({ ...draft, kind: k.value, quiz: k.value === "quiz" ? (draft.quiz ?? emptyQuiz()) : draft.quiz })
+                        }
                         className="accent-(--color-primary)"
                       />
                       <k.icon size={16} aria-hidden />
@@ -487,7 +509,9 @@ export function GalaEditor({
                   <label htmlFor="slide-title" className="label">
                     {draft.kind === "award"
                       ? "Nombre del premio"
-                      : draft.kind === "design"
+                      : draft.kind === "quiz"
+                        ? "Pregunta"
+                        : draft.kind === "design"
                         ? "Nombre (lo ves tú en el guion y en el mando)"
                         : "Título"}
                   </label>
@@ -505,6 +529,10 @@ export function GalaEditor({
                             ? "El año en un minuto"
                             : draft.kind === "trailer"
                               ? "Esta noche"
+                              : draft.kind === "quiz"
+                                ? "¿Quién llegó tarde a más cenas?"
+                                : draft.kind === "capsule"
+                                  ? "La cápsula del tiempo"
                             : draft.kind === "design"
                               ? "La frase del año"
                               : "Brindis"
@@ -585,7 +613,17 @@ export function GalaEditor({
                     </p>
                   </div>
                 )}
-                {draft.kind !== "design" && draft.kind !== "trailer" && (
+                {draft.kind === "quiz" && draft.quiz && (
+                  <QuizFields quiz={draft.quiz} onChange={(quiz) => setDraft({ ...draft, quiz })} />
+                )}
+                {draft.kind === "capsule" && (
+                  <p className="text-[14px] text-fg-mute">
+                    Con esta diapositiva en pantalla, cada uno escribe desde el móvil una predicción para el
+                    año que viene. Nadie las ve, ni tú. Al cerrar la edición quedan selladas y se abren
+                    solas al principio de la próxima gala, una por clic.
+                  </p>
+                )}
+                {draft.kind !== "design" && draft.kind !== "trailer" && draft.kind !== "quiz" && draft.kind !== "capsule" && (
                 <div>
                   <label htmlFor="slide-body" className="label">
                     Texto
@@ -628,7 +666,7 @@ export function GalaEditor({
                   </div>
                 </fieldset>
               )}
-              {draft.kind !== "photos" && draft.kind !== "year" && draft.kind !== "design" && draft.kind !== "trailer" && (
+              {draft.kind !== "photos" && draft.kind !== "year" && draft.kind !== "design" && draft.kind !== "trailer" && draft.kind !== "capsule" && (
                 <div>
                   <span className="label">Foto</span>
                   <ImageInput
@@ -676,5 +714,88 @@ function FixedRow({ label, children }: { label: string; children?: React.ReactNo
         {children}
       </div>
     </li>
+  );
+}
+
+/** Respuestas del quiz: de 2 a 4, la buena marcada y el tiempo para contestar. */
+function QuizFields({ quiz, onChange }: { quiz: QuizSpec; onChange: (quiz: QuizSpec) => void }) {
+  function setAnswer(i: number, text: string) {
+    onChange({ ...quiz, answers: quiz.answers.map((a, k) => (k === i ? text : a)) });
+  }
+  function removeAnswer(i: number) {
+    const answers = quiz.answers.filter((_, k) => k !== i);
+    const correct = quiz.correct === i ? 0 : quiz.correct > i ? quiz.correct - 1 : quiz.correct;
+    onChange({ ...quiz, answers, correct });
+  }
+  return (
+    <>
+      <fieldset>
+        <legend className="label">Respuestas (marca la buena)</legend>
+        <ul className="space-y-2">
+          {quiz.answers.map((answer, i) => (
+            <li key={i} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="quiz-correct"
+                checked={quiz.correct === i}
+                onChange={() => onChange({ ...quiz, correct: i })}
+                aria-label={`La respuesta ${i + 1} es la buena`}
+                className="size-5 shrink-0 accent-(--color-primary)"
+              />
+              <span aria-hidden className={`quiz-dot quiz-${i}`} />
+              <input
+                className="field"
+                value={answer}
+                maxLength={60}
+                required
+                onChange={(e) => setAnswer(i, e.target.value)}
+                aria-label={`Respuesta ${i + 1}`}
+                placeholder={`Respuesta ${i + 1}`}
+              />
+              {quiz.answers.length > 2 && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-icon shrink-0"
+                  onClick={() => removeAnswer(i)}
+                  aria-label={`Quitar la respuesta ${i + 1}`}
+                >
+                  <Trash2 size={16} aria-hidden />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {quiz.answers.length < 4 && (
+          <button
+            type="button"
+            className="btn btn-outline btn-sm mt-2"
+            onClick={() => onChange({ ...quiz, answers: [...quiz.answers, ""] })}
+          >
+            Añadir respuesta
+          </button>
+        )}
+      </fieldset>
+      <div>
+        <label htmlFor="quiz-seconds" className="label">
+          Tiempo para responder
+        </label>
+        <select
+          id="quiz-seconds"
+          className="field"
+          value={quiz.seconds}
+          onChange={(e) => onChange({ ...quiz, seconds: Number(e.target.value) })}
+        >
+          {QUIZ_SECONDS.map((s) => (
+            <option key={s} value={s}>
+              {s} segundos
+            </option>
+          ))}
+        </select>
+        <p className="mt-1.5 text-[14px] text-fg-mute">
+          La pregunta sale en la pantalla grande y en los móviles. Al pasar, se destapa la buena y la
+          clasificación.
+        </p>
+      </div>
+    </>
   );
 }

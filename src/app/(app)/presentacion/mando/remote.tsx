@@ -39,6 +39,8 @@ function nextLabel(slide: Slide, step: number, isLast: boolean) {
   if (slide.kind === "lobby") return "Empezar la gala";
   if (step < stepsOf(slide) - 1) {
     if (designOf(slide)) return `Siguiente efecto (${step + 1} de ${stepsOf(slide) - 1})`;
+    if (slide.kind === "custom" && slide.slide.kind === "quiz") return "Destapar la respuesta";
+    if (slide.kind === "capsule") return `Siguiente predicción (${step + 1} de ${stepsOf(slide) - 1})`;
     return "Abrir el sobre";
   }
   return isLast ? "Fin" : "Siguiente";

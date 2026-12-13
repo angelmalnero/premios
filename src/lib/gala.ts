@@ -16,6 +16,7 @@ import type {
 export type Slide =
   | { kind: "lobby"; key: "lobby" }
   | { kind: "intro"; key: "intro"; design: DesignDoc | null }
+  | { kind: "capsule"; key: "capsule"; notes: ShowData["capsule"] }
   | { kind: "category"; key: string; category: ShowCategory; index: number; design: DesignDoc | null }
   | { kind: "vote"; key: string; category: ShowCategory; index: number }
   | { kind: "nominees"; key: string; category: ShowCategory; index: number }
@@ -28,7 +29,11 @@ export type Slide =
 
 type Structure = Pick<ShowData, "categories" | "slides" | "order" | "porraPlayers" | "people"> & {
   designs?: ShowDesigns;
+  capsule?: ShowData["capsule"];
 };
+
+/** Como mucho tantas predicciones se abren, una por clic. */
+export const MAX_CAPSULE = 40;
 
 /**
  * Guion de la gala. Con `lobby`, empieza en la sala de espera (en directo,
@@ -38,6 +43,8 @@ export function buildSlides(data: Structure, { lobby = false }: { lobby?: boolea
   const d = data.designs;
   const intro: Slide = { kind: "intro", key: "intro", design: d?.intro ?? null };
   const slides: Slide[] = lobby ? [{ kind: "lobby", key: "lobby" }, intro] : [intro];
+  // La cápsula del tiempo del año pasado se abre nada más empezar.
+  if (data.capsule?.length) slides.push({ kind: "capsule", key: "capsule", notes: data.capsule.slice(0, MAX_CAPSULE) });
   const byCategory = new Map(data.categories.map((c) => [c.id, c]));
   const bySlide = new Map(data.slides.map((s) => [s.id, s]));
   let index = 0;
@@ -85,6 +92,9 @@ export function designOf(slide: Slide): DesignDoc | null {
 export function stepsOf(slide: Slide) {
   if (slide.kind === "nominees") return 2;
   if (slide.kind === "custom" && slide.slide.kind === "award") return 2;
+  // Quiz: pregunta y respuesta.
+  if (slide.kind === "custom" && slide.slide.kind === "quiz") return 2;
+  if (slide.kind === "capsule") return 1 + slide.notes.length;
   // Diseñada a mano: un paso más por cada clic con animación.
   const design = designOf(slide);
   if (design) return 1 + clickSteps(design).length;
@@ -142,6 +152,22 @@ export function revealedAwardIds(slides: Slide[], at: { key: string; step: numbe
   return ids;
 }
 
+/** Puntos de una respuesta: 1000 al instante, 500 en el último segundo, 0 si falla. */
+export function quizPoints(right: boolean, elapsedMs: number, seconds: number) {
+  if (!right) return 0;
+  return Math.round(1000 - 500 * Math.min(1, Math.max(0, elapsedMs) / (seconds * 1000)));
+}
+
+/** Ids de las preguntas del quiz ya destapadas estando en `at`. */
+export function revealedQuizIds(slides: Slide[], at: { key: string; step: number }) {
+  const current = indexOfKey(slides, at.key);
+  return slides.flatMap((slide, i) =>
+    slide.kind === "custom" && slide.slide.kind === "quiz" && (i < current || (i === current && at.step >= 1))
+      ? [slide.slide.id]
+      : [],
+  );
+}
+
 export function porraRevealed(slides: Slide[], at: { key: string }) {
   const porra = slides.findIndex((s) => s.kind === "porra");
   return porra !== -1 && indexOfKey(slides, at.key) >= porra;
@@ -164,6 +190,8 @@ export function slideLabel(slide: Slide) {
       return "Sala de espera";
     case "intro":
       return "Portada";
+    case "capsule":
+      return "La cápsula del tiempo";
     case "category":
       return `${slide.category.title}: presentación`;
     case "vote":
