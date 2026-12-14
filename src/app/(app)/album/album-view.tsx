@@ -115,6 +115,8 @@ export function AlbumView({
   const [showFilters, setShowFilters] = useState(false);
   // Tamaño de las fotos en la cuadrícula.
   const [density, setDensity] = useState<"big" | "normal" | "small">("normal");
+  // En el móvil las carpetas van en una fila que se desliza; «Ver todas» las abre en cuadrícula.
+  const [allFolders, setAllFolders] = useState(false);
   // Modo elegir: varias fotos a la vez para moverlas, descargarlas o borrarlas.
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
@@ -338,7 +340,30 @@ export function AlbumView({
       )}
 
       {folders.length > 0 && (
-        <nav aria-label="Carpetas del álbum" className="no-scrollbar -mx-4 mt-4 flex snap-x gap-3 overflow-x-auto overscroll-x-contain px-4 pb-1 sm:mx-0 sm:px-0">
+        <section aria-labelledby="carpetas-album" className="mt-6">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 id="carpetas-album" className="text-[16px] font-extrabold text-fg uppercase">
+              Carpetas <span className="font-serif font-normal text-primary tabular">{folders.length}</span>
+            </h2>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm sm:hidden"
+              onClick={() => setAllFolders(!allFolders)}
+              aria-expanded={allFolders}
+              aria-controls="carpetas-lista"
+            >
+              {allFolders ? "Ver menos" : "Ver todas"}
+            </button>
+          </div>
+        <nav
+          id="carpetas-lista"
+          aria-label="Carpetas del álbum"
+          className={
+            allFolders
+              ? "grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]"
+              : "tabs-fade no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto overscroll-x-contain px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(160px,1fr))] sm:overflow-visible sm:px-0 sm:[mask-image:none]"
+          }
+        >
           {folders.map((f) => {
             const on = filter.kind === "folder" && filter.id === f.id;
             const cover = covers.get(f.id);
@@ -348,7 +373,9 @@ export function AlbumView({
                 type="button"
                 onClick={() => setChosen(on ? { kind: "all" } : { kind: "folder", id: f.id })}
                 aria-pressed={on}
-                className={`folder-card group relative w-[150px] shrink-0 snap-start overflow-hidden rounded-md bg-surface text-left sm:w-[180px] ${
+                className={`folder-card group relative shrink-0 snap-start overflow-hidden rounded-md bg-surface text-left ${
+                  allFolders ? "" : "w-[150px] sm:w-auto"
+                } ${
                   on ? "outline-3 outline-offset-2 outline-primary" : ""
                 }`}
               >
@@ -376,10 +403,11 @@ export function AlbumView({
             );
           })}
         </nav>
+        </section>
       )}
 
       {photos.length > 0 && (
-        <section aria-label="Filtros" className="mt-4">
+        <section aria-label="Filtros" className="mt-6">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
