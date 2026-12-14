@@ -1,9 +1,23 @@
 "use client";
 
-import { Download, Folder, Heart, ImagePlus, Pencil, SlidersHorizontal, Trash2, X } from "lucide-react";
+import {
+  Check,
+  CheckSquare,
+  Download,
+  Folder,
+  FolderInput,
+  Grid2x2,
+  Grid3x3,
+  Heart,
+  ImagePlus,
+  Pencil,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { deleteFolder, renameFolder } from "@/app/actions/album";
+import { deleteFolder, deletePhoto, movePhotos, renameFolder } from "@/app/actions/album";
 import {
   type AlbumFolder,
   type AlbumPerson,
@@ -99,6 +113,25 @@ export function AlbumView({
   const [refine, setRefine] = useState<Refine>(NO_REFINE);
   const [seed, setSeed] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
+  // Tamaño de las fotos en la cuadrícula.
+  const [density, setDensity] = useState<"big" | "normal" | "small">("normal");
+  // Modo elegir: varias fotos a la vez para moverlas, descargarlas o borrarlas.
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [busy, startBusy] = useTransition();
+
+  function togglePick(id: string) {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function stopPicking() {
+    setPicking(false);
+    setPicked(new Set());
+  }
   const patch = (p: Partial<Refine>) => setRefine((r) => ({ ...r, ...p }));
   const [openId, setOpenId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -123,6 +156,13 @@ export function AlbumView({
   );
   const activeFolder =
     filter.kind === "folder" ? folders.find((f) => f.id === filter.id) ?? null : null;
+
+  // Portada de cada carpeta: su foto más reciente (las fotos llegan de la más nueva a la más vieja).
+  const covers = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const photo of photos) if (photo.folderId && !map.has(photo.folderId)) map.set(photo.folderId, photo.thumbId);
+    return map;
+  }, [photos]);
 
   const counts = useMemo(() => {
     const byFolder = new Map<string, number>();
@@ -277,17 +317,6 @@ export function AlbumView({
             Mías <span className="tabular opacity-70">{counts.mine}</span>
           </Chip>
         )}
-        {folders.map((f) => (
-          <Chip
-            key={f.id}
-            on={is({ kind: "folder", id: f.id })}
-            onClick={() => setChosen({ kind: "folder", id: f.id })}
-          >
-            <Folder size={15} aria-hidden />
-            {f.name}{" "}
-            <span className="tabular opacity-70">{counts.byFolder.get(f.id) ?? 0}</span>
-          </Chip>
-        ))}
         {counts.loose > 0 && folders.length > 0 && (
           <Chip on={is({ kind: "loose" })} onClick={() => setChosen({ kind: "loose" })}>
             Sin carpeta <span className="tabular opacity-70">{counts.loose}</span>
@@ -306,6 +335,47 @@ export function AlbumView({
             onCancel={() => setCreating(false)}
           />
         </div>
+      )}
+
+      {folders.length > 0 && (
+        <nav aria-label="Carpetas del álbum" className="no-scrollbar -mx-4 mt-4 flex snap-x gap-3 overflow-x-auto overscroll-x-contain px-4 pb-1 sm:mx-0 sm:px-0">
+          {folders.map((f) => {
+            const on = filter.kind === "folder" && filter.id === f.id;
+            const cover = covers.get(f.id);
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setChosen(on ? { kind: "all" } : { kind: "folder", id: f.id })}
+                aria-pressed={on}
+                className={`folder-card group relative w-[150px] shrink-0 snap-start overflow-hidden rounded-md bg-surface text-left sm:w-[180px] ${
+                  on ? "outline-3 outline-offset-2 outline-primary" : ""
+                }`}
+              >
+                <span className="relative block aspect-[4/3] bg-surface-deep">
+                  {cover ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={imageUrl(cover)} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
+                  ) : (
+                    <Folder size={28} aria-hidden className="absolute inset-0 m-auto text-teal" />
+                  )}
+                  <span className="absolute inset-0 bg-gradient-to-t from-bg/90 via-bg/10 to-transparent" />
+                  <span className="absolute inset-x-0 bottom-0 p-2.5">
+                    <span className="block truncate text-[14px] leading-tight font-extrabold text-fg uppercase">{f.name}</span>
+                    <span className="text-[12px] text-fg-mute tabular">
+                      {counts.byFolder.get(f.id) ?? 0} {(counts.byFolder.get(f.id) ?? 0) === 1 ? "foto" : "fotos"}
+                    </span>
+                  </span>
+                  {on && (
+                    <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-primary text-on-primary">
+                      <Check size={14} strokeWidth={3} aria-hidden />
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
       )}
 
       {photos.length > 0 && (
@@ -345,6 +415,38 @@ export function AlbumView({
                 Barajar otra vez
               </button>
             )}
+            <div className="flex rounded-md bg-surface p-1" role="group" aria-label="Tamaño de las fotos">
+              {(
+                [
+                  ["big", "Grandes", Grid2x2],
+                  ["normal", "Normales", Grid3x3],
+                  ["small", "Pequeñas", Grid3x3],
+                ] as const
+              ).map(([value, label, Icon]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={density === value}
+                  aria-label={`Fotos ${label.toLowerCase()}`}
+                  title={label}
+                  onClick={() => setDensity(value)}
+                  className={`grid size-8 place-items-center rounded-sm transition-colors duration-150 ${
+                    density === value ? "bg-primary text-on-primary" : "text-fg-mute hover:text-fg"
+                  }`}
+                >
+                  <Icon size={value === "small" ? 13 : 16} aria-hidden />
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className={`btn btn-sm ${picking ? "btn-primary" : "btn-outline"}`}
+              onClick={() => (picking ? stopPicking() : setPicking(true))}
+              aria-pressed={picking}
+            >
+              <CheckSquare size={16} aria-hidden />
+              {picking ? "Terminar" : "Elegir varias"}
+            </button>
             {(active > 0 || filter.kind !== "all") && (
               <p className="ml-auto text-[15px] text-fg-mute" role="status">
                 {visible.length} de {photos.length} fotos
@@ -530,19 +632,58 @@ export function AlbumView({
               <span className="font-serif text-[20px] font-normal text-primary md:text-[24px]">
                 {group.photos.length}
               </span>
+              {picking && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm ml-auto"
+                  onClick={() =>
+                    setPicked((prev) => {
+                      const next = new Set(prev);
+                      const all = group.photos.every((x) => next.has(x.id));
+                      for (const x of group.photos) {
+                        if (all) next.delete(x.id);
+                        else next.add(x.id);
+                      }
+                      return next;
+                    })
+                  }
+                >
+                  {group.photos.every((x) => picked.has(x.id)) ? "Quitar todas" : "Elegir todas"}
+                </button>
+              )}
             </h2>
-            <ul className="mt-5 columns-2 gap-3 sm:columns-3 sm:gap-4 lg:columns-4 xl:columns-5">
+            <ul
+              className={`mt-5 ${
+                density === "big"
+                  ? "columns-1 gap-4 sm:columns-2 lg:columns-3"
+                  : density === "small"
+                    ? "columns-3 gap-2 sm:columns-5 sm:gap-2.5 lg:columns-7 xl:columns-8"
+                    : "columns-2 gap-3 sm:columns-3 sm:gap-4 lg:columns-4 xl:columns-5"
+              }`}
+            >
               {group.photos.map((photo) => {
                 const folder = photo.folderId ? folderNames.get(photo.folderId) : undefined;
                 return (
-                  <li key={photo.id} className="mb-3 break-inside-avoid sm:mb-4">
+                  <li key={photo.id} className={`break-inside-avoid ${density === "small" ? "mb-2 sm:mb-2.5" : "mb-3 sm:mb-4"}`}>
                     <button
                       type="button"
-                      onClick={() => setOpenId(photo.id)}
+                      onClick={() => (picking ? togglePick(photo.id) : setOpenId(photo.id))}
                       className="album-tile group relative block w-full overflow-hidden rounded-md bg-surface"
+                      data-picked={picking && picked.has(photo.id) ? "" : undefined}
                       style={{ aspectRatio: `${photo.width} / ${photo.height}` }}
-                      aria-label={folder ? `Abrir foto de ${folder}` : "Abrir foto"}
+                      aria-pressed={picking ? picked.has(photo.id) : undefined}
+                      aria-label={picking ? "Elegir foto" : folder ? `Abrir foto de ${folder}` : "Abrir foto"}
                     >
+                      {picking && (
+                        <span
+                          aria-hidden
+                          className={`absolute top-2 left-2 z-10 grid size-7 place-items-center rounded-full border-2 transition-colors duration-150 ${
+                            picked.has(photo.id) ? "border-primary bg-primary text-on-primary" : "border-fg bg-bg/50"
+                          }`}
+                        >
+                          {picked.has(photo.id) && <Check size={16} strokeWidth={3} />}
+                        </span>
+                      )}
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={imageUrl(photo.thumbId)}
@@ -572,6 +713,55 @@ export function AlbumView({
         ))
       )}
 
+      {picking && (
+        <PickBar
+          photos={photos.filter((x) => picked.has(x.id))}
+          folders={folders}
+          busy={busy}
+          onCancel={stopPicking}
+          onMove={(folderId) =>
+            startBusy(async () => {
+              const result = await movePhotos([...picked], folderId);
+              if (!result.ok) toast.error(result.error);
+              else {
+                toast.success(folderId ? `Movidas a «${folderNames.get(folderId)}»` : "Sacadas de su carpeta");
+                stopPicking();
+              }
+            })
+          }
+          onDelete={() => {
+            const mineOnly = isAdmin ? [...picked] : photos.filter((x) => picked.has(x.id) && x.uploaderId === me).map((x) => x.id);
+            if (!mineOnly.length) {
+              toast.error("Solo puedes borrar las fotos que has subido tú.");
+              return;
+            }
+            const skipped = picked.size - mineOnly.length;
+            if (
+              !window.confirm(
+                `¿Borrar ${mineOnly.length === 1 ? "esta foto" : `estas ${mineOnly.length} fotos`}? No se puede deshacer.${
+                  skipped ? ` (${skipped} no son tuyas y se quedan.)` : ""
+                }`,
+              )
+            )
+              return;
+            startBusy(async () => {
+              let failed = 0;
+              let lastError = "";
+              for (const id of mineOnly) {
+                const result = await deletePhoto(id);
+                if (!result.ok) {
+                  failed += 1;
+                  lastError = result.error;
+                }
+              }
+              if (failed) toast.error(`${failed} no se pudieron borrar. ${lastError}`);
+              else toast.success(mineOnly.length === 1 ? "Foto borrada" : `${mineOnly.length} fotos borradas`);
+              stopPicking();
+            });
+          }}
+        />
+      )}
+
       {openId && (
         <Lightbox
           photos={visible}
@@ -592,6 +782,91 @@ export function AlbumView({
           onClose={() => setUploading(false)}
         />
       )}
+    </div>
+  );
+}
+
+/** Barra de abajo del modo elegir: cuántas hay y qué hacer con ellas. */
+function PickBar({
+  photos,
+  folders,
+  busy,
+  onCancel,
+  onMove,
+  onDelete,
+}: {
+  photos: AlbumPhoto[];
+  folders: AlbumFolder[];
+  busy: boolean;
+  onCancel: () => void;
+  onMove: (folderId: string | null) => void;
+  onDelete: () => void;
+}) {
+  const [zipping, setZipping] = useState(false);
+  const none = photos.length === 0;
+
+  async function download() {
+    if (none || zipping) return;
+    const id = toast.loading(`Preparando ${photos.length} fotos…`);
+    setZipping(true);
+    try {
+      await downloadPhotosZip("fotos-elegidas", photos, (done, total) => {
+        toast.loading(`Descargando ${done} de ${total} fotos…`, { id });
+      });
+      toast.success("Descargadas", { id });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudieron descargar.", { id });
+    } finally {
+      setZipping(false);
+    }
+  }
+
+  return (
+    <div className="pick-bar fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 px-3 pb-3 lg:bottom-0">
+      <div
+        className="mx-auto flex max-w-[860px] flex-wrap items-center gap-2 rounded-md bg-elevated p-2.5 shadow-float backdrop-blur-[30px] sm:p-3"
+        role="toolbar"
+        aria-label="Fotos elegidas"
+      >
+        <p className="min-w-0 flex-1 px-1 text-[15px] font-bold text-fg" aria-live="polite">
+          {none ? "Toca las fotos para elegirlas" : photos.length === 1 ? "1 foto elegida" : `${photos.length} fotos elegidas`}
+        </p>
+        <label className="sr-only" htmlFor="pick-move">
+          Mover a una carpeta
+        </label>
+        <span className="relative">
+          <FolderInput size={16} aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-on-primary" />
+          <select
+            id="pick-move"
+            className="h-9 appearance-none rounded-sm bg-primary pr-3 pl-8 text-[13px] font-extrabold text-on-primary uppercase disabled:opacity-45"
+            value=""
+            disabled={none || busy}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v) onMove(v === "__none" ? null : v);
+            }}
+          >
+            <option value="">Mover a…</option>
+            {folders.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+            <option value="__none">Sin carpeta</option>
+          </select>
+        </span>
+        <button type="button" className="btn btn-outline btn-sm" onClick={download} disabled={none || zipping}>
+          <Download size={15} aria-hidden />
+          <span className="hidden sm:inline">Descargar</span>
+        </button>
+        <button type="button" className="btn btn-danger btn-sm" onClick={onDelete} disabled={none || busy}>
+          <Trash2 size={15} aria-hidden />
+          <span className="hidden sm:inline">Borrar</span>
+        </button>
+        <button type="button" className="btn btn-ghost btn-icon" onClick={onCancel} aria-label="Dejar de elegir">
+          <X size={18} aria-hidden />
+        </button>
+      </div>
     </div>
   );
 }

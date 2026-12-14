@@ -1275,3 +1275,119 @@ dialog::backdrop {
     transform: none;
   }
 }
+
+/* Premios menores en la votación: tarjetas más pequeñas. */
+.award-card[data-size="small"] .award-bar {
+  min-height: 40px;
+  font-size: 13px;
+}
+.award-card[data-size="small"] .award-title {
+  margin-top: 10px;
+  font-size: 16px;
+}
+.award-card[data-size="small"] .award-sub {
+  display: none;
+}
+
+/* Tablero del guion: tarjetas con miniatura unidas por flechas. */
+.board-thumb {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
+  transition:
+    box-shadow 150ms ease,
+    transform 150ms var(--ease-out);
+}
+.board-card[data-over] .board-thumb {
+  box-shadow: 0 0 0 3px var(--color-primary);
+}
+@media (hover: hover) and (pointer: fine) {
+  .board-card:hover .board-thumb {
+    box-shadow:
+      0 0 0 2px var(--color-teal),
+      var(--shadow-lift);
+    transform: translateY(-2px);
+  }
+}
+.board-placeholder {
+  background:
+    radial-gradient(ellipse 80% 70% at 30% 20%, rgb(7 37 51 / 0.95), transparent 70%),
+    linear-gradient(135deg, #182628, #0d1516);
+}
+.board-small {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--color-fg-mute);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+.board-small:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+@media (hover: hover) and (pointer: fine) {
+  .board-small:hover:not(:disabled) {
+    background: var(--color-slate);
+    color: var(--color-fg);
+  }
+}
+.board-small.text-error {
+  color: var(--color-error);
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-card:hover .board-thumb {
+    transform: none;
+  }
+}
+
+/* Álbum: foto elegida, tarjetas de carpeta y barra del modo elegir. */
+.album-tile[data-picked] {
+  box-shadow: 0 0 0 3px var(--color-primary);
+}
+.album-tile[data-picked] img {
+  transform: scale(0.94);
+  border-radius: var(--radius-sm);
+}
+.folder-card img {
+  transition: transform 300ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .folder-card:hover img {
+    transform: scale(1.05);
+  }
+}
+.pick-bar {
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 250ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pick-bar,
+  .folder-card:hover img,
+  .album-tile[data-picked] img {
+    transform: none;
+  }
+}
+
+/* Botón «Siguiente categoría» tras votar: sube desde abajo. */
+.next-cta {
+  transition:
+    opacity 250ms var(--ease-out),
+    transform 300ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .next-cta {
+    transform: none;
+  }
+}

@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { saveCategory } from "@/app/actions/admin";
 import { AlbumPicker, type PickedPhoto } from "@/components/album-picker";
 import { SubBand } from "@/components/sub-band";
+import { AWARD_TIERS, type AwardTier, TIER_INFO } from "@/lib/tiers";
 import { type AlbumPerson, imageUrl, type NomineeView, type RevealStyle } from "@/lib/types";
 import { ImageInput } from "./image-input";
 
@@ -40,6 +41,7 @@ type Initial = {
   thumbnailId: string | null;
   presenter: string;
   revealStyle: RevealStyle;
+  tier: string;
   hideVotes: boolean;
   notes: string;
   liveVote: boolean;
@@ -93,6 +95,7 @@ export function CategoryEditor({
   const [presenter, setPresenter] = useState(initial?.presenter ?? "");
   const [revealStyle, setRevealStyle] = useState<RevealStyle>(initial?.revealStyle ?? "eliminate");
   const [hideVotes, setHideVotes] = useState(initial?.hideVotes ?? false);
+  const [tier, setTier] = useState<AwardTier>((initial?.tier as AwardTier | undefined) ?? "other");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [liveVote, setLiveVote] = useState(initial?.liveVote ?? false);
   const [background, setBackground] = useState<{ id: string; url: string } | null>(
@@ -183,6 +186,7 @@ export function CategoryEditor({
         thumbnailId,
         presenter,
         revealStyle,
+        tier,
         hideVotes,
         notes,
         liveVote,
@@ -271,6 +275,32 @@ export function CategoryEditor({
               maxLength={1000}
             />
           </div>
+          <fieldset>
+            <legend className="label">Tipo de premio</legend>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {AWARD_TIERS.map((value) => (
+                <label
+                  key={value}
+                  className={`flex cursor-pointer items-start gap-3 rounded-md border-2 p-3 transition-colors duration-150 ${
+                    tier === value ? "border-primary bg-surface-deep" : "border-slate hover:border-teal"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="tier"
+                    value={value}
+                    checked={tier === value}
+                    onChange={() => setTier(value)}
+                    className="mt-1 accent-(--color-primary)"
+                  />
+                  <span>
+                    <span className="block font-bold text-fg">{TIER_INFO[value].name}</span>
+                    <span className="block text-[14px] leading-snug text-fg-mute">{TIER_INFO[value].hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
         </div>
       </section>
 

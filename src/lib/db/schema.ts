@@ -75,6 +75,8 @@ export const categories = pgTable("categories", {
     .notNull()
     .default("eliminate"),
   hideVotes: boolean("hide_votes").notNull().default(false),
+  /** Grupo en la votación: principal (arriba), otro (por defecto) o menor. */
+  tier: text("tier", { enum: ["main", "other", "minor"] }).notNull().default("other"),
   notes: text("notes").notNull().default(""),
   liveVote: boolean("live_vote").notNull().default(false),
   backgroundPhotoId: uuid("background_photo_id"),

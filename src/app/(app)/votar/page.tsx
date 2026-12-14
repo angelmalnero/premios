@@ -13,6 +13,7 @@ import {
   isVotingNotOpen,
 } from "@/lib/data";
 import { formatDateTime, plural } from "@/lib/format";
+import { AWARD_TIERS, TIER_INFO } from "@/lib/tiers";
 import { type CategoryCardView, imageUrl } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Votar · Premios" };
@@ -34,6 +35,11 @@ export default async function VotePage() {
   const opensAt = settings.opensAt?.toISOString() ?? null;
   const closesAt = settings.closesAt?.toISOString() ?? null;
   const voted = cats.filter((c) => c.votedNomineeId).length;
+  // Grupos de premios (ya llegan ordenados: principales, otros y menores).
+  const groups = AWARD_TIERS.map((tier) => ({
+    tier,
+    items: all.filter((c) => (AWARD_TIERS.includes(c.tier as never) ? c.tier : "other") === tier),
+  })).filter((g) => g.items.length > 0);
   const deadline = settings.closesAt
     ? `hasta el ${formatDateTime(settings.closesAt)}`
     : "hasta que se cierre la votación";
@@ -136,17 +142,52 @@ export default async function VotePage() {
             )}
           </div>
         ) : (
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-10 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 lg:gap-x-10 lg:gap-y-14">
-            {all.map((c, i) => (
-              <CategoryCard
-                key={c.id}
-                category={c}
-                closed={closed && !c.liveVote}
-                notOpen={notOpen && !isAdmin}
-                eager={i < 4}
-              />
+          <div className="space-y-16 md:space-y-24">
+            {groups.map((group, g) => (
+              <section key={group.tier} aria-labelledby={groups.length > 1 ? `grupo-${group.tier}` : undefined}>
+                {groups.length > 1 && (
+                  <header className="mb-8 flex items-end justify-between gap-4 border-b border-slate pb-4 md:mb-10">
+                    <h2
+                      id={`grupo-${group.tier}`}
+                      className={
+                        group.tier === "main"
+                          ? "title-serif text-[clamp(32px,5vw,52px)] leading-none text-primary"
+                          : "text-[24px] leading-none font-extrabold uppercase md:text-[32px]"
+                      }
+                    >
+                      {TIER_INFO[group.tier].plural}
+                    </h2>
+                    {!isAdmin && (
+                      <p className="shrink-0 font-serif text-[20px] text-fg-mute tabular md:text-[24px]">
+                        {group.items.filter((c) => c.votedNomineeId).length}/
+                        {group.items.filter((c) => !c.liveVote).length}
+                      </p>
+                    )}
+                  </header>
+                )}
+                <ul
+                  className={
+                    group.tier === "main" && groups.length > 1
+                      ? "grid grid-cols-2 gap-x-3 gap-y-10 sm:gap-x-6 lg:grid-cols-3 lg:gap-x-10 lg:gap-y-14"
+                      : group.tier === "minor" && groups.length > 1
+                        ? "grid grid-cols-3 gap-x-3 gap-y-8 sm:grid-cols-4 sm:gap-x-5 lg:grid-cols-6 lg:gap-x-6"
+                        : "grid grid-cols-2 gap-x-3 gap-y-10 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 lg:gap-x-10 lg:gap-y-14"
+                  }
+                >
+                  {group.items.map((c, i) => (
+                    <CategoryCard
+                      key={c.id}
+                      category={c}
+                      closed={closed && !c.liveVote}
+                      notOpen={notOpen && !isAdmin}
+                      eager={g === 0 && i < 4}
+                      size={groups.length > 1 && group.tier === "minor" ? "small" : "normal"}
+                    />
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
         )}
       </div>
     </>
@@ -158,11 +199,13 @@ function CategoryCard({
   closed,
   notOpen,
   eager,
+  size = "normal",
 }: {
   category: CategoryCardView & { liveVote: boolean };
   closed: boolean;
   notOpen: boolean;
   eager: boolean;
+  size?: "normal" | "small";
 }) {
   const votedFor = c.nominees.find((n) => n.id === c.votedNomineeId);
   const state = votedFor ? "picked" : closed ? "closed" : "idle";
@@ -177,7 +220,7 @@ function CategoryCard({
         : `Votar en ${c.title}`;
 
   return (
-    <li className="award-card" data-state={state}>
+    <li className="award-card" data-state={state} data-size={size === "small" ? "small" : undefined}>
       <Link href={`/votar/${c.id}`} className="award-frame" aria-label={label}>
         <span className="award-media block">
           <AwardImage

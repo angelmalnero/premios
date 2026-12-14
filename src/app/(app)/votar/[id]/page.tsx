@@ -119,7 +119,7 @@ export default async function CategoryVotePage({
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
         <header className="max-w-[960px] pt-12 pb-12 md:pt-16 md:pb-20">
           <p className="text-[14px] font-bold tracking-[0.06em] text-primary uppercase md:text-[16px]">
-            Categoría {position} de {total}
+            {c.tier === "main" ? "Premio principal" : c.tier === "minor" ? "Premio menor" : "Categoría"} · {position} de {total}
           </p>
           <h1 className="title-serif mt-3 text-[clamp(40px,7vw,75px)] leading-[1.05]">
             {c.title}

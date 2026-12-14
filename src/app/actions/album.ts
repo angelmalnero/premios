@@ -136,6 +136,28 @@ export async function setPhotoFolder(
   return { ok: true };
 }
 
+/** Mueve varias fotos a una carpeta (o las saca de carpeta) de una vez. */
+export async function movePhotos(photoIds: string[], folderId: string | null): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return EXPIRED;
+  const ids = [...new Set(photoIds)].filter(isUuid).slice(0, 500);
+  if (!ids.length) return NO_PHOTO;
+  if (folderId !== null && !isUuid(folderId)) return NO_FOLDER;
+
+  const db = await getDb();
+  if (folderId) {
+    const [folder] = await db
+      .select({ id: albumFolders.id })
+      .from(albumFolders)
+      .where(eq(albumFolders.id, folderId))
+      .limit(1);
+    if (!folder) return NO_FOLDER;
+  }
+  await db.update(photos).set({ folderId }).where(inArray(photos.id, ids));
+  revalidatePath("/album");
+  return { ok: true };
+}
+
 function cleanName(raw: string): ActionResult<{ name: string }> {
   const name = raw.replace(/\s+/g, " ").trim();
   if (!name) return { ok: false, error: "Ponle nombre a la carpeta." };

@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { reorderCategories } from "@/app/actions/admin";
 import { AwardImage } from "@/components/award-image";
 import { plural } from "@/lib/format";
+import { TIER_INFO } from "@/lib/tiers";
 import { CategoryRowActions } from "../panels";
 
 export type CategoryRow = {
@@ -19,6 +20,7 @@ export type CategoryRow = {
   liveVote: boolean;
   hideVotes: boolean;
   revealStyle: string;
+  tier: string;
 };
 
 /** Lista de categorías: se ordena arrastrando desde el asa (también en el móvil). */
@@ -145,8 +147,10 @@ function Row({
             </>
           )}
         </p>
-        {(c.liveVote || c.hideVotes || c.revealStyle !== "eliminate") && (
+        {(c.tier !== "other" || c.liveVote || c.hideVotes || c.revealStyle !== "eliminate") && (
           <p className="mt-1.5 flex flex-wrap gap-1.5">
+            {c.tier === "main" && <span className="chip bg-primary text-on-primary">Principal</span>}
+            {c.tier === "minor" && <span className="chip bg-surface-deep text-teal">{TIER_INFO.minor.name}</span>}
             {c.liveVote && <span className="chip bg-primary text-on-primary">En directo</span>}
             {c.hideVotes && <span className="chip bg-surface-deep text-fg">Votos ocultos</span>}
             {c.revealStyle === "direct" && <span className="chip bg-surface-deep text-fg">Ganador directo</span>}

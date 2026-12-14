@@ -1,4 +1,5 @@
 import "server-only";
+import { byTier } from "./tiers";
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { cache } from "react";
 import type { SessionUser } from "./auth";
@@ -212,6 +213,7 @@ async function loadCategoriesWithNominees() {
     thumbnailId: c.thumbnailId,
     presenter: c.presenter,
     revealStyle: c.revealStyle as RevealStyle,
+    tier: c.tier,
     hideVotes: c.hideVotes,
     notes: c.notes,
     liveVote: c.liveVote,
@@ -247,11 +249,13 @@ export async function getVotingOverview(
   ]);
   const voteMap = new Map(myVotes.map((v) => [v.categoryId, v]));
   const guessMap = new Map(myGuesses.map((v) => [v.categoryId, v.nomineeId]));
-  return cats
+  // Los principales primero, luego los demás y al final los menores.
+  return byTier(cats)
     .filter((c) => c.nominees.length > 0 && (includeLive || !c.liveVote))
     .map((c) => ({
       id: c.id,
       title: c.title,
+      tier: c.tier,
       description: c.description,
       thumbnailId: c.thumbnailId,
       liveVote: c.liveVote,
@@ -306,6 +310,7 @@ export async function getCategoryForEditing(categoryId: string) {
     thumbnailId: cat.thumbnailId,
     presenter: cat.presenter,
     revealStyle: cat.revealStyle,
+    tier: cat.tier,
     hideVotes: cat.hideVotes,
     notes: cat.notes,
     liveVote: cat.liveVote,
@@ -365,6 +370,7 @@ export async function getAdminOverview() {
       liveVote: c.liveVote,
       hideVotes: c.hideVotes,
       revealStyle: c.revealStyle,
+      tier: c.tier,
     })),
     /** Categorías que se votan en la zona de votación (sin las de directo). */
     votableCount: cats.filter((c) => !c.liveVote && c.nominees.length > 0).length,

@@ -33,6 +33,7 @@ export type NomineeView = {
 export type CategoryCardView = {
   id: string;
   title: string;
+  tier: string;
   description: string;
   thumbnailId: string | null;
   nominees: NomineeView[];

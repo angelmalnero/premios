@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, LoaderCircle } from "lucide-react";
+import { ArrowRight, Check, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -119,7 +119,8 @@ export function VoteForm({
   }
 
   return (
-    <section aria-label="Nominados">
+    // Con el botón flotante, hueco abajo para que no tape nada.
+    <section aria-label="Nominados" className={picked && !locked && nextId && nextId !== categoryId ? "pb-24" : undefined}>
       <p
         className="mb-8 flex flex-wrap items-center gap-4 text-[16px] text-fg-mute md:mb-10 md:text-[18px]"
         aria-live="polite"
@@ -238,6 +239,18 @@ export function VoteForm({
               {savingGuess && <LoaderCircle size={20} className="shrink-0 animate-spin text-primary" aria-label="Guardando" />}
             </div>
           </div>
+        </div>
+      )}
+      {/* Tras votar: a la siguiente categoría sin votar, a un toque. */}
+      {picked && !locked && !isAdmin && nextId && nextId !== categoryId && sending === null && (
+        <div className="next-cta pointer-events-none fixed inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 lg:bottom-6">
+          <Link
+            href={`/votar/${nextId}`}
+            className="btn btn-primary btn-lg pointer-events-auto shadow-glow-primary"
+          >
+            Siguiente categoría
+            <ArrowRight size={20} strokeWidth={2.5} aria-hidden />
+          </Link>
         </div>
       )}
     </section>

@@ -23,7 +23,7 @@ export default async function CategoriesPage() {
     <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
       <SectionHead
         title="Categorías"
-        intro="Los premios que se votan, en el orden en que salen en la zona de votación. El orden de la gala se decide aparte, en Gala."
+        intro="Los premios que se votan. En la votación salen por grupos (principales, otros y menores) y, dentro de cada grupo, en este orden. El orden de la gala se decide aparte, en Gala."
         action={
           <Link href="/creacion/categorias/nueva" className="btn btn-primary">
             <Plus size={18} strokeWidth={2.5} aria-hidden />
@@ -61,6 +61,7 @@ export default async function CategoriesPage() {
                   liveVote: c.liveVote,
                   hideVotes: c.hideVotes,
                   revealStyle: c.revealStyle,
+                  tier: c.tier,
                 }))}
               />
             </>

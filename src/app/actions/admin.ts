@@ -84,6 +84,7 @@ const categorySchema = z.object({
   thumbnailId: z.uuid().nullable(),
   presenter: z.string().trim().max(80, "«Entrega el premio» puede tener hasta 80 caracteres."),
   revealStyle: z.enum(["eliminate", "direct", "podium"]),
+  tier: z.enum(["main", "other", "minor"]).default("other"),
   hideVotes: z.boolean(),
   notes: z.string().trim().max(2000, "Las notas pueden tener hasta 2000 caracteres."),
   liveVote: z.boolean(),
@@ -127,6 +128,7 @@ export async function saveCategory(
   const extra = {
     presenter: data.presenter,
     revealStyle: data.revealStyle,
+    tier: data.tier,
     hideVotes: data.hideVotes,
     notes: data.notes,
     liveVote: data.liveVote,

@@ -2,6 +2,12 @@
 
 import {
   CalendarRange,
+  Flag,
+  LayoutGrid,
+  List,
+  Medal,
+  PartyPopper,
+  Ticket,
   GripVertical,
   LayoutList,
   ListCollapse,
@@ -38,6 +44,8 @@ import { FIXED_HINT, FIXED_KEYS, FIXED_TITLE } from "@/lib/design-fields";
 import type { AlbumPerson, QuizSpec, RevealStyle, ShowDesigns } from "@/lib/types";
 import { ImageInput } from "../categorias/image-input";
 import { type EditorSong, MusicLibrary, SongSelect, SoundPanel } from "./music";
+import { type BoardCard, type FixedCard, GuionBoard } from "./guion-board";
+import { categoryFields } from "@/lib/design-fields";
 import type { SoundMix } from "@/lib/types";
 
 type SlideKind = "text" | "photos" | "award" | "year" | "design" | "trailer" | "quiz" | "capsule";
@@ -162,6 +170,8 @@ export function GalaEditor({
 
   const [tab, setTab] = useState<"guion" | "musica" | "fijas">("guion");
   const [detailed, setDetailed] = useState(false);
+  // Tablero (tarjetas con flechas, por defecto) o lista.
+  const [view, setView] = useState<"board" | "list">("board");
   // Dónde va la diapositiva nueva: null, al final; si no, el puesto (0 = el primero).
   const [insertAt, setInsertAt] = useState<number | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -199,6 +209,90 @@ export function GalaEditor({
     setOrder(next);
     commit(next);
   }
+
+  /** Del tablero: mueve una tarjeta a otro puesto y lo guarda. */
+  function moveTo(from: number, to: number) {
+    if (to < 0 || to >= order.length || from === to) return;
+    const next = [...order];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    setOrder(next);
+    commit(next);
+  }
+
+  function openSlide(item: Extract<Item, { type: "slide" }>) {
+    setError(null);
+    setDraft({
+      id: item.id,
+      kind: item.kind,
+      title: item.title,
+      body: item.body,
+      folderId: item.folderId,
+      imageId: item.imageId,
+      winnerName: item.winnerName,
+      winnerUserId: item.winnerUserId,
+      quiz: item.quiz,
+    });
+    window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }
+
+  const categoryTotal = order.filter((x) => x.type === "category").length;
+  const categoryIds = order.filter((x) => x.type === "category").map((x) => x.id);
+  const cards: BoardCard[] = order.map((item) => {
+    if (item.type === "category") {
+      const categoryIndex = categoryIds.indexOf(item.id);
+      return {
+        key: `category-${item.id}`,
+        title: item.title,
+        label: "Premio",
+        subtitle:
+          item.nomineeCount === 0
+            ? "Sin nominados: no sale"
+            : `${plural(item.nomineeCount, "nominado", "nominados")}, ${REVEAL_LABEL[item.revealStyle].toLowerCase()}`,
+        icon: Trophy,
+        doc: designs.category,
+        fields: designs.category
+          ? categoryFields(
+              { title: item.title, description: "", nominees: item.nomineeCount, presenter: item.presenter, image: null, background: null },
+              categoryIndex,
+              categoryTotal,
+              "",
+            )
+          : null,
+        href: `/creacion/categorias/${item.id}`,
+      };
+    }
+    const kind = KINDS.find((k) => k.value === item.kind);
+    const folder = folders.find((f) => f.id === item.folderId)?.name;
+    return {
+      key: `slide-${item.id}`,
+      title: item.title,
+      label: kind?.label ?? "Diapositiva",
+      subtitle:
+        item.kind === "award"
+          ? `Se lo lleva ${item.winnerName}`
+          : item.kind === "photos" || item.kind === "trailer" || item.kind === "year"
+            ? (folder ?? "Todo el álbum")
+            : "",
+      icon: kind?.icon ?? LayoutTemplate,
+      doc: item.kind === "design" ? item.design : null,
+      fields: null,
+      href: item.kind === "design" ? `/creacion/gala/diapositiva/${item.id}` : null,
+      onOpen: item.kind === "design" ? undefined : () => openSlide(item),
+      onDuplicate: item.kind === "design" ? () => duplicate(item) : undefined,
+      onRemove: () => remove(item),
+    };
+  });
+  const startCards: FixedCard[] = [
+    { key: "intro", title: "Sala de espera y portada", subtitle: "Mientras la gente entra", icon: Ticket, href: "/creacion/gala/especial/intro" },
+  ];
+  const endCards: FixedCard[] = [
+    ...(categoryTotal > 0
+      ? [{ key: "final", title: "Palmarés", subtitle: "Todos los ganadores", icon: Medal, href: null }]
+      : []),
+    { key: "porra", title: "La porra", subtitle: "Si alguien jugó", icon: PartyPopper, href: null },
+    { key: "credits", title: "Créditos y despedida", subtitle: "Coñas, patrocinadores…", icon: Flag, href: "/creacion/gala/creditos" },
+  ];
 
   function addAt(index: number | null) {
     setError(null);
@@ -343,21 +437,66 @@ export function GalaEditor({
 
         {tab === "guion" && (
           <>
-        <div className="mt-6 flex flex-wrap items-end justify-between gap-3">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-[56ch] text-[15px] text-fg-mute">
-            Arrastra desde el asa <GripVertical size={15} className="inline align-[-2px]" aria-label="(asa)" /> para
-            cambiar el orden, o pulsa el asa y usa las flechas del teclado.
+            {view === "board" ? (
+              <>Así va la gala, de izquierda a derecha. Arrastra una tarjeta para moverla, o usa sus flechas.</>
+            ) : (
+              <>
+                Arrastra desde el asa <GripVertical size={15} className="inline align-[-2px]" aria-label="(asa)" />{" "}
+                para cambiar el orden, o pulsa el asa y usa las flechas del teclado.
+              </>
+            )}
           </p>
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            onClick={() => setDetailed(!detailed)}
-            aria-pressed={detailed}
-          >
-            {detailed ? <ListCollapse size={16} aria-hidden /> : <LayoutList size={16} aria-hidden />}
-            {detailed ? "Vista compacta" : "Ver detalles y música"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {view === "list" && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => setDetailed(!detailed)}
+                aria-pressed={detailed}
+              >
+                {detailed ? <ListCollapse size={16} aria-hidden /> : <LayoutList size={16} aria-hidden />}
+                {detailed ? "Vista compacta" : "Ver detalles y música"}
+              </button>
+            )}
+            <div className="flex rounded-md bg-surface p-1" role="group" aria-label="Cómo ver el guion">
+              {(
+                [
+                  ["board", "Tablero", LayoutGrid],
+                  ["list", "Lista", List],
+                ] as const
+              ).map(([value, label, Icon]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={view === value}
+                  onClick={() => setView(value)}
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-sm px-3 text-[13px] font-extrabold uppercase transition-colors duration-150 ${
+                    view === value ? "bg-primary text-on-primary" : "text-fg-mute hover:text-fg"
+                  }`}
+                >
+                  <Icon size={15} aria-hidden />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
+
+        {view === "board" && (
+          <GuionBoard
+            start={startCards}
+            cards={cards}
+            end={endCards}
+            pending={pending}
+            onMove={moveTo}
+            onAddAt={(i) => addAt(i)}
+          />
+        )}
+
+        {view === "list" && (
+          <>
 
         <ul className="mt-4 space-y-2" data-compact={detailed ? undefined : ""}>
           <FixedRow label="Sala de espera (en directo) y portada">
@@ -558,6 +697,8 @@ export function GalaEditor({
             </div>
           </FixedRow>
         </ul>
+          </>
+        )}
 
         {!draft && (
           <button
