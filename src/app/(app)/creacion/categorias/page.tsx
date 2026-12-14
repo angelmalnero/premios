@@ -34,7 +34,7 @@ export default async function CategoriesPage() {
       />
 
       <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
-        <section aria-label="Lista de categorías">
+        <section aria-label="Lista de categorías" className="lg:order-1">
           {categories.length === 0 ? (
             <div className="panel px-6 py-14 text-center">
               <h2 className="text-[24px] font-extrabold uppercase">Crea la primera categoría</h2>
@@ -100,7 +100,8 @@ export default async function CategoriesPage() {
           )}
         </section>
 
-        <aside>
+        {/* Con propuestas por revisar, en el móvil salen arriba del todo. */}
+        <aside className={`lg:order-2 ${proposals.length ? "order-first" : ""}`}>
           <ProposalsPanel open={settings.proposalsOpen} pending={proposals} />
         </aside>
       </div>

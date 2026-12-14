@@ -311,7 +311,7 @@ export function ProposalsPanel({
   }
 
   return (
-    <Panel title={`Propuestas${list.length ? ` (${list.length})` : ""}`}>
+    <Panel title={`Propuestas${list.length ? ` por revisar (${list.length})` : ""}`} highlight={list.length > 0}>
       <p className="mt-3 text-[15px] leading-snug text-fg-mute">
         {open
           ? "Abiertas: todos pueden proponer nominados y categorías nuevas. Tú decides cuáles entran."
