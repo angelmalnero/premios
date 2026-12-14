@@ -301,6 +301,7 @@ export function ProposalsPanel({
   }
 
   function review(p: PendingProposal, accept: boolean) {
+    if (!accept && !window.confirm(`¿Descartar «${p.title}»? Dejará de salir en las propuestas por revisar.`)) return;
     startTransition(async () => {
       const result = accept ? await acceptProposal(p.id) : await rejectProposal(p.id);
       if (!result.ok) toast.error(result.error);
