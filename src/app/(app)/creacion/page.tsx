@@ -117,6 +117,34 @@ export default async function OverviewPage() {
         }
       />
 
+      <div className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: "Categorías", value: overview.categories.length, href: "/creacion/categorias" },
+          {
+            label: "Nominados",
+            value: overview.categories.reduce((n, c) => n + c.nomineeCount, 0),
+            href: "/creacion/categorias",
+          },
+          { label: `Personas de ${MAX_USERS}`, value: overview.people.length, href: "/creacion/personas" },
+          {
+            label: "Votos emitidos",
+            value: overview.categories.reduce((n, c) => n + c.voteCount, 0),
+            href: "/votar",
+          },
+        ].map((x) => (
+          <Link
+            key={x.label}
+            href={x.href}
+            className="stat-tile group flex flex-col-reverse justify-end rounded-md bg-surface px-5 py-4 transition-colors duration-150 hover:bg-surface-deep"
+          >
+            <span className="mt-1 block text-[13px] font-bold tracking-[0.06em] text-fg-mute uppercase group-hover:text-fg">
+              {x.label}
+            </span>
+            <span className="block font-serif text-[40px] leading-none text-primary tabular">{x.value}</span>
+          </Link>
+        ))}
+      </div>
+
       <ol aria-label="Fases de la edición" className="grid gap-3 lg:grid-cols-5 lg:gap-0">
         {phases.map((p, i) => {
           const now = i === current;
@@ -171,15 +199,19 @@ export default async function OverviewPage() {
         {attention.length === 0 ? (
           <p className="mt-4 text-[16px] text-fg-mute">Nada pendiente. Todo en orden.</p>
         ) : (
-          <ul className="mt-4 divide-y divide-slate rounded-md bg-surface">
+          <ul className="mt-4 divide-y divide-slate overflow-hidden rounded-md bg-surface">
             {attention.map((a) => (
               <li key={a.text}>
                 <Link
                   href={a.href}
-                  className="flex items-center justify-between gap-4 px-5 py-4 text-[16px] text-fg hover:bg-surface-deep"
+                  className="group flex items-center justify-between gap-4 px-5 py-4 text-[16px] text-fg transition-colors duration-150 hover:bg-surface-deep"
                 >
                   {a.text}
-                  <ChevronRight size={18} className="shrink-0 text-primary" aria-hidden />
+                  <ChevronRight
+                    size={18}
+                    className="shrink-0 text-primary transition-transform duration-150 group-hover:translate-x-0.5"
+                    aria-hidden
+                  />
                 </Link>
               </li>
             ))}

@@ -98,6 +98,35 @@
     background: rgb(242 163 102 / 0.35);
     color: var(--color-fg);
   }
+
+  /* Casillas, botones de opción y deslizadores, en naranja en toda la web. */
+  :root {
+    accent-color: var(--color-primary);
+    scrollbar-color: var(--color-slate) transparent;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    cursor: pointer;
+  }
+  input[type="range"] {
+    cursor: pointer;
+  }
+  /* Barras de desplazamiento finas y oscuras. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: var(--color-slate) padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-teal) padding-box;
+  }
 }
 
 @utility tabular {
@@ -119,14 +148,20 @@
 }
 
 @layer components {
+  /*
+   * Botones. Mismo radio para todos; el principal tiene relieve (brillo
+   * arriba y sombra naranja) y se levanta un poco al pasar el ratón.
+   */
   .btn {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     min-height: 44px;
     padding: 0 20px;
-    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
     font-size: 16px;
     font-weight: 700;
     line-height: 1;
@@ -141,7 +176,11 @@
       background-color 150ms ease,
       border-color 150ms ease,
       color 150ms ease,
+      box-shadow 200ms ease,
       transform 120ms var(--ease-out);
+  }
+  .btn svg {
+    flex-shrink: 0;
   }
   .btn:active:not(:disabled) {
     transform: scale(0.97);
@@ -149,15 +188,18 @@
   .btn:disabled {
     cursor: not-allowed;
     opacity: 0.45;
+    box-shadow: none;
   }
   .btn-sm {
     min-height: 36px;
     padding: 0 14px;
+    gap: 6px;
     font-size: 13px;
   }
   .btn-lg {
-    min-height: 52px;
+    min-height: 54px;
     padding: 0 28px;
+    gap: 10px;
     font-size: 18px;
   }
   .btn-icon {
@@ -165,10 +207,18 @@
     min-height: 44px;
     padding: 0;
   }
-  /* Acción principal: naranja con texto oscuro. */
+  .btn-sm.btn-icon {
+    width: 36px;
+    min-height: 36px;
+  }
+  /* Acción principal: naranja con texto oscuro y relieve. */
   .btn-primary {
     background: var(--color-primary);
     color: var(--color-on-primary);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.35),
+      0 1px 2px rgb(0 0 0 / 0.4),
+      0 6px 18px -6px rgb(242 163 102 / 0.55);
   }
   /* Secundario: panel oscuro con borde naranja. */
   .btn-secondary {
@@ -176,12 +226,16 @@
     background: rgb(40 63 67 / 0.9);
     color: var(--color-primary);
   }
-  /* Contorno verde azulado (botones de icono). */
+  /* Contorno verde azulado: acciones de apoyo y botones de icono. */
   .btn-outline {
-    border: 1px solid var(--color-teal);
-    border-radius: var(--radius-md);
-    background: transparent;
+    border-color: rgb(99 157 167 / 0.6);
+    background: rgb(255 255 255 / 0.02);
     color: var(--color-fg);
+  }
+  .btn-outline[aria-pressed="true"] {
+    border-color: var(--color-primary);
+    background: rgb(242 163 102 / 0.14);
+    color: var(--color-primary);
   }
   .btn-ghost {
     background: transparent;
@@ -191,43 +245,86 @@
     background: transparent;
     color: var(--color-error);
   }
+  .btn-outline.text-error {
+    border-color: rgb(255 138 122 / 0.45);
+  }
 
   @media (hover: hover) and (pointer: fine) {
     .btn-primary:hover:not(:disabled) {
       background: var(--color-primary-strong);
+      box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.4),
+        0 2px 4px rgb(0 0 0 / 0.4),
+        0 10px 26px -8px rgb(242 163 102 / 0.75);
+      transform: translateY(-1px);
     }
     .btn-secondary:hover:not(:disabled) {
       background: var(--color-slate);
+      box-shadow: 0 0 0 3px rgb(242 163 102 / 0.15);
     }
     .btn-outline:hover:not(:disabled) {
-      border-color: var(--color-fg);
+      border-color: var(--color-teal);
+      background: rgb(99 157 167 / 0.14);
     }
-    .btn-ghost:hover:not(:disabled),
-    .btn-danger:hover:not(:disabled) {
+    .btn-outline.text-error:hover:not(:disabled) {
+      border-color: var(--color-error);
+      background: rgb(255 138 122 / 0.12);
+    }
+    .btn-ghost:hover:not(:disabled) {
       background: rgb(255 255 255 / 0.08);
+    }
+    .btn-danger:hover:not(:disabled) {
+      background: rgb(255 138 122 / 0.12);
     }
   }
 
-  /* Campo: blanco sobre la noche, texto oscuro. */
+  /* Campo: blanco sobre la noche, texto oscuro; al escribir, anillo azul. */
   .field {
     display: block;
     width: 100%;
     min-height: 48px;
     padding: 12px 14px;
     border: 2px solid transparent;
-    border-radius: var(--radius-input);
+    border-radius: 6px;
     background: var(--color-fg);
     color: var(--color-bg);
     font-size: 16px;
     line-height: 1.4;
-    transition: border-color 150ms ease;
+    box-shadow: inset 0 1px 2px rgb(10 16 17 / 0.12);
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease,
+      background-color 150ms ease;
   }
   .field::placeholder {
     color: #5f6b6d;
   }
+  @media (hover: hover) and (pointer: fine) {
+    .field:hover:not(:disabled):not(:focus) {
+      border-color: rgb(99 157 167 / 0.7);
+    }
+  }
   .field:focus {
     outline: none;
     border-color: var(--color-focus);
+    box-shadow: 0 0 0 4px rgb(59 158 255 / 0.3);
+  }
+  .field:disabled {
+    cursor: not-allowed;
+    background: rgb(255 255 255 / 0.6);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--color-error);
+  }
+  /* Desplegables con su flecha propia, iguales en todos los navegadores. */
+  select.field {
+    appearance: none;
+    padding-right: 40px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23141f21' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-size: 16px;
+    cursor: pointer;
   }
   textarea.field {
     resize: vertical;
@@ -262,9 +359,16 @@
     white-space: nowrap;
   }
 
+  /* Las cajas de superficie llevan el mismo filo (si no traen su propia sombra). */
+  .rounded-md.bg-surface {
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
+  }
+
+  /* Panel: superficie con un filo de luz para que se separe del fondo. */
   .panel {
     border-radius: var(--radius-md);
     background: var(--color-surface);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
   }
 }
 
@@ -918,7 +1022,8 @@ dialog::backdrop {
   .design-loop-glow {
     animation: none;
   }
-  .btn:active:not(:disabled) {
+  .btn:active:not(:disabled),
+  .btn-primary:hover:not(:disabled) {
     transform: none;
   }
   .award-media::before {
@@ -1388,6 +1493,42 @@ dialog::backdrop {
 }
 @media (prefers-reduced-motion: reduce) {
   .next-cta {
+    transform: none;
+  }
+}
+
+/* Tarjeta de entrada: aparece con suavidad la primera vez. */
+.auth-card {
+  animation: auth-in 400ms var(--ease-out) both;
+}
+@keyframes auth-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-card {
+    animation-name: fade-in;
+  }
+}
+
+/* Tarjetas de premio y de nominado: se levantan un poco al pasar el ratón. */
+@media (hover: hover) and (pointer: fine) {
+  .award-card[data-state="idle"] a.award-frame:hover,
+  .award-card[data-state="idle"] button.award-frame:not(:disabled):hover {
+    transform: translateY(-4px);
+    box-shadow:
+      0 0 0 1px rgb(242 163 102 / 0.5),
+      var(--shadow-lift);
+  }
+  .stat-tile:hover {
+    box-shadow: inset 0 0 0 1px rgb(242 163 102 / 0.35);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .award-card[data-state="idle"] a.award-frame:hover,
+  .award-card[data-state="idle"] button.award-frame:hover {
     transform: none;
   }
 }

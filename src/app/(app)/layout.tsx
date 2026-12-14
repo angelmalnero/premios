@@ -30,7 +30,7 @@ export default async function AppLayout({
         Saltar al contenido
       </a>
 
-      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-[30px]">
+      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-surface/95 backdrop-blur-[30px]">
         <div className="relative mx-auto flex h-[72px] max-w-[1440px] items-center gap-6 px-4 sm:px-6 md:h-[88px] md:px-8">
           <Link href="/" className="flex min-w-0 items-center gap-3" aria-label={`${settings.eventName}, inicio`}>
             <BrandMark size={40} />
@@ -39,9 +39,15 @@ export default async function AppLayout({
           <NavLinks {...nav} className="hidden lg:flex" />
 
           <div className="ml-auto flex items-center gap-2">
-            <span className="inline-flex max-w-[45vw] items-center gap-2 truncate text-[14px] font-bold text-fg uppercase lg:max-w-none lg:text-[16px]">
-              {user.displayName}
-              {isAdmin && <span className="chip min-h-6 px-2 text-[11px]">Admin</span>}
+            <span className="inline-flex max-w-[50vw] items-center gap-2.5 rounded-full bg-white/[0.04] py-1 pr-3 pl-1 lg:max-w-none">
+              <span
+                aria-hidden
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-primary font-serif text-[16px] text-on-primary uppercase"
+              >
+                {user.displayName.trim().charAt(0) || "?"}
+              </span>
+              <span className="truncate text-[14px] font-bold text-fg uppercase lg:text-[15px]">{user.displayName}</span>
+              {isAdmin && <span className="chip min-h-5 shrink-0 bg-surface-deep px-1.5 text-[10px] text-primary">Admin</span>}
             </span>
             <form action={logout}>
               <button
@@ -61,20 +67,20 @@ export default async function AppLayout({
         {children}
       </main>
 
-      <footer className="mt-20 bg-surface pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
+      <footer className="mt-20 border-t border-white/[0.06] bg-surface pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
         <div className="mx-auto flex max-w-[1440px] flex-col gap-10 px-6 py-16 md:flex-row md:items-end md:justify-between md:px-[100px] md:py-24">
           <div>
             <Wordmark name={settings.eventName} />
             <nav aria-label="Pie" className="mt-10 flex flex-wrap gap-x-9 gap-y-3 text-[16px] font-bold text-fg uppercase">
-              {isAdmin && <Link href="/creacion" className="hover:text-primary">Creación</Link>}
-              <Link href="/votar" className="hover:text-primary">{isAdmin ? "Votación" : "Votar"}</Link>
+              {isAdmin && <Link href="/creacion" className="transition-colors duration-150 hover:text-primary">Creación</Link>}
+              <Link href="/votar" className="transition-colors duration-150 hover:text-primary">{isAdmin ? "Votación" : "Votar"}</Link>
               {settings.proposalsOpen && !isAdmin && (
-                <Link href="/proponer" className="hover:text-primary">Proponer</Link>
+                <Link href="/proponer" className="transition-colors duration-150 hover:text-primary">Proponer</Link>
               )}
-              <Link href="/presentacion" className="hover:text-primary">Gala</Link>
-              <Link href="/album" className="hover:text-primary">Álbum</Link>
-              <Link href="/ganadores" className="hover:text-primary">Ganadores</Link>
-              <Link href="/recuerdo" className="hover:text-primary">Recuerdo</Link>
+              <Link href="/presentacion" className="transition-colors duration-150 hover:text-primary">Gala</Link>
+              <Link href="/album" className="transition-colors duration-150 hover:text-primary">Álbum</Link>
+              <Link href="/ganadores" className="transition-colors duration-150 hover:text-primary">Ganadores</Link>
+              <Link href="/recuerdo" className="transition-colors duration-150 hover:text-primary">Recuerdo</Link>
             </nav>
           </div>
           <p className="text-[14px] text-fg-mute">

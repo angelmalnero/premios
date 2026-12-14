@@ -1,8 +1,8 @@
 "use client";
 
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { type AuthState, login, register } from "@/app/actions/auth";
 
 const initial: AuthState = { error: null };
@@ -12,7 +12,7 @@ function ErrorMessage({ message }: { message: string | null }) {
   return (
     <p
       role="alert"
-      className="mt-5 flex gap-2 rounded-sm bg-bg/70 px-4 py-3 text-[15px] font-bold text-error"
+      className="mt-5 flex gap-2 rounded-md border border-error/40 bg-bg/70 px-4 py-3 text-[15px] font-bold text-error"
     >
       <CircleAlert size={18} className="mt-px shrink-0" aria-hidden />
       {message}
@@ -30,17 +30,34 @@ function Field({
   name: string;
 }) {
   const id = `field-${props.name}`;
+  const secret = props.type === "password";
+  // Las contraseñas se pueden ver para comprobar que están bien escritas.
+  const [shown, setShown] = useState(false);
   return (
     <div>
       <label htmlFor={id} className="label">
         {label}
       </label>
-      <input
-        id={id}
-        className="field"
-        aria-describedby={hint ? `${id}-hint` : undefined}
-        {...props}
-      />
+      <div className="relative">
+        <input
+          id={id}
+          className={`field ${secret ? "pr-12" : ""}`}
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          {...props}
+          type={secret && shown ? "text" : props.type}
+        />
+        {secret && (
+          <button
+            type="button"
+            className="absolute top-1/2 right-1.5 grid size-9 -translate-y-1/2 place-items-center rounded-sm text-[#5f6b6d] transition-colors duration-150 hover:bg-black/5 hover:text-bg"
+            onClick={() => setShown(!shown)}
+            aria-label={shown ? "Ocultar la contraseña" : "Ver la contraseña"}
+            aria-pressed={shown}
+          >
+            {shown ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
+          </button>
+        )}
+      </div>
       {hint && (
         <p id={`${id}-hint`} className="mt-1.5 text-[14px] text-fg-mute">
           {hint}
@@ -52,7 +69,7 @@ function Field({
 
 function FormCard({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-md bg-elevated p-6 shadow-lift backdrop-blur-[30px] sm:p-8">
+    <div className="auth-card rounded-md border border-white/[0.07] bg-elevated p-6 shadow-lift backdrop-blur-[30px] sm:p-8">
       {children}
     </div>
   );
@@ -103,6 +120,7 @@ export function LoginForm() {
           className="btn btn-primary btn-lg mt-7 w-full"
           disabled={pending}
         >
+          {pending && <LoaderCircle size={20} className="animate-spin" aria-hidden />}
           {pending ? "Entrando…" : "Entrar"}
         </button>
       </form>
@@ -182,6 +200,7 @@ export function RegisterForm({ seatsLeft }: { seatsLeft: number }) {
           className="btn btn-primary btn-lg mt-7 w-full"
           disabled={pending}
         >
+          {pending && <LoaderCircle size={20} className="animate-spin" aria-hidden />}
           {pending ? "Creando cuenta…" : "Crear cuenta"}
         </button>
       </form>
