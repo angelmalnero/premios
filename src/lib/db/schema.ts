@@ -58,6 +58,10 @@ export const settings = pgTable("settings", {
   galaMovedAt: timestamp("gala_moved_at", { withTimezone: true }),
   /** Créditos finales editados a mano (null: los automáticos tal cual). */
   credits: jsonb("credits").$type<Partial<CreditsConfig>>(),
+  /** Volumen de la música (0-100), de los efectos y fundido entre canciones (ms). */
+  musicVolume: integer("music_volume").notNull().default(85),
+  sfxVolume: integer("sfx_volume").notNull().default(80),
+  musicFade: integer("music_fade").notNull().default(1200),
 });
 
 export const categories = pgTable("categories", {
@@ -277,6 +281,9 @@ export const songs = pgTable("songs", {
   /** song: música de la gala. clip: vídeo o GIF de una diapositiva libre. */
   kind: text("kind", { enum: ["song", "clip"] }).notNull().default("song"),
   ready: boolean("ready").notNull().default(false),
+  /** Volumen propio de la canción (0-100) y segundo en que empieza. */
+  volume: integer("volume").notNull().default(100),
+  startAt: integer("start_at").notNull().default(0),
   createdAt: createdAt(),
 });
 

@@ -1117,3 +1117,55 @@ dialog::backdrop {
   text-transform: lowercase;
   border-style: dashed;
 }
+
+/* Guion de la gala en vista compacta: sin subtítulos, miniaturas ni música. */
+[data-compact] .row-detail {
+  display: none;
+}
+
+/* Tráiler: fotos verticales enteras sobre su propio fondo desenfocado, y paneos. */
+.trailer-blur {
+  filter: blur(28px) brightness(0.45);
+  transform: scale(1.15);
+}
+.trailer-rise {
+  animation-name: trailer-rise;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+@keyframes trailer-rise {
+  /* El centrado va en «translate» (clases de Tailwind); aquí solo se mueve un poco. */
+  from {
+    transform: translateY(2%) scale(0.98);
+  }
+  to {
+    transform: translateY(0) scale(1.04);
+  }
+}
+.trailer-pan-up,
+.trailer-pan-down {
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+.trailer-pan-up {
+  animation-name: trailer-pan-up;
+}
+.trailer-pan-down {
+  animation-name: trailer-pan-down;
+}
+@keyframes trailer-pan-up {
+  from {
+    transform: scale(1.12) translateY(3%);
+  }
+  to {
+    transform: scale(1.12) translateY(-3%);
+  }
+}
+@keyframes trailer-pan-down {
+  from {
+    transform: scale(1.12) translateY(-3%);
+  }
+  to {
+    transform: scale(1.12) translateY(3%);
+  }
+}

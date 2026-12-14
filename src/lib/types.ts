@@ -89,6 +89,8 @@ export type ShowSlide = {
   winnerUserId: string | null;
   /** Pase de fotos: fotos grandes de la carpeta elegida. */
   photos: string[];
+  /** Forma de cada foto (ancho entre alto), en el mismo orden. */
+  ratios?: number[];
   /** El año en un minuto: fotos de cada mes, del más antiguo al más reciente. */
   months: YearMonth[];
   /** Canción que suena en esta diapositiva. */
@@ -110,7 +112,18 @@ export type CapsuleNote = { name: string; text: string };
 export type YearMonth = { label: string; photos: string[] };
 
 /** Canción subida por el admin. Se descarga a trozos: /api/songs/{id}/{n}. */
-export type ShowSong = { id: string; title: string; parts: number; mime: string };
+export type ShowSong = {
+  id: string;
+  title: string;
+  parts: number;
+  mime: string;
+  /** Volumen propio (0-100) y segundo en que empieza. */
+  volume: number;
+  startAt: number;
+};
+
+/** Cómo suena la gala: volumen de la música y de los efectos (0-100), fundido en ms. */
+export type SoundMix = { music: number; sfx: number; fade: number };
 
 export type ShowItem = { type: "category" | "slide"; id: string };
 
@@ -141,7 +154,7 @@ export type ShowData = {
   /** Créditos editados a mano: bloques tuyos, qué se oculta y el «Gracias». */
   credits: CreditsConfig;
   /** Música: la de la sala de espera, la de los créditos y todas las canciones. */
-  music: { lobby: string | null; credits: string | null; songs: ShowSong[] };
+  music: { lobby: string | null; credits: string | null; songs: ShowSong[]; mix: SoundMix };
   /** Portada, entrada de cada premio y despedida diseñadas (null: automáticas). */
   designs: ShowDesigns;
   /** Cápsula del tiempo del año pasado: se abre en esta gala. */

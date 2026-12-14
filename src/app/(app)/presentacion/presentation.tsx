@@ -35,7 +35,7 @@ import {
   winnersOf,
 } from "@/lib/gala";
 import { loadSong, useGalaMusic } from "@/lib/music";
-import { drumroll, fanfare, heartbeat, tick, unlockAudio, useSoundSetting } from "@/lib/sound";
+import { drumroll, fanfare, heartbeat, setSfxVolume, tick, unlockAudio, useSoundSetting } from "@/lib/sound";
 import {
   type GalaBets,
   type GalaPoll,
@@ -283,7 +283,9 @@ export function Presentation({
     songs: show.music.songs,
     enabled: sound && mode !== "follow" && !demo,
     upcoming,
+    mix: show.music.mix,
   });
+  useEffect(() => setSfxVolume(show.music.mix.sfx / 100), [show.music.mix.sfx]);
 
   /** Cambia de diapositiva o de paso, y decide si se anima el destape. */
   function applyPosition(next: { key: string; step: number }) {

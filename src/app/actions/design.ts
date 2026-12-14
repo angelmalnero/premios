@@ -3,7 +3,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { deleteUnusedImages, nextGalaPosition } from "@/lib/admin-helpers";
+import { deleteUnusedImages, nextGalaPosition, placeGalaItem, readGalaOrder } from "@/lib/admin-helpers";
 import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
@@ -53,6 +53,7 @@ async function mediaIsReady(doc: DesignDoc, mediaIds: string[]) {
 export async function createDesignSlide(
   title: string,
   template = "blank",
+  at: number | null = null,
 ): Promise<ActionResult<{ id: string }>> {
   if (!(await isAdmin())) return NOT_ADMIN;
   const parsed = titleSchema.safeParse(title);
@@ -69,6 +70,7 @@ export async function createDesignSlide(
         galaPosition: await nextGalaPosition(tx),
       })
       .returning({ id: galaSlides.id });
+    if (Number.isInteger(at) && at! >= 0) await placeGalaItem(tx, { type: "slide", id: row.id }, at!);
     return row.id;
   });
   revalidatePath("/", "layout");
@@ -169,6 +171,10 @@ export async function duplicateDesignSlide(id: string): Promise<ActionResult<{ i
         galaPosition: await nextGalaPosition(tx),
       })
       .returning({ id: galaSlides.id });
+    // La copia, justo después de la original.
+    const order = await readGalaOrder(tx);
+    const from = order.findIndex((x) => x.type === "slide" && x.id === id);
+    await placeGalaItem(tx, { type: "slide", id: row.id }, from + 1);
     return row.id;
   });
   if (!newId) return NO_SLIDE;

@@ -1,5 +1,5 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { type Database, schema } from "./db";
 
 // Ayudas para las acciones del admin. Viven aquí y no en un archivo
@@ -34,6 +34,48 @@ export async function deleteUnusedImages(tx: Tx | Database, candidates: string[]
         where l ->> 'imageId' = i.id::text
       )
   `);
+}
+
+export type GalaKey = { type: "category" | "slide"; id: string };
+
+/** El orden entero de la gala, de la primera a la última. */
+export async function readGalaOrder(tx: Tx | Database): Promise<GalaKey[]> {
+  const { categories, galaSlides } = schema;
+  const [cats, extra] = await Promise.all([
+    tx
+      .select({
+        id: categories.id,
+        pos: sql<number>`coalesce(${categories.galaPosition}, ${categories.position})`.mapWith(Number),
+        createdAt: categories.createdAt,
+      })
+      .from(categories),
+    tx.select({ id: galaSlides.id, pos: galaSlides.galaPosition, createdAt: galaSlides.createdAt }).from(galaSlides),
+  ]);
+  return [
+    ...cats.map((c) => ({ type: "category" as const, ...c })),
+    ...extra.map((x) => ({ type: "slide" as const, ...x })),
+  ]
+    .sort((a, b) => a.pos - b.pos || a.createdAt.getTime() - b.createdAt.getTime())
+    .map(({ type, id }) => ({ type, id }));
+}
+
+/** Guarda el orden: cada elemento, en su puesto. */
+export async function writeGalaOrder(tx: Tx | Database, list: GalaKey[]) {
+  const { categories, galaSlides } = schema;
+  for (const [position, x] of list.entries()) {
+    if (x.type === "category") {
+      await tx.update(categories).set({ galaPosition: position }).where(eq(categories.id, x.id));
+    } else {
+      await tx.update(galaSlides).set({ galaPosition: position }).where(eq(galaSlides.id, x.id));
+    }
+  }
+}
+
+/** Pone un elemento en el puesto `index` (0 = el primero) y corre el resto. */
+export async function placeGalaItem(tx: Tx | Database, item: GalaKey, index: number) {
+  const list = (await readGalaOrder(tx)).filter((x) => !(x.type === item.type && x.id === item.id));
+  list.splice(Math.max(0, Math.min(index, list.length)), 0, item);
+  await writeGalaOrder(tx, list);
 }
 
 /** Siguiente posición libre en el orden de la gala (categorías y diapositivas). */

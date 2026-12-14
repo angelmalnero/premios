@@ -33,6 +33,7 @@ export default async function GalaPage() {
             people={editor.people}
             lobbySongId={editor.lobbySongId}
             creditsSongId={editor.creditsSongId}
+            mix={editor.mix}
             designs={editor.designs}
             usedBytes={quota.usedBytes}
             songBytes={quota.songBytes}

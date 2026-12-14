@@ -367,7 +367,7 @@ export function buildDemoData(eventName: string): ShowData {
       { name: "Sergio", count: 96 },
       { name: "Teresa", count: 41 },
     ],
-    music: { lobby: null, credits: null, songs: [] },
+    music: { lobby: null, credits: null, songs: [], mix: { music: 85, sfx: 80, fade: 1200 } },
     designs: { intro: null, category: null, outro: null },
   };
 }

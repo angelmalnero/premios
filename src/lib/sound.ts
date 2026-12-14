@@ -8,6 +8,24 @@ import { useCallback, useSyncExternalStore } from "react";
 
 let ctx: AudioContext | null = null;
 let noise: AudioBuffer | null = null;
+let master: GainNode | null = null;
+let sfxLevel = 0.8;
+
+/** Volumen de los efectos (redoble, fanfarria, tic-tac…), de 0 a 1. */
+export function setSfxVolume(level: number) {
+  sfxLevel = Math.max(0, Math.min(1, level));
+  if (master) master.gain.value = sfxLevel;
+}
+
+/** Salida de todos los efectos, pasando por su volumen. */
+function output(ac: AudioContext) {
+  if (!master || master.context !== ac) {
+    master = ac.createGain();
+    master.gain.value = sfxLevel;
+    master.connect(ac.destination);
+  }
+  return master;
+}
 
 function audio() {
   if (typeof window === "undefined") return null;
@@ -54,7 +72,7 @@ export function drumroll(seconds: number) {
   if (!ac) return () => {};
   const out = ac.createGain();
   out.gain.value = 0.55;
-  out.connect(ac.destination);
+  out.connect(output(ac));
   const start = ac.currentTime + 0.02;
   let t = 0;
   while (t < seconds) {
@@ -99,7 +117,7 @@ export function fanfare() {
   if (!ac) return;
   const out = ac.createGain();
   out.gain.value = 0.5;
-  out.connect(ac.destination);
+  out.connect(output(ac));
   const t = ac.currentTime + 0.03;
   const C5 = 523.25;
   const E5 = 659.25;
@@ -136,7 +154,7 @@ export function tick() {
   const env = ac.createGain();
   env.gain.setValueAtTime(0.12, t);
   env.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
-  osc.connect(env).connect(ac.destination);
+  osc.connect(env).connect(output(ac));
   osc.start(t);
   osc.stop(t + 0.16);
 }
@@ -194,7 +212,7 @@ export function heartbeat(strength = 0.6) {
     env.gain.setValueAtTime(0.0001, t + offset);
     env.gain.exponentialRampToValueAtTime(gain * (0.4 + strength), t + offset + 0.012);
     env.gain.exponentialRampToValueAtTime(0.0001, t + offset + 0.2);
-    osc.connect(env).connect(ac.destination);
+    osc.connect(env).connect(output(ac));
     osc.start(t + offset);
     osc.stop(t + offset + 0.22);
   }
@@ -217,7 +235,7 @@ export function shutter() {
     const env = ac.createGain();
     env.gain.setValueAtTime(0.28, t + offset);
     env.gain.exponentialRampToValueAtTime(0.001, t + offset + 0.05);
-    src.connect(band).connect(env).connect(ac.destination);
+    src.connect(band).connect(env).connect(output(ac));
     src.start(t + offset, Math.random() * 0.5, 0.06);
   }
 }

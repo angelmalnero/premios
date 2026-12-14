@@ -1,13 +1,14 @@
 "use client";
 
-import { Music, Play, Trash2, Upload } from "lucide-react";
+import { Music, Play, SlidersHorizontal, Trash2, Upload, Volume2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setGalaSong } from "@/app/actions/admin";
-import { deleteSong, finishSong } from "@/app/actions/music";
-import { loadSong } from "@/lib/music";
-import { ALBUM_BYTES, formatBytes, MAX_SONG_BYTES, MAX_SONGS } from "@/lib/types";
+import { deleteSong, finishSong, setSongOptions, setSoundMix } from "@/app/actions/music";
+import { loadSong, songVolume } from "@/lib/music";
+import { fanfare, setSfxVolume, unlockAudio } from "@/lib/sound";
+import { ALBUM_BYTES, formatBytes, MAX_SONG_BYTES, MAX_SONGS, type SoundMix } from "@/lib/types";
 
 export type EditorSong = {
   id: string;
@@ -16,6 +17,8 @@ export type EditorSong = {
   ready: boolean;
   parts: number;
   mime: string;
+  volume: number;
+  startAt: number;
 };
 
 export type SongTarget = { type: "lobby" | "credits" } | { type: "category" | "slide"; id: string };
@@ -48,10 +51,12 @@ export function MusicLibrary({
   songs,
   usedBytes,
   songBytes,
+  mix,
 }: {
   songs: EditorSong[];
   usedBytes: number;
   songBytes: number;
+  mix: SoundMix;
 }) {
   const router = useRouter();
   const inputId = useId();
@@ -182,8 +187,20 @@ export function MusicLibrary({
                   <Trash2 size={18} aria-hidden />
                 </button>
               </div>
+              {song.ready && <SongOptions song={song} />}
               {preview?.id === song.id && (
-                <audio className="mt-3 w-full" src={preview.url} controls autoPlay />
+                // Suena como en la gala: con su volumen y desde su segundo.
+                <audio
+                  className="mt-3 w-full"
+                  src={preview.url}
+                  controls
+                  autoPlay
+                  onLoadedMetadata={(e) => {
+                    const audio = e.currentTarget;
+                    audio.volume = songVolume(song, mix);
+                    if (song.startAt > 0 && song.startAt < audio.duration) audio.currentTime = song.startAt;
+                  }}
+                />
               )}
             </li>
           ))}
@@ -284,5 +301,181 @@ export function SongSelect({
         ))}
       </select>
     </div>
+  );
+}
+
+function clock(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** Volumen propio de una canción y en qué segundo empieza (para saltarse la intro). */
+function SongOptions({ song }: { song: EditorSong }) {
+  const router = useRouter();
+  const [volume, setVolume] = useState(song.volume);
+  const [startAt, setStartAt] = useState(song.startAt);
+  const [pending, startTransition] = useTransition();
+  const changed = volume !== song.volume || startAt !== song.startAt;
+  const id = useId();
+
+  function save() {
+    startTransition(async () => {
+      const result = await setSongOptions(song.id, { volume, startAt });
+      if (!result.ok) toast.error(result.error);
+      else {
+        toast.success(`«${song.title}» ajustada`);
+        router.refresh();
+      }
+    });
+  }
+
+  return (
+    <div className="mt-3 grid items-end gap-3 sm:grid-cols-[1fr_150px_auto]">
+      <div>
+        <label htmlFor={`${id}-vol`} className="flex items-center justify-between text-[14px] font-bold text-fg">
+          <span className="inline-flex items-center gap-1.5">
+            <Volume2 size={15} aria-hidden className="text-primary" />
+            Volumen de esta canción
+          </span>
+          <span className="tabular text-fg-mute">{volume} %</span>
+        </label>
+        <input
+          id={`${id}-vol`}
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={volume}
+          onChange={(e) => setVolume(Number(e.target.value))}
+          className="mt-1 w-full accent-(--color-primary)"
+        />
+      </div>
+      <div>
+        <label htmlFor={`${id}-start`} className="text-[14px] font-bold text-fg">
+          Empieza en (segundos)
+        </label>
+        <input
+          id={`${id}-start`}
+          type="number"
+          min={0}
+          max={900}
+          inputMode="numeric"
+          className="field mt-1 h-10"
+          value={startAt}
+          onChange={(e) => setStartAt(Math.max(0, Math.min(900, Math.trunc(Number(e.target.value) || 0))))}
+          aria-describedby={`${id}-start-hint`}
+        />
+        <span id={`${id}-start-hint`} className="sr-only">
+          Empieza en el minuto {clock(startAt)}
+        </span>
+      </div>
+      <button type="button" className="btn btn-outline btn-sm h-10" onClick={save} disabled={!changed || pending}>
+        {pending ? "Guardando…" : "Guardar"}
+      </button>
+    </div>
+  );
+}
+
+/** Volumen general de la música, de los efectos y el fundido entre canciones. */
+export function SoundPanel({ mix, songs }: { mix: SoundMix; songs: EditorSong[] }) {
+  const router = useRouter();
+  const [music, setMusic] = useState(mix.music);
+  const [sfx, setSfx] = useState(mix.sfx);
+  const [fade, setFade] = useState(mix.fade);
+  const [pending, startTransition] = useTransition();
+  const changed = music !== mix.music || sfx !== mix.sfx || fade !== mix.fade;
+
+  function save() {
+    startTransition(async () => {
+      const result = await setSoundMix({ music, sfx, fade });
+      if (!result.ok) toast.error(result.error);
+      else {
+        toast.success("Volumen guardado");
+        router.refresh();
+      }
+    });
+  }
+
+  function tryEffects() {
+    unlockAudio();
+    setSfxVolume(sfx / 100);
+    fanfare();
+  }
+
+  const sliders = [
+    {
+      id: "mix-music",
+      label: "Música",
+      hint: songs.length ? "Todas las canciones de la gala. Cada una tiene además su propio volumen abajo." : "Para las canciones que subas abajo.",
+      value: music,
+      set: setMusic,
+      max: 100,
+      step: 5,
+      show: `${music} %`,
+    },
+    {
+      id: "mix-sfx",
+      label: "Efectos",
+      hint: "Redoble, fanfarria, tic-tac del quiz y latidos.",
+      value: sfx,
+      set: setSfx,
+      max: 100,
+      step: 5,
+      show: `${sfx} %`,
+    },
+    {
+      id: "mix-fade",
+      label: "Fundido entre canciones",
+      hint: "Lo que tarda una canción en entrar mientras la otra se apaga.",
+      value: fade,
+      set: setFade,
+      max: 6000,
+      step: 250,
+      show: fade === 0 ? "Corte seco" : `${(fade / 1000).toLocaleString("es-ES")} s`,
+    },
+  ];
+
+  return (
+    <section className="mt-8 rounded-md border-2 border-primary bg-surface-deep p-5 sm:p-6" aria-labelledby="mix-title">
+      <h2 id="mix-title" className="flex items-center gap-2 text-[24px] leading-none font-extrabold uppercase">
+        <SlidersHorizontal size={22} aria-hidden className="text-primary" />
+        Volumen
+      </h2>
+      <p className="mt-3 max-w-[62ch] text-[16px] text-fg-mute">
+        Cómo suena la pantalla grande. Los cambios se aplican al abrir la presentación.
+      </p>
+      <div className="mt-5 space-y-5">
+        {sliders.map((x) => (
+          <div key={x.id}>
+            <label htmlFor={x.id} className="flex items-center justify-between text-[16px] font-bold text-fg">
+              {x.label}
+              <span className="font-serif text-[22px] font-normal text-primary tabular">{x.show}</span>
+            </label>
+            <input
+              id={x.id}
+              type="range"
+              min={0}
+              max={x.max}
+              step={x.step}
+              value={x.value}
+              onChange={(e) => x.set(Number(e.target.value))}
+              className="mt-1 w-full accent-(--color-primary)"
+              aria-describedby={`${x.id}-hint`}
+            />
+            <p id={`${x.id}-hint`} className="text-[14px] text-fg-mute">
+              {x.hint}
+            </p>
+          </div>
+        ))}
+      </div>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <button type="button" className="btn btn-primary" onClick={save} disabled={!changed || pending}>
+          {pending ? "Guardando…" : "Guardar volumen"}
+        </button>
+        <button type="button" className="btn btn-outline" onClick={tryEffects}>
+          <Play size={16} aria-hidden />
+          Probar efectos
+        </button>
+      </div>
+    </section>
   );
 }

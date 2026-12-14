@@ -387,4 +387,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS capsule_notes_sealed_idx ON capsule_notes (use
 
 -- Créditos finales editables.
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS credits jsonb;
+
+-- Volumen de la música, de los efectos y de cada canción.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS music_volume integer NOT NULL DEFAULT 85 CHECK (music_volume BETWEEN 0 AND 100);
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS sfx_volume integer NOT NULL DEFAULT 80 CHECK (sfx_volume BETWEEN 0 AND 100);
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS music_fade integer NOT NULL DEFAULT 1200 CHECK (music_fade BETWEEN 0 AND 6000);
+ALTER TABLE songs ADD COLUMN IF NOT EXISTS volume integer NOT NULL DEFAULT 100 CHECK (volume BETWEEN 0 AND 100);
+ALTER TABLE songs ADD COLUMN IF NOT EXISTS start_at integer NOT NULL DEFAULT 0 CHECK (start_at BETWEEN 0 AND 900);
 `;

@@ -506,12 +506,17 @@ async function slidePhotos(folderId: string | null, lite: boolean) {
       blobPath: photos.blobPath,
       imageId: photos.imageId,
       thumbId: photos.thumbId,
+      width: photos.width,
+      height: photos.height,
     })
     .from(photos)
     .where(folderId ? eq(photos.folderId, folderId) : undefined)
     .orderBy(folderId ? asc(photos.takenAt) : sql`random()`)
     .limit(40);
-  return rows.map((p) => (lite ? imageUrl(p.thumbId) : photoFullUrl(p)));
+  return {
+    photos: rows.map((p) => (lite ? imageUrl(p.thumbId) : photoFullUrl(p))),
+    ratios: rows.map((p) => (p.height > 0 ? Math.round((p.width / p.height) * 100) / 100 : 1.5)),
+  };
 }
 
 const monthName = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", month: "long" });
@@ -563,7 +568,14 @@ async function yearMonths(folderId: string | null): Promise<YearMonth[]> {
 async function readySongs(): Promise<ShowSong[]> {
   const db = await getDb();
   return db
-    .select({ id: songs.id, title: songs.title, parts: songs.partCount, mime: songs.mime })
+    .select({
+      id: songs.id,
+      title: songs.title,
+      parts: songs.partCount,
+      mime: songs.mime,
+      volume: songs.volume,
+      startAt: songs.startAt,
+    })
     .from(songs)
     .where(and(eq(songs.ready, true), eq(songs.kind, "song")))
     .orderBy(asc(songs.createdAt));
@@ -649,7 +661,9 @@ export async function getPresentationData({
       image: x.imageId && (withResults || x.kind !== "award") ? imageUrl(x.imageId) : null,
       winnerName: withResults ? x.winnerName : "",
       winnerUserId: withResults ? (x.winnerUserId ?? null) : null,
-      photos: x.kind === "photos" || x.kind === "trailer" ? await slidePhotos(x.folderId, lite) : [],
+      ...(x.kind === "photos" || x.kind === "trailer"
+        ? await slidePhotos(x.folderId, lite)
+        : { photos: [] as string[], ratios: [] as number[] }),
       months: x.kind === "year" ? await yearMonths(x.folderId) : [],
       song: playable(x.songId),
       design: x.kind === "design" ? x.design : null,
@@ -688,6 +702,7 @@ export async function getPresentationData({
       lobby: playable(s.lobbySongId),
       credits: playable(s.creditsSongId),
       songs: songList,
+      mix: { music: s.musicVolume, sfx: s.sfxVolume, fade: s.musicFade },
     },
     designs,
     capsule: await loadCapsule(),
@@ -1118,7 +1133,16 @@ export async function getGalaEditor() {
       .from(albumFolders)
       .orderBy(asc(albumFolders.name)),
     db
-      .select({ id: songs.id, title: songs.title, bytes: songs.bytes, ready: songs.ready, parts: songs.partCount, mime: songs.mime })
+      .select({
+        id: songs.id,
+        title: songs.title,
+        bytes: songs.bytes,
+        ready: songs.ready,
+        parts: songs.partCount,
+        mime: songs.mime,
+        volume: songs.volume,
+        startAt: songs.startAt,
+      })
       .from(songs)
       .where(eq(songs.kind, "song"))
       .orderBy(asc(songs.createdAt)),
@@ -1165,6 +1189,7 @@ export async function getGalaEditor() {
     people,
     lobbySongId: s.lobbySongId,
     creditsSongId: s.creditsSongId,
+    mix: { music: s.musicVolume, sfx: s.sfxVolume, fade: s.musicFade },
     credits: creditsOf(s.credits),
     designs: await loadGalaDesigns(),
   };

@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Folder, Heart, ImagePlus, Pencil, Trash2 } from "lucide-react";
+import { Download, Folder, Heart, ImagePlus, Pencil, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { deleteFolder, renameFolder } from "@/app/actions/album";
@@ -15,6 +15,8 @@ import {
   imageUrl,
   MAX_PHOTOS,
   MAX_PHOTOS_PER_MONTH,
+  PHOTO_REACTIONS,
+  type PhotoReaction,
 } from "@/lib/types";
 import { downloadPhotosZip } from "./download";
 import { Chip } from "./chip";
@@ -22,13 +24,39 @@ import { NewFolderChip, NewFolderForm } from "./folder-picker";
 import { Lightbox } from "./lightbox";
 import { UploadDialog } from "./upload-dialog";
 
-type Filter =
-  | { kind: "all" }
-  | { kind: "mine" }
-  | { kind: "loose" }
-  | { kind: "loved" }
-  | { kind: "folder"; id: string }
-  | { kind: "person"; id: string };
+type Filter = { kind: "all" } | { kind: "mine" } | { kind: "loose" } | { kind: "folder"; id: string };
+
+type Sort = "new" | "old" | "loved" | "random";
+type Shape = "any" | "wide" | "tall";
+
+/** Filtros que se suman a la carpeta elegida. */
+type Refine = {
+  /** Salen todas estas personas en la misma foto. */
+  people: string[];
+  uploader: string | null;
+  month: string | null;
+  reaction: PhotoReaction | null;
+  shape: Shape;
+  /** Fotos en las que nadie ha marcado quién sale. */
+  untagged: boolean;
+  sort: Sort;
+};
+
+const NO_REFINE: Refine = { people: [], uploader: null, month: null, reaction: null, shape: "any", untagged: false, sort: "new" };
+
+const SORTS: Record<Sort, string> = {
+  new: "Más recientes primero",
+  old: "Más antiguas primero",
+  loved: "Más reacciones primero",
+  random: "Al azar",
+};
+
+/** Número estable por foto para barajar sin que cambie en cada render. */
+function shuffleKey(id: string, seed: number) {
+  let h = seed | 0;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 2654435761);
+  return (h ^ (h >>> 15)) >>> 0;
+}
 
 const monthFormat = new Intl.DateTimeFormat("es-ES", {
   timeZone: "Europe/Madrid",
@@ -68,6 +96,10 @@ export function AlbumView({
   quota: AlbumQuota;
 }) {
   const [chosen, setChosen] = useState<Filter>({ kind: "all" });
+  const [refine, setRefine] = useState<Refine>(NO_REFINE);
+  const [seed, setSeed] = useState(1);
+  const [showFilters, setShowFilters] = useState(false);
+  const patch = (p: Partial<Refine>) => setRefine((r) => ({ ...r, ...p }));
   const [openId, setOpenId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -86,11 +118,8 @@ export function AlbumView({
   // Si la carpeta elegida se ha borrado, se vuelve a ver todo.
   const filter = useMemo<Filter>(
     () =>
-      (chosen.kind === "folder" && !folderNames.has(chosen.id)) ||
-      (chosen.kind === "person" && !names.has(chosen.id))
-        ? { kind: "all" }
-        : chosen,
-    [chosen, folderNames, names],
+      chosen.kind === "folder" && !folderNames.has(chosen.id) ? { kind: "all" } : chosen,
+    [chosen, folderNames],
   );
   const activeFolder =
     filter.kind === "folder" ? folders.find((f) => f.id === filter.id) ?? null : null;
@@ -101,35 +130,61 @@ export function AlbumView({
     let mine = 0;
     let loose = 0;
     let loved = 0;
+    let untagged = 0;
+    const byUploader = new Map<string, number>();
+    const months = new Map<string, string>();
     for (const photo of photos) {
       if (photo.uploaderId === me) mine += 1;
       if (photo.loves > 0) loved += 1;
+      if (photo.people.length === 0) untagged += 1;
+      if (photo.uploaderId) byUploader.set(photo.uploaderId, (byUploader.get(photo.uploaderId) ?? 0) + 1);
+      const key = monthKey.format(new Date(photo.takenAt));
+      if (!months.has(key)) months.set(key, monthLabel(photo.takenAt));
       if (photo.folderId) byFolder.set(photo.folderId, (byFolder.get(photo.folderId) ?? 0) + 1);
       else loose += 1;
       for (const id of photo.people) byPerson.set(id, (byPerson.get(id) ?? 0) + 1);
     }
-    return { byFolder, byPerson, mine, loose, loved };
+    return { byFolder, byPerson, byUploader, months, mine, loose, loved, untagged };
   }, [photos, me]);
 
   const visible = useMemo(() => {
-    if (filter.kind === "loved") {
-      return photos.filter((p) => p.loves > 0).sort((a, b) => b.loves - a.loves);
-    }
-    return photos.filter((p) => {
-      if (filter.kind === "mine") return p.uploaderId === me;
-      if (filter.kind === "loose") return p.folderId === null;
-      if (filter.kind === "folder") return p.folderId === filter.id;
-      if (filter.kind === "person") return p.people.includes(filter.id);
+    const r = refine;
+    const list = photos.filter((p) => {
+      if (filter.kind === "mine" && p.uploaderId !== me) return false;
+      if (filter.kind === "loose" && p.folderId !== null) return false;
+      if (filter.kind === "folder" && p.folderId !== filter.id) return false;
+      if (r.people.some((id) => !p.people.includes(id))) return false;
+      if (r.untagged && p.people.length > 0) return false;
+      if (r.uploader && p.uploaderId !== r.uploader) return false;
+      if (r.month && monthKey.format(new Date(p.takenAt)) !== r.month) return false;
+      if (r.reaction && !p.reactions[r.reaction]) return false;
+      if (r.shape === "wide" && p.width <= p.height) return false;
+      if (r.shape === "tall" && p.height <= p.width) return false;
       return true;
     });
-  }, [photos, filter, me]);
+    // Llegan de la más reciente a la más antigua.
+    if (r.sort === "old") list.reverse();
+    if (r.sort === "loved") list.sort((a, b) => b.loves - a.loves);
+    if (r.sort === "random") list.sort((a, b) => shuffleKey(a.id, seed) - shuffleKey(b.id, seed));
+    return list;
+  }, [photos, filter, me, refine, seed]);
+
+  const active =
+    refine.people.length +
+    (refine.uploader ? 1 : 0) +
+    (refine.month ? 1 : 0) +
+    (refine.reaction ? 1 : 0) +
+    (refine.shape !== "any" ? 1 : 0) +
+    (refine.untagged ? 1 : 0);
 
   // Las fotos llegan de la más reciente a la más antigua: se agrupan por mes.
   // Las más queridas van juntas, de más a menos reacciones.
   const groups = useMemo(() => {
     const list: { key: string; label: string; photos: AlbumPhoto[] }[] = [];
-    if (filter.kind === "loved") {
-      return visible.length ? [{ key: "loved", label: "Las más queridas", photos: visible }] : list;
+    // Ordenadas por reacciones o al azar, no tiene sentido agruparlas por mes.
+    if (refine.sort === "loved" || refine.sort === "random") {
+      const label = refine.sort === "loved" ? "Las más queridas" : "Al azar";
+      return visible.length ? [{ key: refine.sort, label, photos: visible }] : list;
     }
     for (const photo of visible) {
       const key = monthKey.format(new Date(photo.takenAt));
@@ -141,7 +196,7 @@ export function AlbumView({
       group.photos.push(photo);
     }
     return list;
-  }, [visible, filter.kind]);
+  }, [visible, refine.sort]);
 
   const is = (f: Filter) =>
     f.kind === filter.kind &&
@@ -149,12 +204,12 @@ export function AlbumView({
   const tagged = people.filter((p) => counts.byPerson.has(p.id));
 
   const emptyFilter =
-    filter.kind === "folder"
-      ? "Esta carpeta está vacía. Sube fotos y elígela, o mueve aquí alguna que ya esté en el álbum."
-      : filter.kind === "mine"
-        ? "Todavía no has subido ninguna foto."
-        : filter.kind === "person"
-          ? "Nadie ha marcado todavía que salga en ninguna foto."
+    active > 0
+      ? "Ninguna foto cumple todos los filtros. Quita alguno para ver más."
+      : filter.kind === "folder"
+        ? "Esta carpeta está vacía. Sube fotos y elígela, o mueve aquí alguna que ya esté en el álbum."
+        : filter.kind === "mine"
+          ? "Todavía no has subido ninguna foto."
           : "Todas las fotos están en alguna carpeta.";
 
   return (
@@ -222,31 +277,6 @@ export function AlbumView({
             Mías <span className="tabular opacity-70">{counts.mine}</span>
           </Chip>
         )}
-        {counts.loved > 0 && (
-          <Chip on={is({ kind: "loved" })} onClick={() => setChosen({ kind: "loved" })}>
-            <Heart size={15} aria-hidden />
-            Más queridas <span className="tabular opacity-70">{counts.loved}</span>
-          </Chip>
-        )}
-        {tagged.length > 0 && (
-          <select
-            className={`field h-10 w-auto shrink-0 rounded-full py-0 pr-8 text-[14px] font-bold ${
-              filter.kind === "person" ? "border-primary bg-primary text-on-primary" : ""
-            }`}
-            aria-label="Ver las fotos en las que sale alguien"
-            value={filter.kind === "person" ? filter.id : ""}
-            onChange={(e) =>
-              setChosen(e.target.value ? { kind: "person", id: e.target.value } : { kind: "all" })
-            }
-          >
-            <option value="">Quién sale</option>
-            {tagged.map((p) => (
-              <option key={p.id} value={p.id}>
-                Sale {p.displayName} ({counts.byPerson.get(p.id)})
-              </option>
-            ))}
-          </select>
-        )}
         {folders.map((f) => (
           <Chip
             key={f.id}
@@ -276,6 +306,191 @@ export function AlbumView({
             onCancel={() => setCreating(false)}
           />
         </div>
+      )}
+
+      {photos.length > 0 && (
+        <section aria-label="Filtros" className="mt-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={`btn btn-sm ${showFilters || active ? "btn-primary" : "btn-outline"}`}
+              onClick={() => setShowFilters(!showFilters)}
+              aria-expanded={showFilters}
+              aria-controls="album-filters"
+            >
+              <SlidersHorizontal size={16} aria-hidden />
+              Filtrar{active ? ` (${active})` : ""}
+            </button>
+            <label className="sr-only" htmlFor="album-sort">
+              Ordenar
+            </label>
+            <select
+              id="album-sort"
+              className="field h-10 w-auto rounded-full py-0 pr-8 text-[14px] font-bold"
+              value={refine.sort}
+              onChange={(e) => {
+                const sort = e.target.value as Sort;
+                if (sort === "random") setSeed(Math.floor(Math.random() * 1e9) + 1);
+                patch({ sort });
+              }}
+            >
+              {(Object.keys(SORTS) as Sort[]).map((k) => (
+                <option key={k} value={k}>
+                  {SORTS[k]}
+                </option>
+              ))}
+            </select>
+            {refine.sort === "random" && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSeed(Math.floor(Math.random() * 1e9) + 1)}>
+                Barajar otra vez
+              </button>
+            )}
+            {(active > 0 || filter.kind !== "all") && (
+              <p className="ml-auto text-[15px] text-fg-mute" role="status">
+                {visible.length} de {photos.length} fotos
+              </p>
+            )}
+          </div>
+
+          {showFilters && (
+            <div id="album-filters" className="mt-3 grid gap-4 rounded-md bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3 sm:p-5">
+              <div>
+                <label htmlFor="f-person" className="label">
+                  Quién sale
+                </label>
+                <select
+                  id="f-person"
+                  className="field"
+                  value=""
+                  onChange={(e) => e.target.value && patch({ people: [...refine.people, e.target.value], untagged: false })}
+                >
+                  <option value="">{refine.people.length ? "Y que salga también…" : "Elige a alguien"}</option>
+                  {tagged
+                    .filter((p) => !refine.people.includes(p.id))
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.displayName} ({counts.byPerson.get(p.id)})
+                      </option>
+                    ))}
+                </select>
+                {refine.people.length > 0 && (
+                  <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Personas elegidas">
+                    {refine.people.map((id) => (
+                      <li key={id}>
+                        <button
+                          type="button"
+                          className="chip min-h-9 bg-primary px-3 text-on-primary"
+                          onClick={() => patch({ people: refine.people.filter((x) => x !== id) })}
+                          aria-label={`Quitar a ${names.get(id) ?? "esta persona"}`}
+                        >
+                          {names.get(id)}
+                          <X size={14} aria-hidden />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {refine.people.length > 1 && (
+                  <p className="mt-1 text-[13px] text-fg-mute">Fotos en las que salen juntos.</p>
+                )}
+                {counts.untagged > 0 && (
+                  <label className="mt-2 flex items-center gap-2 text-[14px] text-fg">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-(--color-primary)"
+                      checked={refine.untagged}
+                      onChange={(e) => patch({ untagged: e.target.checked, people: e.target.checked ? [] : refine.people })}
+                    />
+                    Solo sin nadie marcado ({counts.untagged})
+                  </label>
+                )}
+              </div>
+              <div>
+                <label htmlFor="f-uploader" className="label">
+                  Quién la subió
+                </label>
+                <select
+                  id="f-uploader"
+                  className="field"
+                  value={refine.uploader ?? ""}
+                  onChange={(e) => patch({ uploader: e.target.value || null })}
+                >
+                  <option value="">Cualquiera</option>
+                  {people
+                    .filter((p) => counts.byUploader.has(p.id))
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.id === me ? "Yo" : p.displayName} ({counts.byUploader.get(p.id)})
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="f-month" className="label">
+                  Mes
+                </label>
+                <select
+                  id="f-month"
+                  className="field"
+                  value={refine.month ?? ""}
+                  onChange={(e) => patch({ month: e.target.value || null })}
+                >
+                  <option value="">Todo el año</option>
+                  {[...counts.months].map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <fieldset>
+                <legend className="label">Con reacción</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {PHOTO_REACTIONS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      aria-pressed={refine.reaction === emoji}
+                      onClick={() => patch({ reaction: refine.reaction === emoji ? null : emoji })}
+                      className={`grid size-11 place-items-center rounded-full text-[22px] transition-colors duration-150 ${
+                        refine.reaction === emoji ? "bg-primary" : "bg-surface-deep hover:bg-teal/40"
+                      }`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend className="label">Forma</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ["any", "Todas"],
+                      ["wide", "Horizontales"],
+                      ["tall", "Verticales"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <Chip key={value} on={refine.shape === value} onClick={() => patch({ shape: value })}>
+                      {label}
+                    </Chip>
+                  ))}
+                </div>
+              </fieldset>
+              <div className="flex items-end">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setRefine({ ...NO_REFINE, sort: refine.sort })}
+                  disabled={active === 0}
+                >
+                  <X size={16} aria-hidden />
+                  Quitar filtros
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
       )}
 
       {activeFolder && (

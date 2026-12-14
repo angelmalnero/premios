@@ -5,7 +5,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser, hashPassword } from "@/lib/auth";
 import { buildEditionSnapshot, isUuid } from "@/lib/data";
-import { deleteUnusedImages, nextGalaPosition } from "@/lib/admin-helpers";
+import {
+  deleteUnusedImages,
+  type GalaKey,
+  nextGalaPosition,
+  placeGalaItem,
+  readGalaOrder,
+  writeGalaOrder,
+} from "@/lib/admin-helpers";
 import { getDb, schema } from "@/lib/db";
 import { randomCode } from "@/lib/random";
 import type { ActionResult } from "@/lib/types";
@@ -515,7 +522,7 @@ const slideSchema = z
 
 export type GalaSlideInput = z.input<typeof slideSchema>;
 
-export async function saveGalaSlide(input: GalaSlideInput): Promise<ActionResult> {
+export async function saveGalaSlide(input: GalaSlideInput, at?: number | null): Promise<ActionResult> {
   if (!(await isAdmin())) return NOT_ADMIN;
   const parsed = slideSchema.safeParse(input);
   if (!parsed.success) {
@@ -548,7 +555,12 @@ export async function saveGalaSlide(input: GalaSlideInput): Promise<ActionResult
         await deleteUnusedImages(tx, [old.imageId]);
       }
     } else {
-      await tx.insert(galaSlides).values({ ...values, galaPosition: await nextGalaPosition(tx) });
+      const [row] = await tx
+        .insert(galaSlides)
+        .values({ ...values, galaPosition: await nextGalaPosition(tx) })
+        .returning({ id: galaSlides.id });
+      // «Dónde ponerla»: en ese puesto en vez de al final.
+      if (Number.isInteger(at) && at! >= 0) await placeGalaItem(tx, { type: "slide", id: row.id }, at!);
     }
   });
 
@@ -575,46 +587,42 @@ export async function deleteGalaSlide(id: string): Promise<ActionResult> {
 }
 
 /** Sube o baja una categoría o diapositiva en el orden de la gala. */
-export async function moveGalaItem(
-  item: { type: "category" | "slide"; id: string },
-  direction: -1 | 1,
-): Promise<ActionResult> {
+export async function moveGalaItem(item: GalaKey, direction: -1 | 1): Promise<ActionResult> {
   if (!(await isAdmin())) return NOT_ADMIN;
-
   const db = await getDb();
   await db.transaction(async (tx) => {
-    const [cats, extra] = await Promise.all([
-      tx
-        .select({
-          id: categories.id,
-          pos: sql<number>`coalesce(${categories.galaPosition}, ${categories.position})`.mapWith(Number),
-          createdAt: categories.createdAt,
-        })
-        .from(categories),
-      tx
-        .select({ id: galaSlides.id, pos: galaSlides.galaPosition, createdAt: galaSlides.createdAt })
-        .from(galaSlides),
-    ]);
-    const list = [
-      ...cats.map((c) => ({ type: "category" as const, ...c })),
-      ...extra.map((x) => ({ type: "slide" as const, ...x })),
-    ].sort((a, b) => a.pos - b.pos || a.createdAt.getTime() - b.createdAt.getTime());
-
+    const list = await readGalaOrder(tx);
     const from = list.findIndex((x) => x.type === item.type && x.id === item.id);
     const to = from + direction;
     if (from === -1 || to < 0 || to >= list.length) return;
     [list[from], list[to]] = [list[to], list[from]];
-
-    for (const [position, x] of list.entries()) {
-      if (x.type === "category") {
-        await tx.update(categories).set({ galaPosition: position }).where(eq(categories.id, x.id));
-      } else {
-        await tx.update(galaSlides).set({ galaPosition: position }).where(eq(galaSlides.id, x.id));
-      }
-    }
+    await writeGalaOrder(tx, list);
   });
-
   refreshAll();
+  return { ok: true };
+}
+
+const orderSchema = z
+  .array(z.object({ type: z.enum(["category", "slide"]), id: z.uuid() }))
+  .max(400);
+
+/** Guarda el orden entero de la gala de una vez (al arrastrar). */
+export async function reorderGala(order: GalaKey[]): Promise<ActionResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const parsed = orderSchema.safeParse(order);
+  if (!parsed.success) return { ok: false, error: "Ese orden no es válido." };
+  const db = await getDb();
+  const stale = await db.transaction(async (tx) => {
+    const current = await readGalaOrder(tx);
+    const key = (x: GalaKey) => `${x.type}:${x.id}`;
+    const wanted = new Set(parsed.data.map(key));
+    // Si alguien ha añadido o borrado algo mientras tanto, no se toca nada.
+    if (wanted.size !== current.length || current.some((x) => !wanted.has(key(x)))) return true;
+    await writeGalaOrder(tx, parsed.data);
+    return false;
+  });
+  refreshAll();
+  if (stale) return { ok: false, error: "La gala ha cambiado mientras tanto. Vuelve a intentarlo." };
   return { ok: true };
 }
 

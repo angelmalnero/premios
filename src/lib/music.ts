@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { ShowSong } from "./types";
+import type { ShowSong, SoundMix } from "./types";
 
 // Música de la gala: canciones subidas por el admin. Se descargan a trozos,
 // se juntan en el navegador y suenan con fundidos entre una y otra.
@@ -9,7 +9,7 @@ import type { ShowSong } from "./types";
 const urls = new Map<string, Promise<string>>();
 
 /** Descarga una canción (una sola vez) y devuelve una dirección para sonar. */
-export function loadSong(song: ShowSong): Promise<string> {
+export function loadSong(song: Pick<ShowSong, "id" | "parts" | "mime"> & { title?: string }): Promise<string> {
   let pending = urls.get(song.id);
   if (!pending) {
     pending = (async () => {
@@ -27,7 +27,20 @@ export function loadSong(song: ShowSong): Promise<string> {
   return pending;
 }
 
-const VOLUME = 0.85;
+/** Volumen al que suena una canción: el general por el suyo propio. */
+export function songVolume(song: Pick<ShowSong, "volume">, mix: Pick<SoundMix, "music">) {
+  return Math.max(0, Math.min(1, (mix.music / 100) * (song.volume / 100)));
+}
+
+/** Empieza en su segundo (para saltarse la intro), cuando ya se sabe cuánto dura. */
+function seekStart(audio: HTMLAudioElement, startAt: number) {
+  if (startAt <= 0) return;
+  const go = () => {
+    if (Number.isFinite(audio.duration) && startAt < audio.duration) audio.currentTime = startAt;
+  };
+  if (audio.readyState >= 1) go();
+  else audio.addEventListener("loadedmetadata", go, { once: true });
+}
 
 /** Lo que suena ahora mismo (para cortar el tráiler al ritmo). */
 let nowPlaying: { id: string; audio: HTMLAudioElement } | null = null;
@@ -64,10 +77,13 @@ export function useGalaMusic({
   songs,
   enabled,
   upcoming,
+  mix,
 }: {
   want: { id: string; loop: boolean } | null;
   songs: ShowSong[];
   enabled: boolean;
+  /** Volumen general y fundido entre canciones. */
+  mix: SoundMix;
   /** Canciones que vienen pronto: se descargan antes de que hagan falta. */
   upcoming: string[];
 }) {
@@ -76,8 +92,10 @@ export function useGalaMusic({
   const waiting = useRef<HTMLAudioElement | null>(null);
   const request = useRef(0);
   const catalog = useRef(songs);
+  const mixRef = useRef(mix);
   useEffect(() => {
     catalog.current = songs;
+    mixRef.current = mix;
   });
 
   const targetId = enabled && want ? want.id : null;
@@ -93,7 +111,7 @@ export function useGalaMusic({
     if (playing) {
       playing.stopFade();
       const old = playing.audio;
-      fade(old, 0, 700, () => old.pause());
+      fade(old, 0, Math.min(700, mixRef.current.fade || 1), () => old.pause());
       current.current = null;
     }
     waiting.current = null;
@@ -107,8 +125,10 @@ export function useGalaMusic({
         const audio = new Audio(url);
         audio.loop = loop;
         audio.volume = 0;
+        seekStart(audio, song.startAt);
         const start = () => {
-          current.current = { id: song.id, audio, stopFade: fade(audio, VOLUME, 1200) };
+          const m = mixRef.current;
+          current.current = { id: song.id, audio, stopFade: fade(audio, songVolume(song, m), m.fade || 1) };
           nowPlaying = { id: song.id, audio };
           waiting.current = null;
           setBlocked(false);
@@ -167,7 +187,9 @@ export function useGalaMusic({
         }
         const id = targetId;
         if (!id) return;
-        current.current = { id, audio, stopFade: fade(audio, VOLUME, 1200) };
+        const song = catalog.current.find((s) => s.id === id);
+        const m = mixRef.current;
+        current.current = { id, audio, stopFade: fade(audio, song ? songVolume(song, m) : m.music / 100, m.fade || 1) };
         nowPlaying = { id, audio };
         waiting.current = null;
         setBlocked(false);

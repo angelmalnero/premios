@@ -11,7 +11,16 @@ import { EASE_OUT, Embers, Kicker, MaskedWords, rand } from "./stage";
 /** Un plano del tráiler; `beats` es cuánto dura, en golpes de la canción. */
 type Shot =
   | { kind: "text"; text: string; beats: number }
+  /** Horizontal: a pantalla completa, con zoom lento. */
   | { kind: "photo"; src: string; fast: boolean; beats: number }
+  /** Vertical sola: entera, sobre un fondo desenfocado de sí misma. */
+  | { kind: "framed"; src: string; fast: boolean; beats: number }
+  /** Dos verticales, una al lado de la otra. */
+  | { kind: "pair"; srcs: [string, string]; fast: boolean; beats: number }
+  /** Cuadrada: como una polaroid ladeada. */
+  | { kind: "polaroid"; src: string; tilt: number; beats: number }
+  /** Cuatro fotos que van saliendo en cuadrícula. */
+  | { kind: "mosaic"; srcs: string[]; beats: number }
   | { kind: "name"; name: string; src: string | null; beats: number }
   | { kind: "quote"; text: string; beats: number }
   | { kind: "category"; title: string; beats: number }
@@ -29,10 +38,52 @@ function shuffle<T>(list: T[], seed: number) {
     .map((x) => x.item);
 }
 
+type Pic = { src: string; ratio: number };
+
+const isTall = (p: Pic) => p.ratio < 0.9;
+const isSquare = (p: Pic) => p.ratio >= 0.9 && p.ratio < 1.2;
+
+/**
+ * Planos de fotos según su forma: las horizontales llenan la pantalla, las
+ * verticales salen enteras (solas o de dos en dos), las cuadradas como
+ * polaroid y, en los cortes rápidos, de vez en cuando un mosaico de cuatro.
+ */
+function photoShots(pics: Pic[], fast: boolean, seed: number): Shot[] {
+  const shots: Shot[] = [];
+  const beats = fast ? 1 : 2;
+  let i = 0;
+  while (i < pics.length) {
+    if (fast && shots.length % 5 === 4 && pics.length - i >= 4) {
+      shots.push({ kind: "mosaic", srcs: pics.slice(i, i + 4).map((p) => p.src), beats: 2 });
+      i += 4;
+      continue;
+    }
+    const p = pics[i];
+    const next = pics[i + 1];
+    if (isTall(p) && next && isTall(next)) {
+      shots.push({ kind: "pair", srcs: [p.src, next.src], fast, beats });
+      i += 2;
+    } else if (isTall(p)) {
+      shots.push({ kind: "framed", src: p.src, fast, beats });
+      i += 1;
+    } else if (isSquare(p)) {
+      shots.push({ kind: "polaroid", src: p.src, tilt: Math.round((rand(i, seed) - 0.5) * 12), beats });
+      i += 1;
+    } else {
+      shots.push({ kind: "photo", src: p.src, fast, beats });
+      i += 1;
+    }
+  }
+  return shots;
+}
+
 /** Guion del tráiler: fotos, nominados con su cara, frases, premios y el título. */
 function buildShots(slide: ShowSlide, data: ShowData): Shot[] {
   const seed = [...slide.id].reduce((n, ch) => n + ch.charCodeAt(0), 0);
-  const photos = shuffle(slide.photos, seed);
+  const photos = shuffle(
+    slide.photos.map((src, i): Pic => ({ src, ratio: slide.ratios?.[i] ?? 1.5 })),
+    seed,
+  );
   const categories = galaCategories(data);
   const seen = new Set<string>();
   const people = shuffle(
@@ -45,7 +96,7 @@ function buildShots(slide: ShowSlide, data: ShowData): Shot[] {
   ).slice(0, 3);
 
   const shots: Shot[] = [{ kind: "black", beats: 2 }, { kind: "text", text: "Este año…", beats: 6 }];
-  for (const src of photos.slice(0, 8)) shots.push({ kind: "photo", src, fast: false, beats: 2 });
+  shots.push(...photoShots(photos.slice(0, 8), false, seed + 3));
   if (people.length) {
     shots.push({ kind: "text", text: "Hubo de todo.", beats: 4 });
     for (const n of people) shots.push({ kind: "name", name: n.name, src: n.image, beats: 2 });
@@ -55,7 +106,7 @@ function buildShots(slide: ShowSlide, data: ShowData): Shot[] {
     for (const q of quotes) shots.push({ kind: "quote", text: q, beats: 4 });
   }
   shots.push({ kind: "text", text: "Pero solo uno se lo lleva.", beats: 4 });
-  for (const src of photos.slice(8, 24)) shots.push({ kind: "photo", src, fast: true, beats: 1 });
+  shots.push(...photoShots(photos.slice(8, 28), true, seed + 4));
   for (const c of categories.slice(0, 8)) shots.push({ kind: "category", title: c.title, beats: 1 });
   shots.push({ kind: "black", beats: 2 }, { kind: "text", text: "Esta noche…", beats: 6 }, { kind: "title", beats: 9999 });
   return shots;
@@ -165,6 +216,73 @@ export function TrailerSlide({
           />
         )}
         {shot.kind === "photo" && shot.fast && !reduce && <div aria-hidden className="trailer-flash absolute inset-0" />}
+
+        {shot.kind === "framed" && (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={shot.src} alt="" draggable={false} className="trailer-blur absolute inset-0 h-full w-full object-cover" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={shot.src}
+              alt=""
+              draggable={false}
+              className={`absolute top-1/2 left-1/2 h-[80vh] w-auto max-w-[80vw] -translate-x-1/2 -translate-y-1/2 rounded-md object-contain shadow-float ${
+                reduce ? "" : "trailer-rise"
+              }`}
+              style={reduce ? undefined : { animationDuration: `${seconds}s` }}
+            />
+            {shot.fast && !reduce && <div aria-hidden className="trailer-flash absolute inset-0" />}
+          </>
+        )}
+
+        {shot.kind === "pair" && (
+          <div className="absolute inset-0 grid grid-cols-2 gap-[1.2vmin] bg-black">
+            {shot.srcs.map((src, k) => (
+              <div key={k} className="relative overflow-hidden">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={src}
+                  alt=""
+                  draggable={false}
+                  className={`absolute inset-0 h-full w-full object-cover ${reduce ? "" : k ? "trailer-pan-down" : "trailer-pan-up"}`}
+                  style={reduce ? undefined : { animationDuration: `${seconds}s` }}
+                />
+              </div>
+            ))}
+            {shot.fast && !reduce && <div aria-hidden className="trailer-flash absolute inset-0" />}
+          </div>
+        )}
+
+        {shot.kind === "polaroid" && (
+          <div className="absolute inset-0 grid place-items-center bg-[radial-gradient(circle_at_50%_40%,#2a3436,#050707_70%)]">
+            <motion.figure
+              className="bg-[#f6f2ea] p-[1.6vmin] pb-[7vmin] shadow-float"
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: "18vh", rotate: shot.tilt * 2 }}
+              animate={{ opacity: 1, y: 0, rotate: shot.tilt }}
+              transition={{ duration: 0.45, ease: EASE_OUT }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={shot.src} alt="" draggable={false} className="block size-[min(58vh,58vw)] object-cover" />
+            </motion.figure>
+          </div>
+        )}
+
+        {shot.kind === "mosaic" && (
+          <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 gap-[1vmin] bg-black p-[1vmin]">
+            {shot.srcs.map((src, k) => (
+              <motion.div
+                key={k}
+                className="relative overflow-hidden"
+                initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 1.15 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.18, delay: reduce ? 0 : (k * Number(seconds)) / 5, ease: EASE_OUT }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={src} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+              </motion.div>
+            ))}
+          </div>
+        )}
 
         {shot.kind === "text" && (
           <TrailerText reduce={reduce}>

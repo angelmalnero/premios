@@ -1,9 +1,11 @@
 "use client";
 
 import {
-  ArrowDown,
-  ArrowUp,
   CalendarRange,
+  GripVertical,
+  LayoutList,
+  ListCollapse,
+  ListPlus,
   Clapperboard,
   CircleHelp,
   Hourglass,
@@ -18,12 +20,13 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { Reorder, useDragControls } from "motion/react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   deleteGalaSlide,
   type GalaSlideInput,
-  moveGalaItem,
+  reorderGala,
   saveGalaSlide,
 } from "@/app/actions/admin";
 import { createDesignSlide, duplicateDesignSlide } from "@/app/actions/design";
@@ -34,7 +37,8 @@ import { plural } from "@/lib/format";
 import { FIXED_HINT, FIXED_KEYS, FIXED_TITLE } from "@/lib/design-fields";
 import type { AlbumPerson, QuizSpec, RevealStyle, ShowDesigns } from "@/lib/types";
 import { ImageInput } from "../categorias/image-input";
-import { type EditorSong, MusicLibrary, SongSelect } from "./music";
+import { type EditorSong, MusicLibrary, SongSelect, SoundPanel } from "./music";
+import type { SoundMix } from "@/lib/types";
 
 type SlideKind = "text" | "photos" | "award" | "year" | "design" | "trailer" | "quiz" | "capsule";
 
@@ -132,6 +136,7 @@ export function GalaEditor({
   people,
   lobbySongId,
   creditsSongId,
+  mix,
   usedBytes,
   songBytes,
   designs,
@@ -142,6 +147,7 @@ export function GalaEditor({
   people: AlbumPerson[];
   lobbySongId: string | null;
   creditsSongId: string | null;
+  mix: SoundMix;
   usedBytes: number;
   songBytes: number;
   designs: ShowDesigns;
@@ -154,11 +160,52 @@ export function GalaEditor({
   const [previews] = useState(() => TEMPLATES.map((t) => ({ id: t.id, name: t.name, doc: t.build("") })));
   const [error, setError] = useState<string | null>(null);
 
-  function move(item: Item, direction: -1 | 1) {
+  const [tab, setTab] = useState<"guion" | "musica" | "fijas">("guion");
+  const [detailed, setDetailed] = useState(false);
+  // Dónde va la diapositiva nueva: null, al final; si no, el puesto (0 = el primero).
+  const [insertAt, setInsertAt] = useState<number | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // Orden local: se mueve al instante al arrastrar y se guarda al soltar.
+  const [order, setOrder] = useState(items);
+  const [seen, setSeen] = useState(items);
+  if (seen !== items) {
+    setSeen(items);
+    setOrder(items);
+  }
+  const orderRef = useRef(order);
+  useEffect(() => {
+    orderRef.current = order;
+  });
+
+  function commit(next: Item[]) {
+    const key = (x: Item) => `${x.type}:${x.id}`;
+    if (next.map(key).join() === items.map(key).join()) return;
     startTransition(async () => {
-      const result = await moveGalaItem({ type: item.type, id: item.id }, direction);
-      if (!result.ok) toast.error(result.error);
+      const result = await reorderGala(next.map((x) => ({ type: x.type, id: x.id })));
+      if (!result.ok) {
+        toast.error(result.error);
+        setOrder(items);
+      }
     });
+  }
+
+  /** Con el teclado (flechas sobre el asa): sube o baja un puesto y se guarda. */
+  function nudge(i: number, by: -1 | 1) {
+    const j = i + by;
+    if (j < 0 || j >= order.length) return;
+    const next = [...order];
+    [next[i], next[j]] = [next[j], next[i]];
+    setOrder(next);
+    commit(next);
+  }
+
+  function addAt(index: number | null) {
+    setError(null);
+    setInsertAt(index);
+    setDraft(emptyDraft());
+    setTab("guion");
+    window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   }
 
   function remove(item: Extract<Item, { type: "slide" }>) {
@@ -176,7 +223,7 @@ export function GalaEditor({
     setError(null);
     startTransition(async () => {
       if (draft.kind === "design") {
-        const created = await createDesignSlide(draft.title, template);
+        const created = await createDesignSlide(draft.title, template, draft.id ? null : insertAt);
         if (!created.ok) {
           setError(created.error);
           return;
@@ -184,12 +231,14 @@ export function GalaEditor({
         router.push(`/creacion/gala/diapositiva/${created.id}`);
         return;
       }
-      const result = await saveGalaSlide({ ...draft, kind: draft.kind });
+      const result = await saveGalaSlide({ ...draft, kind: draft.kind }, draft.id ? null : insertAt);
       if (!result.ok) {
         setError(result.error);
         return;
       }
-      toast.success(draft.id ? "Diapositiva guardada" : "Diapositiva añadida al final de la gala");
+      toast.success(
+        draft.id ? "Diapositiva guardada" : insertAt === null ? "Diapositiva añadida al final de la gala" : "Diapositiva añadida a la gala",
+      );
       setDraft(null);
     });
   }
@@ -197,7 +246,7 @@ export function GalaEditor({
   function duplicate(item: Extract<Item, { type: "slide" }>) {
     startTransition(async () => {
       const result = await duplicateDesignSlide(item.id);
-      if (result.ok) toast.success("Diapositiva duplicada al final de la gala");
+      if (result.ok) toast.success("Diapositiva duplicada justo después");
       else toast.error(result.error);
     });
   }
@@ -207,16 +256,39 @@ export function GalaEditor({
   return (
     <>
       <div className="pb-20">
-        <h2 className="text-[32px] leading-none font-extrabold uppercase">Orden de la gala</h2>
-        <p className="mt-3 max-w-[62ch] text-[16px] text-fg-mute">
-          El orden en que se entregan los premios, distinto del de la zona de votación. Mete entre
-          medias diapositivas tuyas: libres que diseñas como en PowerPoint, textos, pases de fotos,
-          el año en un minuto, premios especiales, preguntas del quiz o la cápsula del tiempo.
-        </p>
+        <div role="tablist" aria-label="Partes de la gala" className="flex flex-wrap gap-1 rounded-md bg-surface p-1">
+          {(
+            [
+              ["guion", "Guion"],
+              ["musica", "Música y volumen"],
+              ["fijas", "Portada, despedida y créditos"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              onClick={() => setTab(value)}
+              className={`min-h-11 flex-1 rounded-sm px-4 text-[15px] font-extrabold whitespace-nowrap uppercase transition-colors duration-150 ${
+                tab === value ? "bg-primary text-on-primary" : "text-fg-mute hover:text-fg"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
 
-        <MusicLibrary songs={songs} usedBytes={usedBytes} songBytes={songBytes} />
+        {tab === "musica" && (
+          <>
+            <SoundPanel mix={mix} songs={songs} />
+            <MusicLibrary songs={songs} usedBytes={usedBytes} songBytes={songBytes} mix={mix} />
+          </>
+        )}
 
-        <section className="mt-10" aria-labelledby="fixed-designs">
+        {tab === "fijas" && (
+          <div className="mt-8 space-y-10">
+        <section aria-labelledby="fixed-designs">
           <h2 id="fixed-designs" className="text-[24px] leading-none font-extrabold uppercase">
             Diapositivas fijas
           </h2>
@@ -254,19 +326,72 @@ export function GalaEditor({
           </div>
         </section>
 
-        <ol className="mt-8 space-y-2">
+            <section aria-labelledby="creditos-fijos">
+              <h2 id="creditos-fijos" className="text-[24px] leading-none font-extrabold uppercase">
+                Créditos finales
+              </h2>
+              <p className="mt-2 max-w-[62ch] text-[16px] text-fg-mute">
+                Suben al final como en el cine. Añade coñas, patrocinadores con foto o una escena post-créditos.
+              </p>
+              <Link href="/creacion/gala/creditos" className="btn btn-primary mt-4">
+                <Pencil size={16} aria-hidden />
+                Editar créditos
+              </Link>
+            </section>
+          </div>
+        )}
+
+        {tab === "guion" && (
+          <>
+        <div className="mt-6 flex flex-wrap items-end justify-between gap-3">
+          <p className="max-w-[56ch] text-[15px] text-fg-mute">
+            Arrastra desde el asa <GripVertical size={15} className="inline align-[-2px]" aria-label="(asa)" /> para
+            cambiar el orden, o pulsa el asa y usa las flechas del teclado.
+          </p>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => setDetailed(!detailed)}
+            aria-pressed={detailed}
+          >
+            {detailed ? <ListCollapse size={16} aria-hidden /> : <LayoutList size={16} aria-hidden />}
+            {detailed ? "Vista compacta" : "Ver detalles y música"}
+          </button>
+        </div>
+
+        <ul className="mt-4 space-y-2" data-compact={detailed ? undefined : ""}>
           <FixedRow label="Sala de espera (en directo) y portada">
-            <SongSelect target={{ type: "lobby" }} value={lobbySongId} songs={songs} label="Música" />
+            <div className="row-detail">
+              <SongSelect target={{ type: "lobby" }} value={lobbySongId} songs={songs} label="Música" />
+            </div>
           </FixedRow>
-          {items.map((item, i) => (
-            <li key={`${item.type}-${item.id}`} className="flex items-center gap-3 rounded-md bg-surface p-3 sm:p-4">
-              <span className="w-7 shrink-0 text-right font-serif text-[22px] text-primary tabular">
-                {i + 1}
-              </span>
+        </ul>
+        <Reorder.Group
+          as="ol"
+          axis="y"
+          values={order}
+          onReorder={(next: Item[]) => {
+            orderRef.current = next;
+            setOrder(next);
+          }}
+          className="mt-2 space-y-2"
+          data-compact={detailed ? undefined : ""}
+          aria-label="Orden de la gala"
+        >
+          {order.map((item, i) => (
+            <OrderRow
+              key={`${item.type}-${item.id}`}
+              item={item}
+              index={i}
+              count={order.length}
+              onDrop={() => commit(orderRef.current)}
+              onNudge={(by) => nudge(i, by)}
+              onAddAfter={() => addAt(i + 1)}
+            >
               {item.type === "slide" && item.kind === "design" && item.design && (
                 <Link
                   href={`/creacion/gala/diapositiva/${item.id}`}
-                  className="hidden w-36 shrink-0 overflow-hidden rounded-sm sm:block"
+                  className="row-detail hidden w-36 shrink-0 overflow-hidden rounded-sm sm:block"
                   aria-label={`Abrir «${item.title}» en el editor`}
                   tabIndex={-1}
                 >
@@ -277,7 +402,7 @@ export function GalaEditor({
                 {item.type === "category" ? (
                   <>
                     <p className="truncate text-[17px] font-extrabold text-fg uppercase">{item.title}</p>
-                    <p className="mt-0.5 text-[14px] text-fg-mute">
+                    <p className="row-detail mt-0.5 text-[14px] text-fg-mute">
                       {item.nomineeCount === 0
                         ? "Sin nominados: no sale en la gala"
                         : [
@@ -291,12 +416,14 @@ export function GalaEditor({
                             .join(". ")}
                     </p>
                     {item.nomineeCount > 0 && (
+                      <div className="row-detail">
                       <SongSelect
                         target={{ type: "category", id: item.id }}
                         value={item.songId}
                         songs={songs}
                         label="Canción del ganador"
                       />
+                      </div>
                     )}
                   </>
                 ) : (
@@ -306,53 +433,35 @@ export function GalaEditor({
                     </p>
                     <p className="truncate text-[17px] font-bold text-fg">{item.title}</p>
                     {item.kind === "award" && (
-                      <p className="mt-0.5 text-[14px] text-fg-mute">Se lo lleva {item.winnerName}</p>
+                      <p className="row-detail mt-0.5 text-[14px] text-fg-mute">Se lo lleva {item.winnerName}</p>
                     )}
                     {item.kind === "photos" && (
-                      <p className="mt-0.5 text-[14px] text-fg-mute">
+                      <p className="row-detail mt-0.5 text-[14px] text-fg-mute">
                         {folders.find((f) => f.id === item.folderId)?.name ?? "Fotos al azar de todo el álbum"}
                       </p>
                     )}
                     {item.kind === "trailer" && (
-                      <p className="mt-0.5 text-[14px] text-fg-mute">
+                      <p className="row-detail mt-0.5 text-[14px] text-fg-mute">
                         {folders.find((f) => f.id === item.folderId)?.name ?? "Todo el álbum"}, nominados y frases
                       </p>
                     )}
                     {item.kind === "year" && (
-                      <p className="mt-0.5 text-[14px] text-fg-mute">
+                      <p className="row-detail mt-0.5 text-[14px] text-fg-mute">
                         {folders.find((f) => f.id === item.folderId)?.name ?? "Todo el álbum"}, mes a mes
                       </p>
                     )}
-                    <SongSelect
-                      target={{ type: "slide", id: item.id }}
-                      value={item.songId}
-                      songs={songs}
-                      label={item.kind === "award" ? "Al destapar" : "Música"}
-                    />
+                    <div className="row-detail">
+                      <SongSelect
+                        target={{ type: "slide", id: item.id }}
+                        value={item.songId}
+                        songs={songs}
+                        label={item.kind === "award" ? "Al destapar" : "Música"}
+                      />
+                    </div>
                   </>
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  className="btn btn-outline btn-icon"
-                  onClick={() => move(item, -1)}
-                  disabled={pending || i === 0}
-                  aria-label={`Adelantar «${item.title}»`}
-                  title="Antes"
-                >
-                  <ArrowUp size={18} aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-icon"
-                  onClick={() => move(item, 1)}
-                  disabled={pending || i === items.length - 1}
-                  aria-label={`Retrasar «${item.title}»`}
-                  title="Después"
-                >
-                  <ArrowDown size={18} aria-hidden />
-                </button>
                 {item.type === "category" ? (
                   <Link
                     href={`/creacion/categorias/${item.id}`}
@@ -430,8 +539,10 @@ export function GalaEditor({
                   </>
                 )}
               </div>
-            </li>
+            </OrderRow>
           ))}
+        </Reorder.Group>
+        <ul className="mt-2 space-y-2" data-compact={detailed ? undefined : ""}>
           {categoryCount > 0 && <FixedRow label="Palmarés con todos los ganadores" />}
           <FixedRow label="La porra (si alguien jugó)" />
           <FixedRow label="Créditos finales y despedida">
@@ -442,18 +553,17 @@ export function GalaEditor({
               <Pencil size={15} aria-hidden />
               Editar créditos: coñas, patrocinadores…
             </Link>
-            <SongSelect target={{ type: "credits" }} value={creditsSongId} songs={songs} label="Música" />
+            <div className="row-detail">
+              <SongSelect target={{ type: "credits" }} value={creditsSongId} songs={songs} label="Música" />
+            </div>
           </FixedRow>
-        </ol>
+        </ul>
 
         {!draft && (
           <button
             type="button"
             className="btn btn-secondary btn-lg mt-6 w-full"
-            onClick={() => {
-              setError(null);
-              setDraft(emptyDraft());
-            }}
+            onClick={() => addAt(null)}
           >
             <Plus size={18} strokeWidth={2.5} aria-hidden />
             Añadir diapositiva
@@ -461,7 +571,11 @@ export function GalaEditor({
         )}
 
         {draft && (
-          <form onSubmit={save} className="mt-8 rounded-md border-2 border-primary bg-surface p-5 sm:p-6">
+          <form
+            ref={formRef}
+            onSubmit={save}
+            className="mt-8 scroll-mt-[180px] rounded-md border-2 border-primary bg-surface p-5 sm:p-6"
+          >
             <h2 className="text-[24px] leading-none font-extrabold uppercase">
               {draft.id ? "Editar diapositiva" : "Nueva diapositiva"}
             </h2>
@@ -495,6 +609,28 @@ export function GalaEditor({
                 ))}
               </div>
             </fieldset>
+
+            {!draft.id && (
+              <div className="mt-5">
+                <label htmlFor="slide-at" className="label">
+                  Dónde ponerla
+                </label>
+                <select
+                  id="slide-at"
+                  className="field"
+                  value={insertAt === null ? "end" : String(insertAt)}
+                  onChange={(e) => setInsertAt(e.target.value === "end" ? null : Number(e.target.value))}
+                >
+                  <option value="end">Al final de la gala</option>
+                  <option value="0">Al principio, después de la portada</option>
+                  {order.map((x, i) => (
+                    <option key={`${x.type}-${x.id}`} value={i + 1}>
+                      Después de {i + 1}. {x.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="mt-5 grid gap-5 sm:grid-cols-[1fr_180px]">
               <div className="space-y-4">
@@ -693,8 +829,71 @@ export function GalaEditor({
             </div>
           </form>
         )}
+          </>
+        )}
       </div>
     </>
+  );
+}
+
+/** Una fila del guion: se arrastra desde el asa, o con las flechas del teclado. */
+function OrderRow({
+  item,
+  index,
+  count,
+  onDrop,
+  onNudge,
+  onAddAfter,
+  children,
+}: {
+  item: Item;
+  index: number;
+  count: number;
+  onDrop: () => void;
+  onNudge: (by: -1 | 1) => void;
+  onAddAfter: () => void;
+  children: React.ReactNode;
+}) {
+  const controls = useDragControls();
+  return (
+    <Reorder.Item
+      as="li"
+      value={item}
+      dragListener={false}
+      dragControls={controls}
+      onDragEnd={onDrop}
+      className="group relative flex items-center gap-2 rounded-md bg-surface p-2 sm:gap-3 sm:p-3"
+      whileDrag={{ scale: 1.02, boxShadow: "0 12px 40px 0 rgb(0 0 0 / 0.45)", zIndex: 5 }}
+    >
+      <button
+        type="button"
+        className="grid h-11 w-8 shrink-0 cursor-grab touch-none place-items-center rounded-sm text-fg-mute hover:bg-surface-deep hover:text-fg active:cursor-grabbing"
+        onPointerDown={(e) => controls.start(e)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowUp" && index > 0) {
+            e.preventDefault();
+            onNudge(-1);
+          } else if (e.key === "ArrowDown" && index < count - 1) {
+            e.preventDefault();
+            onNudge(1);
+          }
+        }}
+        aria-label={`Mover «${item.title}», puesto ${index + 1} de ${count}. Usa las flechas arriba y abajo.`}
+      >
+        <GripVertical size={20} aria-hidden />
+      </button>
+      <span className="w-7 shrink-0 text-right font-serif text-[22px] text-primary tabular">{index + 1}</span>
+      {children}
+      <button
+        type="button"
+        className="btn btn-ghost btn-icon shrink-0"
+        onClick={onAddAfter}
+        aria-label={`Añadir una diapositiva después de «${item.title}»`}
+        title="Añadir después"
+      >
+        <ListPlus size={18} aria-hidden />
+      </button>
+    </Reorder.Item>
   );
 }
 
