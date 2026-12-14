@@ -58,6 +58,7 @@ import { TrailerSlide } from "./trailer";
 import { CapsuleOpenSlide, CapsuleWriteSlide } from "./capsule";
 import { MessageComposer, MessageWall, type WallMessage } from "./message-wall";
 import { QuizSlide } from "./quiz";
+import { LiveTools } from "./live-tools";
 import { CreditsSlide, Envelope, LobbySlide, prefetchCredits, YearSlide } from "./extra-slides";
 import {
   Backdrop,
@@ -625,7 +626,7 @@ export function Presentation({
           initial="enter"
           animate="center"
           exit="exit"
-          transition={{ duration: transition === "none" ? 0 : transition === "zoom" ? 0.6 : 0.45, ease: EASE_OUT }}
+          transition={{ duration: TRANSITION_TIME[reduce ? "fade" : transition] ?? 0.45, ease: EASE_OUT }}
           className="absolute inset-0"
         >
           <SlideView
@@ -656,6 +657,8 @@ export function Presentation({
       </AnimatePresence>
 
       <MessageWall messages={wall} reduce={reduce} />
+
+      <LiveTools active={mode !== "follow"} slideKey={slide.key} sound={sound} reduce={reduce} />
 
       {/* Reacciones que llegan desde los móviles */}
       <div aria-hidden className="pointer-events-none absolute inset-0 z-[46] overflow-hidden">
@@ -903,9 +906,68 @@ function DesignedSlide({
   );
 }
 
+/** Lo que dura cada transición (las que no salen aquí, 0,45 s). */
+const TRANSITION_TIME: Partial<Record<Transition, number>> = {
+  none: 0,
+  zoom: 0.6,
+  flip: 0.8,
+  spin: 0.75,
+  through: 0.7,
+  curtain: 0.9,
+  flash: 0.6,
+  glitch: 0.55,
+};
+
 /** Cómo entra y sale una diapositiva. */
 function slideVariants(kind: Transition) {
   switch (kind) {
+    case "flip":
+      return {
+        enter: (dir: number) => ({ opacity: 0, rotateY: dir * 75, scale: 0.9, transformPerspective: 1800 }),
+        center: { opacity: 1, rotateY: 0, scale: 1, transformPerspective: 1800 },
+        exit: (dir: number) => ({ opacity: 0, rotateY: dir * -75, scale: 0.9, transformPerspective: 1800 }),
+      };
+    case "spin":
+      return {
+        enter: (dir: number) => ({ opacity: 0, rotate: dir * -30, scale: 0.5 }),
+        center: { opacity: 1, rotate: 0, scale: 1 },
+        exit: (dir: number) => ({ opacity: 0, rotate: dir * 30, scale: 1.4 }),
+      };
+    case "through":
+      // Como si la cámara atravesara la diapositiva que se va.
+      return {
+        enter: { opacity: 0, scale: 0.35, filter: "blur(12px)" },
+        center: { opacity: 1, scale: 1, filter: "blur(0px)" },
+        exit: { opacity: 0, scale: 3.2, filter: "blur(16px)" },
+      };
+    case "curtain":
+      return {
+        enter: { clipPath: "inset(0% 50% 0% 50%)", opacity: 1 },
+        center: { clipPath: "inset(0% 0% 0% 0%)", opacity: 1 },
+        exit: { opacity: 0 },
+      };
+    case "flash":
+      return {
+        enter: { opacity: 0, filter: "brightness(5) saturate(0)" },
+        center: { opacity: 1, filter: "brightness(1) saturate(1)" },
+        exit: { opacity: 0, filter: "brightness(4) saturate(0)" },
+      };
+    case "glitch":
+      return {
+        enter: {
+          opacity: 0,
+          x: 0,
+          skewX: 0,
+          filter: "hue-rotate(0deg)",
+        },
+        center: {
+          opacity: [0, 1, 0.4, 1, 0.7, 1],
+          x: [-60, 40, -24, 14, -6, 0],
+          skewX: [20, -14, 8, -4, 2, 0],
+          filter: ["hue-rotate(120deg)", "hue-rotate(-80deg)", "hue-rotate(40deg)", "hue-rotate(0deg)", "hue-rotate(0deg)", "hue-rotate(0deg)"],
+        },
+        exit: { opacity: 0, x: 40, skewX: -10 },
+      };
     case "fade":
       return { enter: { opacity: 0 }, center: { opacity: 1 }, exit: { opacity: 0 } };
     case "zoom":

@@ -1,12 +1,16 @@
 import { z } from "zod";
 import {
+  BG_FX,
   CANVAS_H,
   CANVAS_W,
   type DesignDoc,
+  ELEMENT_FX,
   ENTRANCES,
+  IMAGE_FILTERS,
   LOOPS,
   MAX_DESIGN_CHARS,
   MAX_ELEMENTS,
+  SHAPES,
   TRANSITIONS,
 } from "./design";
 import { CLIP_TYPES, MAX_CLIP_PARTS } from "./types";
@@ -41,6 +45,7 @@ const box = {
     .nullable()
     .optional(),
   loop: z.enum(LOOPS).nullable().optional(),
+  fx: z.enum(ELEMENT_FX).nullable().optional(),
 };
 
 const element = z.discriminatedUnion("t", [
@@ -57,6 +62,11 @@ const element = z.discriminatedUnion("t", [
     upper: z.boolean(),
     shadow: z.boolean(),
     glow: z.boolean(),
+    color2: color.nullable().optional(),
+    outline: num(0, 40).optional(),
+    outlineColor: color.optional(),
+    tracking: num(-0.2, 1).optional(),
+    label: color.nullable().optional(),
   }),
   z.object({
     ...box,
@@ -65,11 +75,12 @@ const element = z.discriminatedUnion("t", [
     fit: z.enum(["cover", "contain"]),
     radius: num(0, 1000),
     frame: z.enum(["none", "polaroid", "border"]),
+    filter: z.enum(IMAGE_FILTERS).optional(),
   }),
   z.object({
     ...box,
     t: z.literal("shape"),
-    shape: z.enum(["rect", "ellipse"]),
+    shape: z.enum(SHAPES),
     fill: color.nullable(),
     fill2: color.nullable(),
     stroke: color,
@@ -109,6 +120,7 @@ const designSchema = z.object({
     dim: num(0, 1),
     blur: num(0, 60),
     embers: z.boolean(),
+    fx: z.enum(BG_FX).optional(),
   }),
   els: z.array(element).max(MAX_ELEMENTS),
   notes: z.string().max(2000),

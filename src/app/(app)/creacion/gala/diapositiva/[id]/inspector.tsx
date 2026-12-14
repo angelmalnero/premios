@@ -15,7 +15,6 @@ import {
   ArrowUpToLine,
   ChevronDown,
   ChevronUp,
-  Circle,
   Copy,
   Film,
   Image as ImageIcon,
@@ -28,20 +27,30 @@ import {
   Type,
 } from "lucide-react";
 import { useId } from "react";
+import { ShapeIcon } from "@/components/design/design-view";
 import {
+  type BackgroundFx,
+  BG_FX,
   clickSteps,
   type DesignBackground,
   type DesignDoc,
   type DesignElement,
+  ELEMENT_FX,
+  type ElementFx,
   EMOJIS,
   type Entrance,
   ENTRANCES,
+  IMAGE_FILTERS,
+  type ImageFilter,
   type ImageRef,
   isGif,
   type LiveImage,
   type LoopEffect,
   LOOPS,
+  type ShapeKind,
+  SHAPES,
   SWATCHES,
+  type TextElement,
   type Transition,
   TRANSITIONS,
 } from "@/lib/design";
@@ -310,6 +319,15 @@ function SlidePanel({ doc, dispatch, chooseImage }: Props) {
             />
           </>
         )}
+        <SelectRow
+          label="Fondo animado"
+          value={bg.fx ?? "none"}
+          options={BG_FX.map((f) => ({ value: f, label: BG_FX_LABEL[f] }))}
+          onChange={(fx) => setBg({ fx })}
+        />
+        {bg.fx && bg.fx !== "none" && (
+          <p className="text-[12px] leading-snug text-fg-mute">Se mueve en la gala y en la vista previa; aquí se ve quieto.</p>
+        )}
       </Section>
       <Section title="Al entrar en la gala">
         <SelectRow
@@ -509,6 +527,60 @@ function ElementPanel(props: Props & { el: DesignElement }) {
         </Section>
       )}
 
+      {el.t === "text" && (
+        <Section title="Estilo del texto">
+          <div className="grid grid-cols-3 gap-1.5">
+            {QUICK_STYLES.map((q) => (
+              <button
+                key={q.name}
+                type="button"
+                title={q.name}
+                className="grid h-12 place-items-center overflow-hidden rounded-sm bg-bg text-[18px] leading-none transition-transform duration-150 hover:scale-[1.04] active:scale-95"
+                style={q.preview}
+                onClick={() => set(q.patch)}
+              >
+                {q.name}
+              </button>
+            ))}
+          </div>
+          <Toggle
+            label="Degradado"
+            checked={Boolean(el.color2)}
+            onChange={(on) => set({ color2: on ? "#c9822f" : null })}
+          />
+          {el.color2 && (
+            <ColorField label="Color de abajo" value={el.color2} onChange={(color2) => set({ color2 }, "color2")} />
+          )}
+          <Slider
+            label="Contorno"
+            value={el.outline ?? 0}
+            min={0}
+            max={20}
+            step={1}
+            format={(n) => (n ? `${n} px` : "No")}
+            onChange={(outline) => set({ outline }, "outline")}
+          />
+          {(el.outline ?? 0) > 0 && (
+            <ColorField
+              label="Color del contorno"
+              value={el.outlineColor ?? "#0a1011"}
+              onChange={(outlineColor) => set({ outlineColor }, "outlineColor")}
+            />
+          )}
+          <Slider
+            label="Espacio entre letras"
+            value={el.tracking ?? 0}
+            min={-0.1}
+            max={0.6}
+            step={0.01}
+            format={(n) => `${Math.round(n * 100)}`}
+            onChange={(tracking) => set({ tracking }, "tracking")}
+          />
+          <Toggle label="Etiqueta de fondo" checked={Boolean(el.label)} onChange={(on) => set({ label: on ? "#f2a366" : null })} />
+          {el.label && <ColorField label="Color de la etiqueta" value={el.label} onChange={(label) => set({ label }, "label")} />}
+        </Section>
+      )}
+
       {el.t === "image" && (
         <Section title="Foto">
           <button
@@ -542,6 +614,24 @@ function ElementPanel(props: Props & { el: DesignElement }) {
             ]}
             onChange={(frame) => set({ frame })}
           />
+          <div>
+            <p className="text-[13px] text-fg-mute">Filtro</p>
+            <div className="mt-1.5 grid grid-cols-4 gap-1">
+              {IMAGE_FILTERS.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={(el.filter ?? "none") === f}
+                  className={`rounded-sm px-1 py-1.5 text-[11px] font-bold uppercase transition-colors duration-150 ${
+                    (el.filter ?? "none") === f ? "bg-primary text-on-primary" : "bg-bg text-fg hover:bg-slate"
+                  }`}
+                  onClick={() => set({ filter: f })}
+                >
+                  {FILTER_LABEL[f]}
+                </button>
+              ))}
+            </div>
+          </div>
           {el.frame !== "polaroid" && (
             <Slider
               label="Esquinas redondeadas"
@@ -557,15 +647,26 @@ function ElementPanel(props: Props & { el: DesignElement }) {
 
       {el.t === "shape" && (
         <Section title="Forma">
-          <Segmented
-            label="Tipo"
-            value={el.shape}
-            options={[
-              { value: "rect", label: <Square size={14} aria-hidden />, title: "Rectángulo" },
-              { value: "ellipse", label: <Circle size={14} aria-hidden />, title: "Círculo" },
-            ]}
-            onChange={(shape) => set({ shape })}
-          />
+          <div>
+            <p className="text-[13px] text-fg-mute">Tipo</p>
+            <div className="mt-1.5 grid grid-cols-5 gap-1" role="group" aria-label="Tipo de forma">
+              {SHAPES.map((shape) => (
+                <button
+                  key={shape}
+                  type="button"
+                  title={SHAPE_LABEL[shape]}
+                  aria-label={SHAPE_LABEL[shape]}
+                  aria-pressed={el.shape === shape}
+                  className={`grid h-9 place-items-center rounded-sm transition-colors duration-150 ${
+                    el.shape === shape ? "bg-primary text-on-primary" : "bg-bg text-fg hover:bg-slate"
+                  }`}
+                  onClick={() => set({ shape })}
+                >
+                  <ShapeIcon shape={shape} size={16} />
+                </button>
+              ))}
+            </div>
+          </div>
           <Toggle
             label="Relleno"
             checked={el.fill !== null}
@@ -700,6 +801,24 @@ function ElementPanel(props: Props & { el: DesignElement }) {
         </Section>
       )}
 
+      <Section title="Efecto">
+        <div className="grid grid-cols-5 gap-1" role="group" aria-label="Efecto alrededor">
+          {(["none", ...ELEMENT_FX] as const).map((fx) => (
+            <button
+              key={fx}
+              type="button"
+              aria-pressed={(el.fx ?? "none") === fx}
+              className={`rounded-sm px-1 py-1.5 text-[11px] font-bold uppercase transition-colors duration-150 ${
+                (el.fx ?? "none") === fx ? "bg-primary text-on-primary" : "bg-bg text-fg hover:bg-slate"
+              }`}
+              onClick={() => set({ fx: fx === "none" ? null : fx })}
+            >
+              {FX_LABEL[fx]}
+            </button>
+          ))}
+        </div>
+      </Section>
+
       <AnimationPanel el={el} doc={props.doc} dispatch={dispatch} />
 
       <Section title="Posición">
@@ -735,6 +854,13 @@ const ENTRANCE_LABEL: Record<Entrance, string> = {
   blur: "Enfocar",
   spin: "Girar",
   wipe: "Barrido",
+  typewriter: "Máquina de escribir",
+  flip: "Voltear",
+  bounce: "Rebotar",
+  stamp: "Sello",
+  unfold: "Desplegar",
+  swirl: "Torbellino",
+  glitch: "Interferencia",
 };
 
 const LOOP_LABEL: Record<LoopEffect, string> = {
@@ -743,6 +869,12 @@ const LOOP_LABEL: Record<LoopEffect, string> = {
   swing: "Balancearse",
   spin: "Girar sin parar",
   glow: "Brillar",
+  shake: "Temblar",
+  bounce: "Botar",
+  wobble: "Gelatina",
+  heartbeat: "Latido",
+  rainbow: "Arcoíris",
+  shimmer: "Destello",
 };
 
 const TRANSITION_LABEL: Record<Transition, string> = {
@@ -751,8 +883,99 @@ const TRANSITION_LABEL: Record<Transition, string> = {
   zoom: "Acercar",
   rise: "Subir",
   blur: "Desenfoque",
+  flip: "Voltear en 3D",
+  spin: "Remolino",
+  through: "Atravesar",
+  curtain: "Telón",
+  flash: "Flash",
+  glitch: "Interferencia",
   none: "Sin transición",
 };
+
+const BG_FX_LABEL: Record<BackgroundFx, string> = {
+  none: "Ninguno",
+  stars: "Cielo estrellado",
+  aurora: "Aurora",
+  spotlights: "Focos de escenario",
+  confetti: "Lluvia de confeti",
+  bokeh: "Luces desenfocadas",
+  rays: "Rayos de sol",
+};
+
+const FILTER_LABEL: Record<ImageFilter, string> = {
+  none: "Original",
+  bw: "B y N",
+  sepia: "Sepia",
+  vivid: "Vivo",
+  warm: "Cálido",
+  cold: "Frío",
+  dream: "Sueño",
+  noir: "Noir",
+};
+
+const FX_LABEL: Record<"none" | ElementFx, string> = {
+  none: "No",
+  soft: "Suave",
+  hard: "Dura",
+  lifted: "Flotar",
+  neon: "Neón",
+};
+
+export const SHAPE_LABEL: Record<ShapeKind, string> = {
+  rect: "Rectángulo",
+  ellipse: "Círculo",
+  triangle: "Triángulo",
+  diamond: "Rombo",
+  star: "Estrella",
+  burst: "Explosión",
+  heart: "Corazón",
+  arrow: "Flecha",
+  hexagon: "Hexágono",
+};
+
+/** Estilos de un clic para los textos. */
+const QUICK_STYLES: { name: string; preview: React.CSSProperties; patch: Partial<TextElement> }[] = [
+  {
+    name: "Oro",
+    preview: {
+      fontFamily: "var(--font-serif)",
+      backgroundImage: "linear-gradient(180deg, #ffe2b0, #c9822f)",
+      WebkitBackgroundClip: "text",
+      color: "transparent",
+    },
+    patch: { fx: null, color: "#ffe2b0", color2: "#c9822f", outline: 0, label: null, glow: false, shadow: true, tracking: 0.02 },
+  },
+  {
+    name: "Neón",
+    preview: { color: "#9fd3dc", textShadow: "0 0 6px #9fd3dc, 0 0 14px #9fd3dc", fontWeight: 800 },
+    patch: { color: "#9fd3dc", color2: null, outline: 0, label: null, glow: true, shadow: false, fx: "neon" },
+  },
+  {
+    name: "Fuego",
+    preview: {
+      fontWeight: 800,
+      backgroundImage: "linear-gradient(180deg, #ffd29a, #ff5a36)",
+      WebkitBackgroundClip: "text",
+      color: "transparent",
+    },
+    patch: { fx: null, color: "#ffd29a", color2: "#ff5a36", outline: 0, label: null, glow: true, shadow: false, weight: 800 },
+  },
+  {
+    name: "Hueco",
+    preview: { color: "#0a1011", WebkitTextStroke: "1.5px #f2a366", fontWeight: 800 },
+    patch: { fx: null, color: "#0a1011", color2: null, outline: 4, outlineColor: "#f2a366", label: null, glow: false, shadow: false, weight: 800 },
+  },
+  {
+    name: "Etiqueta",
+    preview: { background: "#f2a366", color: "#0a1011", fontWeight: 800, textTransform: "uppercase", fontSize: 13 },
+    patch: { fx: null, color: "#0a1011", color2: null, outline: 0, label: "#f2a366", glow: false, shadow: false, weight: 800, upper: true, tracking: 0.04 },
+  },
+  {
+    name: "Cine",
+    preview: { fontFamily: "var(--font-serif)", color: "#fbf4e6", letterSpacing: "0.2em", textTransform: "uppercase", fontSize: 13 },
+    patch: { fx: null, color: "#fbf4e6", color2: null, outline: 0, label: null, glow: false, shadow: true, upper: true, tracking: 0.25, font: "serif" },
+  },
+];
 
 function SelectRow<T extends string>({
   label,

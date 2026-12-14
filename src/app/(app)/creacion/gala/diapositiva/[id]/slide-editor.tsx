@@ -4,7 +4,6 @@
 import {
   ArrowLeft,
   Check,
-  Circle,
   CloudOff,
   Film,
   Image as ImageIcon,
@@ -16,7 +15,6 @@ import {
   Redo2,
   Shapes,
   Smile,
-  Square,
   Timer,
   Type,
   Undo2,
@@ -43,6 +41,7 @@ import {
   type LiveImage,
   MAX_ELEMENTS,
   newElementId,
+  SHAPES,
   shapeDefaults,
   textDefaults,
   videoDefaults,
@@ -51,7 +50,9 @@ import { FIELDS, FIXED_TITLE, type FixedKey, LIVE_IMAGES } from "@/lib/design-fi
 import { TEMPLATES } from "@/lib/design-templates";
 import type { GuionItem } from "@/lib/types";
 import { compressImage } from "@/lib/image-client";
+import { ShapeIcon } from "@/components/design/design-view";
 import { EditorCanvas } from "./canvas";
+import { SHAPE_LABEL } from "./inspector";
 import { cloneEls, editorReducer, initEditor, patchEls, removeEls } from "./editor-state";
 import { type ImageChooser, Inspector } from "./inspector";
 import { type Clip, MediaDialog } from "./media-dialog";
@@ -358,15 +359,29 @@ export function SlideEditor({
           </ToolButton>
           {menu === "shape" && (
             <Popover onClose={() => setMenu(null)}>
-              <MenuItem onClick={() => add(shapeDefaults("rect"))}>
-                <Square size={16} aria-hidden /> Rectángulo
-              </MenuItem>
-              <MenuItem onClick={() => add(shapeDefaults("ellipse"))}>
-                <Circle size={16} aria-hidden /> Círculo
-              </MenuItem>
-              <MenuItem onClick={() => add(shapeDefaults("line"))}>
-                <Minus size={16} aria-hidden /> Línea
-              </MenuItem>
+              <div className="grid w-60 grid-cols-5 gap-1 p-1">
+                {SHAPES.map((shape) => (
+                  <button
+                    key={shape}
+                    type="button"
+                    title={SHAPE_LABEL[shape]}
+                    aria-label={SHAPE_LABEL[shape]}
+                    className="grid size-10 place-items-center rounded-sm text-primary transition-colors duration-150 hover:bg-slate"
+                    onClick={() => add(shapeDefaults(shape))}
+                  >
+                    <ShapeIcon shape={shape} size={22} />
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  title="Línea"
+                  aria-label="Línea"
+                  className="grid size-10 place-items-center rounded-sm text-primary transition-colors duration-150 hover:bg-slate"
+                  onClick={() => add(shapeDefaults("line"))}
+                >
+                  <Minus size={22} aria-hidden />
+                </button>
+              </div>
             </Popover>
           )}
         </div>
@@ -621,18 +636,6 @@ function Popover({ children, onClose }: { children: React.ReactNode; onClose: ()
         {children}
       </div>
     </>
-  );
-}
-
-function MenuItem({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      className="flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-[14px] hover:bg-slate"
-      onClick={onClick}
-    >
-      {children}
-    </button>
   );
 }
 

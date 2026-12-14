@@ -30,11 +30,29 @@ export function fillFields(text: string, fields: DesignFields | null | undefined
 }
 
 /** Cómo entra un elemento en la gala. */
-export const ENTRANCES = ["fade", "rise", "drop", "left", "right", "zoom", "pop", "blur", "spin", "wipe"] as const;
+export const ENTRANCES = [
+  "fade",
+  "rise",
+  "drop",
+  "left",
+  "right",
+  "zoom",
+  "pop",
+  "blur",
+  "spin",
+  "wipe",
+  "typewriter",
+  "flip",
+  "bounce",
+  "stamp",
+  "unfold",
+  "swirl",
+  "glitch",
+] as const;
 export type Entrance = (typeof ENTRANCES)[number];
 
 /** Movimiento que no para mientras la diapositiva está en pantalla. */
-export const LOOPS = ["float", "pulse", "swing", "spin", "glow"] as const;
+export const LOOPS = ["float", "pulse", "swing", "spin", "glow", "shake", "bounce", "wobble", "heartbeat", "rainbow", "shimmer"] as const;
 export type LoopEffect = (typeof LOOPS)[number];
 
 export type Animation = {
@@ -47,7 +65,20 @@ export type Animation = {
   dur: number;
 };
 
-export const TRANSITIONS = ["slide", "fade", "zoom", "rise", "blur", "none"] as const;
+export const TRANSITIONS = [
+  "slide",
+  "fade",
+  "zoom",
+  "rise",
+  "blur",
+  "flip",
+  "spin",
+  "through",
+  "curtain",
+  "flash",
+  "glitch",
+  "none",
+] as const;
 export type Transition = (typeof TRANSITIONS)[number];
 
 /** Vídeo o GIF subido a la gala (va a trozos, como las canciones). */
@@ -66,9 +97,23 @@ type Box = {
   locked: boolean;
   /** Entrada animada (sin ella, está desde el principio). */
   anim?: Animation | null;
+  /** Sombra o neón alrededor del elemento. */
+  fx?: ElementFx | null;
   /** Movimiento continuo. */
   loop?: LoopEffect | null;
 };
+
+export const ELEMENT_FX = ["soft", "hard", "neon", "lifted"] as const;
+export type ElementFx = (typeof ELEMENT_FX)[number];
+
+export const IMAGE_FILTERS = ["none", "bw", "sepia", "vivid", "warm", "cold", "dream", "noir"] as const;
+export type ImageFilter = (typeof IMAGE_FILTERS)[number];
+
+export const SHAPES = ["rect", "ellipse", "triangle", "diamond", "star", "burst", "heart", "arrow", "hexagon"] as const;
+export type ShapeKind = (typeof SHAPES)[number];
+
+export const BG_FX = ["none", "stars", "aurora", "spotlights", "confetti", "bokeh", "rays"] as const;
+export type BackgroundFx = (typeof BG_FX)[number];
 
 export type TextElement = Box & {
   t: "text";
@@ -83,6 +128,15 @@ export type TextElement = Box & {
   upper: boolean;
   shadow: boolean;
   glow: boolean;
+  /** Segundo color: el texto lleva un degradado. */
+  color2?: string | null;
+  /** Contorno de las letras, en px (0: sin contorno). */
+  outline?: number;
+  outlineColor?: string;
+  /** Espacio entre letras, en em. */
+  tracking?: number;
+  /** Fondo tipo etiqueta detrás del texto. */
+  label?: string | null;
 };
 
 export type ImageElement = Box & {
@@ -91,11 +145,13 @@ export type ImageElement = Box & {
   fit: "cover" | "contain";
   radius: number;
   frame: "none" | "polaroid" | "border";
+  /** Filtro de color de la foto. */
+  filter?: ImageFilter;
 };
 
 export type ShapeElement = Box & {
   t: "shape";
-  shape: "rect" | "ellipse";
+  shape: ShapeKind;
   /** null: sin relleno. */
   fill: string | null;
   /** Segundo color: degradado de arriba abajo. */
@@ -146,6 +202,8 @@ export type DesignBackground = {
   blur: number;
   /** Brasas de la gala subiendo. */
   embers: boolean;
+  /** Fondo animado encima del color. */
+  fx?: BackgroundFx;
 };
 
 export type DesignDoc = {
@@ -258,7 +316,7 @@ export function textDefaults(kind: "title" | "body"): Omit<TextElement, "id"> {
       };
 }
 
-export function shapeDefaults(kind: "rect" | "ellipse" | "line"): Omit<ShapeElement, "id"> {
+export function shapeDefaults(kind: ShapeKind | "line"): Omit<ShapeElement, "id"> {
   if (kind === "line") {
     return {
       ...BOX,
@@ -279,10 +337,10 @@ export function shapeDefaults(kind: "rect" | "ellipse" | "line"): Omit<ShapeElem
     ...BOX,
     t: "shape",
     shape: kind,
-    x: 600,
-    y: 250,
-    w: 400,
-    h: 400,
+    x: kind === "arrow" ? 500 : 600,
+    y: kind === "arrow" ? 300 : 250,
+    w: kind === "arrow" ? 600 : 400,
+    h: kind === "arrow" ? 300 : 400,
     fill: "#f2a366",
     fill2: null,
     stroke: "#ffffff",
