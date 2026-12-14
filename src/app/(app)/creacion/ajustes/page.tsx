@@ -10,7 +10,7 @@ export default async function SettingsPage() {
   await requireAdmin();
   const settings = await getSettings();
   return (
-    <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
+    <div className="mx-auto max-w-[1440px] px-4 pb-16 sm:px-6 md:px-[72px]">
       <SectionHead title="Ajustes" intro="El nombre de los premios y las fechas de la votación." />
       <div className="max-w-[640px] space-y-12">
         <SettingsPanel

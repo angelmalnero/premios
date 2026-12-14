@@ -61,6 +61,7 @@ type Item =
       revealStyle: RevealStyle;
       presenter: string;
       songId: string | null;
+      tier?: string;
     }
   | {
       type: "slide";
@@ -244,7 +245,7 @@ export function GalaEditor({
       return {
         key: `category-${item.id}`,
         title: item.title,
-        label: "Premio",
+        label: item.tier === "main" ? "Premio principal · siempre al final" : "Premio",
         subtitle:
           item.nomineeCount === 0
             ? "Sin nominados: no sale"
@@ -381,7 +382,7 @@ export function GalaEditor({
         )}
 
         {tab === "fijas" && (
-          <div className="mt-8 space-y-10">
+          <div className="mt-10 space-y-14">
         <section aria-labelledby="fixed-designs">
           <h2 id="fixed-designs" className="text-[24px] leading-none font-extrabold uppercase">
             Diapositivas fijas
@@ -715,7 +716,7 @@ export function GalaEditor({
           <form
             ref={formRef}
             onSubmit={save}
-            className="reveal-down mt-8 scroll-mt-[180px] rounded-md border-2 border-primary bg-surface p-5 sm:p-6"
+            className="reveal-down mt-10 scroll-mt-[180px] rounded-md border-2 border-primary bg-surface p-5 sm:p-8"
           >
             <h2 className="text-[24px] leading-none font-extrabold uppercase">
               {draft.id ? "Editar diapositiva" : "Nueva diapositiva"}
@@ -774,7 +775,7 @@ export function GalaEditor({
             )}
 
             <div className="mt-5 grid gap-5 sm:grid-cols-[1fr_180px]">
-              <div className="space-y-4">
+              <div className="max-w-[760px] space-y-5">
                 <div>
                   <label htmlFor="slide-title" className="label">
                     {draft.kind === "award"

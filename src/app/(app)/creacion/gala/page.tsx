@@ -12,7 +12,7 @@ export default async function GalaPage() {
   await requireAdmin();
   const [editor, quota, settings] = await Promise.all([getGalaEditor(), getAlbumQuota(), getSettings()]);
   return (
-    <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
+    <div className="mx-auto max-w-[1440px] px-4 pb-16 sm:px-6 md:px-[72px]">
       <SectionHead
         title="Gala"
         intro="Prepara el guion de la noche y, cuando llegue la hora, llévala en directo desde aquí o desde el mando."

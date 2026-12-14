@@ -142,7 +142,7 @@ export function MusicLibrary({
   const full = songs.length >= MAX_SONGS;
 
   return (
-    <section className="mt-10 rounded-md bg-surface p-5 sm:p-6" aria-labelledby="music-title">
+    <section className="mt-12 rounded-md bg-surface p-5 sm:p-8" aria-labelledby="music-title">
       <h2 id="music-title" className="flex items-center gap-2 text-[24px] leading-none font-extrabold uppercase">
         <Music size={22} aria-hidden className="text-primary" />
         Música
@@ -435,7 +435,7 @@ export function SoundPanel({ mix, songs }: { mix: SoundMix; songs: EditorSong[] 
   ];
 
   return (
-    <section className="mt-8 rounded-md border-2 border-primary bg-surface-deep p-5 sm:p-6" aria-labelledby="mix-title">
+    <section className="mt-10 rounded-md border-2 border-primary bg-surface-deep p-5 sm:p-8" aria-labelledby="mix-title">
       <h2 id="mix-title" className="flex items-center gap-2 text-[24px] leading-none font-extrabold uppercase">
         <SlidersHorizontal size={22} aria-hidden className="text-primary" />
         Volumen
@@ -443,7 +443,7 @@ export function SoundPanel({ mix, songs }: { mix: SoundMix; songs: EditorSong[] 
       <p className="mt-3 max-w-[62ch] text-[16px] text-fg-mute">
         Cómo suena la pantalla grande. Los cambios se aplican al abrir la presentación.
       </p>
-      <div className="mt-5 space-y-5">
+      <div className="mt-6 max-w-[760px] space-y-6">
         {sliders.map((x) => (
           <div key={x.id}>
             <label htmlFor={x.id} className="flex items-center justify-between text-[16px] font-bold text-fg">

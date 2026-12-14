@@ -59,7 +59,6 @@ import { CapsuleOpenSlide, CapsuleWriteSlide } from "./capsule";
 import { MessageComposer, MessageWall, type WallMessage } from "./message-wall";
 import { QuizSlide } from "./quiz";
 import { CreditsSlide, Envelope, LobbySlide, prefetchCredits, YearSlide } from "./extra-slides";
-import { byTier } from "@/lib/tiers";
 import {
   Backdrop,
   burstFrom,
@@ -1220,17 +1219,20 @@ function CategorySlide({
   reduce: boolean;
 }) {
   const main = c.tier === "main";
+  // Los principales entran con telón: el contenido espera a que se abra.
+  const d = main && !reduce ? 1.1 : 0;
   return (
     <div className={`relative h-full overflow-hidden ${main ? "stage-warm" : ""}`}>
       <Backdrop src={c.background} reduce={reduce} />
       {main && <Embers count={18} reduce={reduce} />}
+      {main && <Spotlight reduce={reduce} />}
       {/* Número del premio, enorme y en contorno */}
       <motion.span
         aria-hidden
         className="pointer-events-none absolute -right-[3vw] -bottom-[10vh] font-serif text-[clamp(220px,52vh,620px)] leading-none text-transparent [-webkit-text-stroke:2px_rgb(99_157_167/0.3)]"
         initial={reduce ? { opacity: 0 } : { opacity: 0, x: 90 }}
         animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 1.6, ease: EASE_OUT }}
+        transition={{ delay: d, duration: 1.6, ease: EASE_OUT }}
       >
         {String(index + 1).padStart(2, "0")}
       </motion.span>
@@ -1241,7 +1243,7 @@ function CategorySlide({
         }`}
       >
         <div>
-          <FadeIn reduce={reduce}>
+          <FadeIn delay={d} reduce={reduce}>
             <Kicker>
               {main ? "Premio principal" : c.tier === "minor" ? "Premio menor" : "Premio"} {index + 1} de {total}
               {c.liveVote ? " · Se vota ahora" : ""}
@@ -1249,23 +1251,23 @@ function CategorySlide({
             {total > 1 && total <= 40 && <AwardProgress index={index} total={total} reduce={reduce} />}
           </FadeIn>
           <h2 className="title-serif mt-[2vmin] text-[clamp(48px,8.5vw,160px)] leading-[0.98]">
-            <MaskedWords text={c.title} delay={0.1} reduce={reduce} />
+            <MaskedWords text={c.title} delay={d + 0.1} reduce={reduce} />
           </h2>
-          <Sweep delay={0.55} reduce={reduce} />
+          <Sweep delay={d + 0.55} reduce={reduce} />
           {c.description && (
-            <FadeIn delay={0.75} reduce={reduce}>
+            <FadeIn delay={d + 0.75} reduce={reduce}>
               <p className="mt-[3vmin] max-w-[44ch] text-[clamp(18px,1.9vw,30px)] leading-snug whitespace-pre-line text-fg">
                 {c.description}
               </p>
             </FadeIn>
           )}
-          <FadeIn delay={1} reduce={reduce}>
+          <FadeIn delay={d + 1} reduce={reduce}>
             <p className="mt-[3vmin] text-[clamp(14px,1.3vw,20px)] font-extrabold tracking-[0.06em] text-fg-mute uppercase">
               {plural(c.nominees.length, "nominado", "nominados")}
             </p>
           </FadeIn>
           {c.presenter && (
-            <FadeIn delay={1.25} reduce={reduce}>
+            <FadeIn delay={d + 1.25} reduce={reduce}>
               <p className="mt-[3vmin] inline-flex flex-wrap items-baseline gap-x-3 rounded-md border-l-4 border-primary bg-surface/80 px-5 py-3">
                 <span className="text-[clamp(13px,1.2vw,18px)] font-extrabold tracking-[0.06em] text-primary uppercase">
                   Entrega el premio
@@ -1282,7 +1284,7 @@ function CategorySlide({
             className="hidden lg:block"
             initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.25, duration: 0.9, ease: EASE_OUT }}
+            transition={{ delay: d + 0.25, duration: 0.9, ease: EASE_OUT }}
           >
             <div className="award-media kenburns mx-auto size-[min(70vh,38vw)] rounded-md shadow-glow">
               <AwardImage src={c.image} name={c.title} eager />
@@ -1290,7 +1292,39 @@ function CategorySlide({
           </motion.div>
         )}
       </div>
+      {main && !reduce && <Curtain />}
     </div>
+  );
+}
+
+/** Telón que se abre: la entrada de los premios principales. */
+function Curtain() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex">
+      {(["left", "right"] as const).map((side) => (
+        <motion.div
+          key={side}
+          className={`curtain h-full w-1/2 ${side === "left" ? "origin-left" : "origin-right"}`}
+          data-side={side}
+          initial={{ scaleX: 1 }}
+          animate={{ scaleX: 0 }}
+          transition={{ delay: 0.35, duration: 1.1, ease: [0.77, 0, 0.175, 1] }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Foco de luz que cae desde arriba sobre el premio. */
+function Spotlight({ reduce }: { reduce: boolean }) {
+  return (
+    <motion.div
+      aria-hidden
+      className="spotlight pointer-events-none absolute inset-0"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ delay: reduce ? 0 : 0.9, duration: 1.4, ease: "easeOut" }}
+    />
   );
 }
 
@@ -2458,8 +2492,8 @@ function AwardSlide({
 
 function FinalSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
   const [boxRef, box] = useElementSize<HTMLDivElement>();
-  // Los premios principales primero, como en la votación.
-  const list = byTier(data.categories);
+  // En el orden de la gala: los principales, que van al final, cierran el palmarés.
+  const list = data.categories;
   const n = list.length;
   const layout = box ? fitCards(n, box.w, box.h, "always", Math.min(380, box.h * 0.6)) : null;
 

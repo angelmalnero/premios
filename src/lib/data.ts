@@ -397,20 +397,23 @@ async function loadGalaSlides() {
     .orderBy(asc(galaSlides.galaPosition), asc(galaSlides.createdAt));
 }
 
-/** Orden de la gala: categorías y diapositivas propias según su posición. */
+/**
+ * Orden de la gala: categorías y diapositivas propias según su posición.
+ * Los premios principales se guardan para el final (el plato fuerte), en
+ * el orden que tengan entre ellos.
+ */
 function galaOrder(
-  cats: { id: string; galaPosition: number; createdAt: Date }[],
+  cats: { id: string; galaPosition: number; createdAt: Date; tier?: string }[],
   slides: { id: string; galaPosition: number; createdAt: Date }[],
 ): ShowItem[] {
-  return [
-    ...cats.map((c) => ({ type: "category" as const, ...c })),
-    ...slides.map((s) => ({ type: "slide" as const, ...s })),
-  ]
-    .sort(
-      (a, b) =>
-        a.galaPosition - b.galaPosition || a.createdAt.getTime() - b.createdAt.getTime(),
-    )
-    .map(({ type, id }) => ({ type, id }));
+  const all = [
+    ...cats.map((c) => ({ type: "category" as const, main: c.tier === "main", ...c })),
+    ...slides.map((s) => ({ type: "slide" as const, main: false, ...s })),
+  ].sort(
+    (a, b) =>
+      a.galaPosition - b.galaPosition || a.createdAt.getTime() - b.createdAt.getTime(),
+  );
+  return [...all.filter((x) => !x.main), ...all.filter((x) => x.main)].map(({ type, id }) => ({ type, id }));
 }
 
 async function tallyVotes(categoryIds?: string[]) {
@@ -750,6 +753,7 @@ async function galaSkeleton(): Promise<{ slides: Slide[]; categoryIds: string[] 
         id: categories.id,
         hideVotes: categories.hideVotes,
         liveVote: categories.liveVote,
+        tier: categories.tier,
         galaPosition: sql<number>`coalesce(${categories.galaPosition}, ${categories.position})`.mapWith(Number),
         createdAt: categories.createdAt,
       })
@@ -1171,6 +1175,7 @@ export async function getGalaEditor() {
         revealStyle: c.revealStyle,
         presenter: c.presenter,
         songId: c.songId,
+        tier: c.tier,
       };
     }
     const x = bySlide.get(item.id)!;

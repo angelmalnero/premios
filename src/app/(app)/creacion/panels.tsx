@@ -364,7 +364,7 @@ export function EditionPanel({ eventName }: { eventName: string }) {
         </Link>{" "}
         y deja la web lista para el año que viene.
       </p>
-      <form onSubmit={submit} className="mt-4 space-y-4">
+      <form onSubmit={submit} className="mt-5 space-y-5">
         <div>
           <label htmlFor="next-edition" className="label">
             Nombre de la próxima edición
@@ -469,7 +469,7 @@ export function SettingsPanel({
 
   return (
     <Panel title="Premios y votación">
-      <form onSubmit={submit} className="mt-4 space-y-4">
+      <form onSubmit={submit} className="mt-5 space-y-5">
         <div>
           <label htmlFor="event-name" className="label">
             Nombre de los premios

@@ -107,7 +107,7 @@ export default async function OverviewPage() {
   const { phases, current, attention } = season(overview, settings, proposals.length);
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
+    <div className="mx-auto max-w-[1440px] px-4 pb-16 sm:px-6 md:px-[72px]">
       <SectionHead
         title={settings.eventName}
         intro={

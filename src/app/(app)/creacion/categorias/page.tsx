@@ -20,7 +20,7 @@ export default async function CategoriesPage() {
   const voters = people.length;
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
+    <div className="mx-auto max-w-[1440px] px-4 pb-16 sm:px-6 md:px-[72px]">
       <SectionHead
         title="Categorías"
         intro="Los premios que se votan. En la votación salen por grupos (principales, otros y menores) y, dentro de cada grupo, en este orden. El orden de la gala se decide aparte, en Gala."

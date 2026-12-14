@@ -11,7 +11,7 @@ export default async function PeoplePage() {
   await requireAdmin();
   const [{ people, votableCount }, settings] = await Promise.all([getAdminOverview(), getSettings()]);
   return (
-    <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
+    <div className="mx-auto max-w-[1440px] px-4 pb-16 sm:px-6 md:px-[72px]">
       <SectionHead
         title="Personas"
         intro={`Quién vota y cómo va cada uno. Caben ${MAX_USERS} personas además de ti; entran con el código de invitación.`}

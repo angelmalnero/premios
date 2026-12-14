@@ -81,10 +81,10 @@ export function SectionHead({
   action?: React.ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5 pt-10 pb-8 md:pt-14 md:pb-10">
+    <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5 pt-10 pb-10 md:pt-16 md:pb-12">
       <div className="max-w-[62ch]">
         <h1 className="title-serif text-[clamp(40px,6vw,64.5px)] leading-[1.05]">{title}</h1>
-        <p className="mt-3 text-[18px] leading-snug text-fg-mute">{intro}</p>
+        <p className="mt-4 text-[18px] leading-relaxed text-fg-mute">{intro}</p>
       </div>
       {action}
     </header>

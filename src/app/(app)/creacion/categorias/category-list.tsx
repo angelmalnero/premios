@@ -66,7 +66,7 @@ export function CategoryList({ rows, voters }: { rows: CategoryRow[]; voters: nu
         orderRef.current = next;
         setOrder(next);
       }}
-      className="space-y-2"
+      className="space-y-3"
       aria-label="Categorías, en el orden de la votación"
     >
       {order.map((c, i) => (

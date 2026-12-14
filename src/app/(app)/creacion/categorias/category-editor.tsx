@@ -232,7 +232,7 @@ export function CategoryEditor({
         </p>
       )}
 
-      <section className="mt-8 grid gap-6 sm:grid-cols-[200px_1fr] lg:grid-cols-[240px_1fr]">
+      <section className="mt-10 grid gap-8 sm:grid-cols-[200px_1fr] lg:grid-cols-[240px_1fr] lg:gap-10">
         <div>
           <span className="label">Miniatura</span>
           <div className="max-w-[240px]">
@@ -246,7 +246,7 @@ export function CategoryEditor({
             La portada de la card en la zona de votación.
           </p>
         </div>
-        <div className="space-y-4">
+        <div className="max-w-[720px] space-y-6">
           <div>
             <label htmlFor="category-title" className="label">
               Título
@@ -308,8 +308,8 @@ export function CategoryEditor({
         <h2 id="en-la-gala" className="text-[32px] leading-none font-extrabold uppercase">
           En la gala
         </h2>
-        <div className="mt-4 grid gap-6 rounded-md bg-surface p-4 sm:p-6 lg:grid-cols-2">
-          <div className="space-y-5">
+        <div className="mt-5 grid gap-8 rounded-md bg-surface p-5 sm:p-8 lg:grid-cols-2 lg:gap-10">
+          <div className="space-y-6">
             <div>
               <label htmlFor="category-presenter" className="label">
                 Entrega el premio
@@ -396,7 +396,7 @@ export function CategoryEditor({
             </label>
           </div>
 
-          <div className="space-y-5">
+          <div className="space-y-6">
             <div>
               <span className="label">Foto de fondo</span>
               <div className="flex items-start gap-4">
@@ -472,12 +472,12 @@ export function CategoryEditor({
           foto es un nominado.
         </p>
 
-        <ol className="mt-4 space-y-3">
+        <ol className="mt-5 space-y-4">
           {nominees.map((n, i) => (
             <li
               key={n.key}
               data-new={n.isNew || undefined}
-              className="nominee-row grid grid-cols-[88px_1fr] gap-4 rounded-md bg-surface p-3 sm:grid-cols-[140px_1fr_auto] sm:p-5"
+              className="nominee-row grid grid-cols-[88px_1fr] gap-4 rounded-md bg-surface p-4 sm:grid-cols-[140px_1fr_auto] sm:gap-6 sm:p-6"
             >
               <div>
                 <ImageInput
@@ -494,7 +494,7 @@ export function CategoryEditor({
                   {n.photoId ? "Del álbum · cambiar" : "Elegir del álbum"}
                 </button>
               </div>
-              <div className="min-w-0 space-y-3">
+              <div className="min-w-0 space-y-4">
                 <div className={n.photoId ? "" : "grid gap-3 sm:grid-cols-2"}>
                   <div>
                     <label htmlFor={`nominee-name-${n.key}`} className="label">
