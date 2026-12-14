@@ -20,13 +20,13 @@ export const TIER_INFO: Record<AwardTier, { name: string; plural: string; hint: 
   },
 };
 
-export function tierRank(tier: string) {
+export function tierRank(tier: string | undefined) {
   const i = AWARD_TIERS.indexOf(tier as AwardTier);
   return i < 0 ? 1 : i;
 }
 
 /** Ordena por grupo sin romper el orden de dentro de cada grupo. */
-export function byTier<T extends { tier: string }>(list: T[]): T[] {
+export function byTier<T extends { tier?: string }>(list: T[]): T[] {
   return list
     .map((item, i) => ({ item, i }))
     .sort((a, b) => tierRank(a.item.tier) - tierRank(b.item.tier) || a.i - b.i)

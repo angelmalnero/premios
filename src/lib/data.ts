@@ -493,6 +493,7 @@ function toShowCategory(
     image: c.thumbnailId ? imageUrl(c.thumbnailId) : null,
     background: lite ? c.backgroundThumb : c.background,
     presenter: c.presenter,
+    tier: c.tier,
     revealStyle: c.revealStyle,
     hideVotes: c.hideVotes,
     liveVote: c.liveVote,

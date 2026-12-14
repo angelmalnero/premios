@@ -59,6 +59,7 @@ import { CapsuleOpenSlide, CapsuleWriteSlide } from "./capsule";
 import { MessageComposer, MessageWall, type WallMessage } from "./message-wall";
 import { QuizSlide } from "./quiz";
 import { CreditsSlide, Envelope, LobbySlide, prefetchCredits, YearSlide } from "./extra-slides";
+import { byTier } from "@/lib/tiers";
 import {
   Backdrop,
   burstFrom,
@@ -1218,9 +1219,11 @@ function CategorySlide({
   total: number;
   reduce: boolean;
 }) {
+  const main = c.tier === "main";
   return (
-    <div className="relative h-full overflow-hidden">
+    <div className={`relative h-full overflow-hidden ${main ? "stage-warm" : ""}`}>
       <Backdrop src={c.background} reduce={reduce} />
+      {main && <Embers count={18} reduce={reduce} />}
       {/* Número del premio, enorme y en contorno */}
       <motion.span
         aria-hidden
@@ -1240,9 +1243,10 @@ function CategorySlide({
         <div>
           <FadeIn reduce={reduce}>
             <Kicker>
-              Premio {index + 1} de {total}
+              {main ? "Premio principal" : c.tier === "minor" ? "Premio menor" : "Premio"} {index + 1} de {total}
               {c.liveVote ? " · Se vota ahora" : ""}
             </Kicker>
+            {total > 1 && total <= 40 && <AwardProgress index={index} total={total} reduce={reduce} />}
           </FadeIn>
           <h2 className="title-serif mt-[2vmin] text-[clamp(48px,8.5vw,160px)] leading-[0.98]">
             <MaskedWords text={c.title} delay={0.1} reduce={reduce} />
@@ -1287,6 +1291,29 @@ function CategorySlide({
         )}
       </div>
     </div>
+  );
+}
+
+/** Marcador de por dónde va la gala: un tramo por premio. */
+function AwardProgress({ index, total, reduce }: { index: number; total: number; reduce: boolean }) {
+  return (
+    <ol aria-hidden className="mt-[1.6vmin] flex max-w-[min(560px,80vw)] gap-[0.5vmin]">
+      {Array.from({ length: total }, (_, i) => (
+        <li
+          key={i}
+          className={`h-[0.7vmin] min-h-1 flex-1 overflow-hidden rounded-full ${i < index ? "bg-primary/60" : "bg-fg/15"}`}
+        >
+          {i === index && (
+            <motion.span
+              className="block h-full origin-left rounded-full bg-primary shadow-glow-primary"
+              initial={reduce ? { opacity: 0 } : { scaleX: 0 }}
+              animate={{ opacity: 1, scaleX: 1 }}
+              transition={{ delay: 0.3, duration: 0.8, ease: EASE_OUT }}
+            />
+          )}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -2084,6 +2111,7 @@ function ResultsSlide({
   const ranked = [...c.nominees].sort((a, b) => b.votes - a.votes);
   const max = Math.max(1, ranked[0]?.votes ?? 0);
   const top = ranked[0]?.votes ?? 0;
+  const winnerCount = top > 0 ? ranked.filter((x) => x.votes === top).length : 0;
   const [boxRef, box] = useElementSize<HTMLDivElement>();
 
   // Con muchos nominados, dos columnas; la altura de fila se ajusta a la pantalla.
@@ -2104,6 +2132,11 @@ function ResultsSlide({
         </h2>
         <p className="mt-2 text-[clamp(16px,1.5vw,24px)] text-fg-mute">
           {plural(c.totalVotes, "voto", "votos")} en total
+          {top > 0 && (
+            <>
+              {" "}· {winnerCount > 1 ? "empate en cabeza" : `gana ${ranked[0].name}`}
+            </>
+          )}
         </p>
       </FadeIn>
 
@@ -2131,14 +2164,14 @@ function ResultsSlide({
                   key={nominee.id}
                   className="grid items-center gap-[0.7em]"
                   style={{
-                    gridTemplateColumns: `${Math.round(rowH * 0.9)}px minmax(0, ${cols === 2 ? 8 : 11}em) minmax(0, 1fr) 2.6em`,
+                    gridTemplateColumns: `${Math.round(rowH * 0.9)}px minmax(0, ${cols === 2 ? 8 : 11}em) minmax(0, 1fr) 4.6em`,
                   }}
                   initial={reduce ? { opacity: 0 } : { opacity: 0, x: -16 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.15 + i * 0.06, duration: 0.45, ease: EASE_OUT }}
                 >
                   <span
-                    className="award-media block rounded-sm"
+                    className={`award-media block rounded-sm ${winner ? "ring-2 ring-primary" : ""}`}
                     style={{ width: Math.round(rowH * 0.9), height: Math.round(rowH * 0.9) }}
                   >
                     <AwardImage src={nominee.image} name={nominee.name} eager />
@@ -2163,13 +2196,18 @@ function ResultsSlide({
                       transition={{ delay: 0.3 + i * 0.06, duration: 1.1, ease: EASE_OUT }}
                     />
                   </span>
-                  <span
-                    className={`text-right font-serif leading-none ${
-                      winner ? "text-primary" : "text-fg"
-                    }`}
-                    style={{ fontSize: rowH * 0.62 }}
-                  >
-                    <CountUp to={nominee.votes} delay={0.3 + i * 0.06} duration={1.1} reduce={reduce} />
+                  <span className="flex items-baseline justify-end gap-[0.3em] leading-none">
+                    <span
+                      className={`font-serif tabular ${winner ? "text-primary" : "text-fg"}`}
+                      style={{ fontSize: rowH * 0.62 }}
+                    >
+                      <CountUp to={nominee.votes} delay={0.3 + i * 0.06} duration={1.1} reduce={reduce} />
+                    </span>
+                    {c.totalVotes > 0 && (
+                      <span className="font-bold text-fg-mute tabular" style={{ fontSize: rowH * 0.26 }}>
+                        {Math.round((nominee.votes / c.totalVotes) * 100)}%
+                      </span>
+                    )}
                   </span>
                 </motion.li>
               );
@@ -2420,7 +2458,9 @@ function AwardSlide({
 
 function FinalSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
   const [boxRef, box] = useElementSize<HTMLDivElement>();
-  const n = data.categories.length;
+  // Los premios principales primero, como en la votación.
+  const list = byTier(data.categories);
+  const n = list.length;
   const layout = box ? fitCards(n, box.w, box.h, "always", Math.min(380, box.h * 0.6)) : null;
 
   return (
@@ -2450,12 +2490,12 @@ function FinalSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
               rowGap: layout.gapY,
             }}
           >
-            {data.categories.map((c, i) => {
+            {list.map((c, i) => {
               const winners = winnersOf(c);
               return (
                 <motion.li
                   key={c.id}
-                  className="award-card"
+                  className={`award-card ${c.tier === "main" ? "palmares-main" : ""}`}
                   data-state={winners.length ? "picked" : "closed"}
                   style={{ width: layout.size }}
                   initial={reduce ? { opacity: 0 } : { opacity: 0, y: 30, scale: 0.94 }}
@@ -2474,7 +2514,7 @@ function FinalSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
                       className="award-bar"
                       style={{ minHeight: layout.barH, fontSize: layout.barFont }}
                     >
-                      {winners.length ? "Ganador" : "Desierto"}
+                      {winners.length ? (c.tier === "main" ? "Premio principal" : "Ganador") : "Desierto"}
                     </div>
                   </div>
                   <p
@@ -2543,14 +2583,20 @@ function PorraSlide({
             {top.map((e, i) => (
               <motion.li
                 key={e.name}
-                className="grid grid-cols-[2.2em_minmax(0,1fr)_auto] items-center gap-4 rounded-md bg-surface/80 px-5 py-[1.4vmin] text-[clamp(16px,1.6vw,26px)]"
+                className={`grid grid-cols-[2.2em_minmax(0,1fr)_auto] items-center gap-4 rounded-md px-5 py-[1.4vmin] text-[clamp(16px,1.6vw,26px)] ${
+                  best > 0 && e.points === best
+                    ? "bg-primary text-on-primary shadow-glow-primary"
+                    : i < 3
+                      ? "bg-surface-deep/90 ring-1 ring-primary/40"
+                      : "bg-surface/80"
+                }`}
                 initial={reduce ? { opacity: 0 } : { opacity: 0, x: 24 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 1 + i * 0.08, duration: 0.5, ease: EASE_OUT }}
               >
-                <span className="font-serif text-primary tabular">{i + 1}</span>
+                <span className={`font-serif tabular ${best > 0 && e.points === best ? "" : "text-primary"}`}>{i + 1}</span>
                 <span className="truncate font-extrabold uppercase">{e.name}</span>
-                <span className="font-serif text-[1.3em] leading-none text-fg tabular">{e.points}</span>
+                <span className="font-serif text-[1.3em] leading-none tabular">{e.points}</span>
               </motion.li>
             ))}
           </ol>
@@ -2608,6 +2654,27 @@ function OutroSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
               Gracias por votar en {data.eventName}.
             </p>
           </FadeIn>
+          {data.categories.length > 0 && (
+            <div className="mt-[4vmin] flex flex-wrap justify-center gap-x-[6vmin] gap-y-4">
+              {[
+                { value: data.categories.length, label: data.categories.length === 1 ? "Premio" : "Premios" },
+                { value: data.voterCount, label: data.voterCount === 1 ? "Votante" : "Votantes" },
+                {
+                  value: data.categories.reduce((sum, c) => sum + c.totalVotes, 0),
+                  label: "Votos",
+                },
+              ].map((x, i) => (
+                <FadeIn key={x.label} delay={1.5 + i * 0.15} reduce={reduce}>
+                  <p className="font-serif text-[clamp(36px,4.6vw,84px)] leading-none text-primary tabular">
+                    <CountUp to={x.value} delay={1.55 + i * 0.15} reduce={reduce} />
+                  </p>
+                  <p className="mt-1.5 text-[clamp(13px,1.2vw,19px)] font-extrabold tracking-[0.06em] text-fg uppercase">
+                    {x.label}
+                  </p>
+                </FadeIn>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

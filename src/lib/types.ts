@@ -66,6 +66,8 @@ export type ShowCategory = {
   background: string | null;
   /** Quién entrega el premio. */
   presenter: string;
+  /** Premio principal, otro o menor. */
+  tier?: "main" | "other" | "minor";
   revealStyle: RevealStyle;
   hideVotes: boolean;
   /** Se vota en directo en mitad de la gala. */
