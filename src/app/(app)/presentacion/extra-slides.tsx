@@ -2,6 +2,7 @@
 
 // Diapositivas que no dependen de una categoría: la sala de espera, el
 // sobre del destape, «El año en un minuto» y los créditos finales.
+import { AnimeBanner, Aura, SpeedLines } from "./anime-fx";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BrandMark } from "@/components/brand-mark";
@@ -503,7 +504,15 @@ export function CreditsSlide({
   const right = data.photos.filter((_, i) => i % 2 === 1);
 
   return (
-    <div className="relative h-full overflow-hidden bg-bg">
+    <div className="relative h-full overflow-hidden bg-[radial-gradient(ellipse_at_50%_110%,#2a1406,#05080a_60%)]">
+      {/* Fondo de energía: líneas de velocidad suaves, aura abajo y chispas. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 opacity-40">
+        <SpeedLines still={reduce} />
+      </div>
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[45%] opacity-70">
+        <Aura tone="gold" still={reduce} />
+      </div>
+      <Embers count={30} reduce={reduce} />
       {!reduce && left.length > 0 && (
         <>
           <PhotoColumn photos={left} side="left" />
@@ -521,15 +530,16 @@ export function CreditsSlide({
           >
             <div className="py-[8vh]">
               <BrandMark size={64} tone="primary" />
-              <h2 className="title-serif mt-[3vmin] text-[clamp(48px,7vw,130px)] leading-[0.98]">
-                {data.eventName}
-              </h2>
+              <h2 className="anime-title mt-[3vmin] text-[clamp(52px,7.6vw,140px)]">{data.eventName}</h2>
+              <p className="mt-[3vmin] text-[clamp(14px,1.5vw,24px)]">
+                <AnimeBanner tone="blue">Fin de la saga</AnimeBanner>
+              </p>
             </div>
             {blocks.map((b, i) => (
               <section key={i} className="py-[5vh]">
                 {b.role && (
-                  <p className="text-[clamp(14px,1.4vw,22px)] font-extrabold tracking-[0.08em] text-primary uppercase">
-                    {b.role}
+                  <p className="text-[clamp(14px,1.4vw,22px)]">
+                    <AnimeBanner tone={i % 2 ? "blue" : "gold"}>{b.role}</AnimeBanner>
                   </p>
                 )}
                 {(b.kind === "sponsors" || b.kind === "joke" || (b.kind === "lines" && b.lines.some(isPair))) && (
@@ -553,17 +563,33 @@ export function CreditsSlide({
                     {b.rows.map((w, i) => (
                       <li key={i} className={`flex items-center gap-[4vmin] ${i % 2 ? "flex-row-reverse text-right" : ""}`}>
                         {w.image && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={w.image}
-                            alt=""
-                            decoding="async"
-                            className="aspect-[4/5] w-[min(18vw,26vh)] shrink-0 rounded-md object-cover shadow-float"
-                          />
+                          <motion.div
+                            className="anime-frame shrink-0"
+                            initial={reduce ? false : { opacity: 0, scale: 1.6, rotate: i % 2 ? 8 : -8 }}
+                            whileInView={{ opacity: 1, scale: 1, rotate: i % 2 ? 2 : -2 }}
+                            viewport={{ once: true, amount: 0.5 }}
+                            transition={{ duration: 0.35, ease: [0.2, 0, 0, 1.25] }}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={w.image}
+                              alt=""
+                              decoding="async"
+                              className="block aspect-[4/5] w-[min(18vw,26vh)] rounded-md object-cover"
+                            />
+                          </motion.div>
                         )}
                         <div className="min-w-0">
-                          <p className="text-[clamp(14px,1.3vw,20px)] font-bold text-fg-mute">{w.title}</p>
-                          <p className="title-serif mt-[0.5vmin] text-[clamp(36px,4.4vw,80px)] leading-[1] text-fg">{w.name}</p>
+                          <p className="text-[clamp(14px,1.3vw,20px)] font-extrabold tracking-[0.1em] text-[#9fd3dc] uppercase">{w.title}</p>
+                          <motion.p
+                            className={`anime-title mt-[1vmin] text-[clamp(38px,4.8vw,90px)] ${i % 2 ? "anime-title-blue" : ""}`}
+                            initial={reduce ? false : { opacity: 0, scale: 2 }}
+                            whileInView={{ opacity: 1, scale: 1 }}
+                            viewport={{ once: true, amount: 0.6 }}
+                            transition={{ duration: 0.3, delay: 0.1, ease: [0.2, 0, 0, 1.25] }}
+                          >
+                            {w.name}
+                          </motion.p>
                           {w.quote && (
                             <p className="mt-[1.5vmin] font-serif text-[clamp(18px,1.8vw,30px)] leading-snug text-fg-mute italic">
                               «{w.quote}»
@@ -590,7 +616,7 @@ export function CreditsSlide({
               </section>
             ))}
             <div className="py-[10vh]">
-              <p className="title-serif text-[clamp(48px,7vw,130px)] leading-[0.98]">{data.credits.thanks}</p>
+              <p className="anime-title text-[clamp(52px,7.6vw,140px)]">{data.credits.thanks}</p>
               {data.credits.thanksSub && (
                 <p className="mt-[2vmin] text-[clamp(18px,1.8vw,28px)] text-fg-mute">{data.credits.thanksSub}</p>
               )}

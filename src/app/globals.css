@@ -1776,3 +1776,296 @@ dialog::backdrop {
     animation: none;
   }
 }
+
+/* ───── Anime: tráiler y créditos con energía de manga de lucha ───── */
+
+/* Título de anime: letra gruesa, inclinada, relleno dorado y contorno oscuro. */
+.anime-title {
+  display: inline-block;
+  font-family: var(--font-sans);
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+  line-height: 0.92;
+  transform: skewX(-6deg);
+  background-image: linear-gradient(180deg, #fffbe8 0%, #ffd66b 38%, #f2a366 62%, #c9541f 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0.045em #1b0d05;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 0.04em 0 #1b0d05) drop-shadow(0 0 0.35em rgb(255 170 60 / 0.55));
+}
+.anime-title-blue {
+  background-image: linear-gradient(180deg, #ffffff 0%, #c9f3ff 40%, #6cc6ff 70%, #2a6fd6 100%);
+  filter: drop-shadow(0 0.04em 0 #061226) drop-shadow(0 0 0.35em rgb(108 198 255 / 0.6));
+  -webkit-text-stroke-color: #061226;
+}
+
+/* Rótulo inclinado de presentación. */
+.anime-banner {
+  display: inline-block;
+  padding: 0.3em 1em;
+  transform: skewX(-14deg);
+  font-family: var(--font-sans);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  box-shadow: 0.25em 0.25em 0 #1b0d05;
+}
+.anime-banner > span {
+  display: inline-block;
+  transform: skewX(14deg);
+}
+.anime-banner-gold {
+  background: linear-gradient(90deg, #f2a366, #ffd66b);
+  color: #1b0d05;
+}
+.anime-banner-blue {
+  background: linear-gradient(90deg, #2a6fd6, #6cc6ff);
+  color: #ffffff;
+}
+
+/* Líneas de velocidad desde el centro. */
+.anime-speed {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgb(255 255 255 / 0.5) 0deg 0.6deg,
+    transparent 0.6deg 4deg,
+    rgb(255 255 255 / 0.25) 4deg 4.4deg,
+    transparent 4.4deg 9deg
+  );
+  -webkit-mask-image: radial-gradient(circle, transparent 22%, #000 62%);
+  mask-image: radial-gradient(circle, transparent 22%, #000 62%);
+  opacity: 0.35;
+  animation: anime-speed 0.24s steps(2) infinite;
+}
+.anime-speed-strong {
+  opacity: 0.7;
+  -webkit-mask-image: radial-gradient(circle, transparent 14%, #000 48%);
+  mask-image: radial-gradient(circle, transparent 14%, #000 48%);
+}
+@keyframes anime-speed {
+  from { transform: rotate(0deg) scale(1); }
+  to { transform: rotate(3deg) scale(1.04); }
+}
+
+/* Aura: tres lenguas de luz que suben y laten a destiempo. */
+.anime-aura {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.anime-aura > span {
+  position: absolute;
+  left: 50%;
+  bottom: -30%;
+  width: 70%;
+  height: 120%;
+  margin-left: -35%;
+  border-radius: 50% 50% 40% 40% / 70% 70% 30% 30%;
+  filter: blur(40px);
+  mix-blend-mode: screen;
+  transform-origin: 50% 100%;
+  animation: anime-aura 0.9s ease-in-out infinite alternate;
+}
+.anime-aura > span:nth-child(2) {
+  width: 50%;
+  margin-left: -25%;
+  animation-duration: 0.7s;
+  animation-delay: -0.3s;
+}
+.anime-aura > span:nth-child(3) {
+  width: 30%;
+  margin-left: -15%;
+  height: 100%;
+  animation-duration: 0.55s;
+  animation-delay: -0.15s;
+}
+.anime-aura-gold > span {
+  background: radial-gradient(ellipse at 50% 100%, rgb(255 214 107 / 0.75), rgb(242 163 102 / 0.4) 45%, transparent 70%);
+}
+.anime-aura-gold > span:nth-child(3) {
+  background: radial-gradient(ellipse at 50% 100%, rgb(255 251 232 / 0.85), transparent 65%);
+}
+.anime-aura-blue > span {
+  background: radial-gradient(ellipse at 50% 100%, rgb(108 198 255 / 0.7), rgb(42 111 214 / 0.4) 45%, transparent 70%);
+}
+.anime-aura-blue > span:nth-child(3) {
+  background: radial-gradient(ellipse at 50% 100%, rgb(230 250 255 / 0.85), transparent 65%);
+}
+@keyframes anime-aura {
+  from { transform: scale(0.92, 0.9) translateY(4%); opacity: 0.75; }
+  to { transform: scale(1.06, 1.08) translateY(-3%); opacity: 1; }
+}
+
+/* Onda de choque. */
+.anime-shock {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+.anime-shock > span {
+  grid-area: 1 / 1;
+  width: 20vmin;
+  height: 20vmin;
+  border-radius: 50%;
+  border: 1.2vmin solid rgb(255 236 180 / 0.9);
+  box-shadow: 0 0 4vmin rgb(255 200 90 / 0.8), inset 0 0 3vmin rgb(255 200 90 / 0.6);
+  opacity: 0;
+  animation: anime-shock 0.9s var(--ease-out) var(--shock-delay, 0s) forwards;
+}
+.anime-shock > span:nth-child(2) {
+  border-color: rgb(108 198 255 / 0.8);
+  box-shadow: 0 0 4vmin rgb(108 198 255 / 0.7);
+  animation-delay: calc(var(--shock-delay, 0s) + 0.12s);
+}
+@keyframes anime-shock {
+  0% { opacity: 1; transform: scale(0.2); border-width: 2vmin; }
+  100% { opacity: 0; transform: scale(9); border-width: 0.2vmin; }
+}
+
+/* Destello de impacto. */
+.anime-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, #ffffff, rgb(255 236 180 / 0.9) 40%, rgb(255 200 90 / 0) 75%);
+  opacity: 0;
+  animation: anime-flash 0.45s ease-out both;
+}
+@keyframes anime-flash {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Sacudida de pantalla al golpe. */
+.anime-shake {
+  animation: anime-shake 0.45s linear both;
+}
+@keyframes anime-shake {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-1.2vmin, 0.8vmin); }
+  30% { transform: translate(1.1vmin, -0.9vmin); }
+  45% { transform: translate(-0.8vmin, -0.5vmin); }
+  60% { transform: translate(0.6vmin, 0.6vmin); }
+  75% { transform: translate(-0.3vmin, 0.2vmin); }
+}
+
+/* Entrada «de golpe» del texto. */
+.anime-slam {
+  animation: anime-slam 0.38s cubic-bezier(0.2, 0, 0, 1.25) both;
+}
+@keyframes anime-slam {
+  from { opacity: 0; transform: scale(2.4); filter: blur(8px); }
+  to { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+/* Nivel de poder. */
+.anime-power {
+  display: inline-grid;
+  justify-items: start;
+  gap: 0.6vmin;
+  padding: 1.4vmin 2.2vmin;
+  border: 0.4vmin solid #6cc6ff;
+  background: linear-gradient(90deg, rgb(6 18 38 / 0.85), rgb(6 18 38 / 0.55));
+  box-shadow: 0 0 3vmin rgb(108 198 255 / 0.45), inset 0 0 2vmin rgb(108 198 255 / 0.25);
+  transform: skewX(-8deg);
+  font-family: var(--font-sans);
+  text-transform: uppercase;
+}
+.anime-power-label {
+  font-size: clamp(12px, 1.3vw, 20px);
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  color: #9fd3dc;
+}
+.anime-power-value {
+  font-size: clamp(32px, 4.6vw, 80px);
+  font-weight: 800;
+  line-height: 1;
+  color: #e6faff;
+  text-shadow: 0 0 1.4vmin rgb(108 198 255 / 0.9);
+}
+.anime-power-bar {
+  display: block;
+  width: min(36vw, 520px);
+  height: 1vmin;
+  min-height: 6px;
+  background: rgb(108 198 255 / 0.2);
+  overflow: hidden;
+}
+.anime-power-bar > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #2a6fd6, #c9f3ff);
+  transform-origin: 0 50%;
+}
+
+/* Bocadillo de cómic para las frases. */
+.anime-bubble {
+  position: relative;
+  padding: 3vmin 4vmin;
+  border: 0.6vmin solid #1b0d05;
+  border-radius: 48% 52% 46% 54% / 56% 48% 52% 44%;
+  background: #fffbe8;
+  color: #1b0d05;
+  box-shadow: 1.2vmin 1.2vmin 0 #1b0d05;
+}
+.anime-bubble::after {
+  content: "";
+  position: absolute;
+  left: 18%;
+  bottom: -5vmin;
+  width: 6vmin;
+  height: 6vmin;
+  background: #fffbe8;
+  border-right: 0.6vmin solid #1b0d05;
+  border-bottom: 0.6vmin solid #1b0d05;
+  transform: skewX(30deg) rotate(30deg);
+}
+
+/* Marco de energía para las fotos de los ganadores. */
+.anime-frame {
+  position: relative;
+  border-radius: var(--radius-md);
+  padding: 0.6vmin;
+  background: conic-gradient(from var(--anime-angle, 0deg), #ffd66b, #f2a366, #6cc6ff, #ffd66b);
+  box-shadow: 0 0 4vmin rgb(255 200 90 / 0.5);
+  animation: anime-frame 3s linear infinite;
+}
+@property --anime-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes anime-frame {
+  to { --anime-angle: 360deg; }
+}
+
+.anime-still,
+.anime-still * {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anime-speed,
+  .anime-aura > span,
+  .anime-shock > span,
+  .anime-shake,
+  .anime-slam,
+  .anime-frame {
+    animation: none;
+  }
+  .anime-shock,
+  .anime-flash {
+    display: none;
+  }
+}

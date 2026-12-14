@@ -6,7 +6,8 @@ import { type Beat, detectBeat } from "@/lib/beat";
 import { galaCategories } from "@/lib/gala";
 import { loadSong, songPosition } from "@/lib/music";
 import type { ShowData, ShowSlide } from "@/lib/types";
-import { EASE_OUT, Embers, Kicker, MaskedWords, rand } from "./stage";
+import { AnimeBanner, Aura, ImpactFlash, PowerLevel, Shockwave, SpeedLines } from "./anime-fx";
+import { EASE_OUT, Embers, Kicker, rand } from "./stage";
 
 /** Un plano del tráiler; `beats` es cuánto dura, en golpes de la canción. */
 type Shot =
@@ -106,6 +107,7 @@ function buildShots(slide: ShowSlide, data: ShowData): Shot[] {
     for (const q of quotes) shots.push({ kind: "quote", text: q, beats: 4 });
   }
   shots.push({ kind: "text", text: "Pero solo uno se lo lleva.", beats: 4 });
+  shots.push({ kind: "text", text: "¡Que empiece el combate!", beats: 3 });
   shots.push(...photoShots(photos.slice(8, 28), true, seed + 4));
   for (const c of categories.slice(0, 8)) shots.push({ kind: "category", title: c.title, beats: 1 });
   shots.push({ kind: "black", beats: 2 }, { kind: "text", text: "Esta noche…", beats: 6 }, { kind: "title", beats: 9999 });
@@ -215,7 +217,12 @@ export function TrailerSlide({
             }
           />
         )}
-        {shot.kind === "photo" && shot.fast && !reduce && <div aria-hidden className="trailer-flash absolute inset-0" />}
+        {shot.kind === "photo" && shot.fast && !reduce && (
+          <>
+            <div aria-hidden className="trailer-flash absolute inset-0" />
+            {pos % 3 === 0 && <SpeedLines />}
+          </>
+        )}
 
         {shot.kind === "framed" && (
           <>
@@ -285,38 +292,79 @@ export function TrailerSlide({
         )}
 
         {shot.kind === "text" && (
-          <TrailerText reduce={reduce}>
-            <p className="title-serif text-[clamp(44px,7vw,130px)] leading-[1.02] text-fg">{shot.text}</p>
-          </TrailerText>
+          <div className={`absolute inset-0 ${!reduce && pos > 1 ? "anime-shake" : ""} bg-[radial-gradient(circle_at_50%_50%,#1a1208,#000_70%)]`}>
+            {!reduce && <SpeedLines strong={pos > 1} />}
+            {!reduce && pos > 1 && <ImpactFlash />}
+            <TrailerText reduce={reduce} slam>
+              <p className="anime-title max-w-[16ch] text-[clamp(44px,7.4vw,140px)]">{shot.text}</p>
+            </TrailerText>
+          </div>
         )}
         {shot.kind === "name" && (
-          <TrailerText reduce={reduce}>
-            <Kicker>Nominado</Kicker>
-            <p className="title-serif mt-[1.5vmin] text-[clamp(56px,10vw,190px)] leading-[0.95] text-fg">{shot.name}</p>
-          </TrailerText>
+          <>
+            {!reduce && <SpeedLines strong />}
+            <Aura tone={pos % 2 ? "blue" : "gold"} still={reduce} />
+            {!reduce && <Shockwave />}
+            <div className={`absolute inset-0 flex flex-col items-start justify-center gap-[2.5vmin] p-[9vmin] ${reduce ? "" : "anime-shake"}`}>
+              <motion.div
+                initial={reduce ? { opacity: 0 } : { opacity: 0, x: "-30vw" }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.3, ease: EASE_OUT }}
+                className="text-[clamp(14px,1.6vw,26px)]"
+              >
+                <AnimeBanner tone={pos % 2 ? "blue" : "gold"}>Aspirante al título</AnimeBanner>
+              </motion.div>
+              <p className={`anime-title text-[clamp(60px,11vw,210px)] ${pos % 2 ? "anime-title-blue" : ""} ${reduce ? "" : "anime-slam"}`}>
+                {shot.name}
+              </p>
+              <PowerLevel name={shot.name} seconds={Math.max(0.6, Number(seconds) * 0.7)} reduce={reduce} />
+            </div>
+          </>
         )}
         {shot.kind === "quote" && (
-          <TrailerText reduce={reduce}>
-            <p className="max-w-[24ch] font-serif text-[clamp(34px,5vw,84px)] leading-[1.1] text-fg italic">«{shot.text}»</p>
-          </TrailerText>
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,#20303a,#04070a_70%)]">
+            {!reduce && <SpeedLines />}
+            <TrailerText reduce={reduce}>
+              <div className="anime-bubble max-w-[30ch] -rotate-2">
+                <p className="font-sans text-[clamp(28px,4vw,68px)] leading-[1.1] font-extrabold uppercase">{shot.text}</p>
+              </div>
+            </TrailerText>
+          </div>
         )}
         {shot.kind === "category" && (
-          <TrailerText reduce={reduce}>
-            <Kicker>Esta noche se decide</Kicker>
-            <p className="mt-[1.5vmin] text-[clamp(40px,6.5vw,120px)] leading-[0.98] font-extrabold text-fg uppercase">
-              {shot.title}
-            </p>
-          </TrailerText>
+          <div className={`absolute inset-0 ${pos % 2 ? "bg-[#140a04]" : "bg-[#04101c]"}`}>
+            {!reduce && <SpeedLines strong />}
+            {!reduce && <ImpactFlash />}
+            <TrailerText reduce={reduce} slam>
+              <p className="text-[clamp(14px,1.5vw,24px)]">
+                <AnimeBanner tone={pos % 2 ? "gold" : "blue"}>Esta noche se decide</AnimeBanner>
+              </p>
+              <p className={`anime-title mt-[2.5vmin] max-w-[18ch] text-[clamp(44px,7.4vw,140px)] ${pos % 2 ? "" : "anime-title-blue"}`}>
+                {shot.title}
+              </p>
+            </TrailerText>
+          </div>
         )}
         {shot.kind === "title" && (
-          <div className="stage-warm absolute inset-0 grid place-items-center p-[6vmin] text-center">
-            <Embers count={40} reduce={reduce} />
-            {!reduce && <div aria-hidden className="trailer-flash absolute inset-0" />}
+          <div className={`absolute inset-0 grid place-items-center bg-[radial-gradient(circle_at_50%_60%,#3a1a06,#000_72%)] p-[6vmin] text-center ${reduce ? "" : "anime-shake"}`}>
+            {!reduce && <SpeedLines strong />}
+            <Aura tone="gold" still={reduce} />
+            <Embers count={50} reduce={reduce} />
+            {!reduce && <Shockwave delay={0.15} />}
+            {!reduce && <ImpactFlash />}
             <div className="relative">
               <Kicker>Esta noche</Kicker>
-              <h2 className="title-serif mt-[2vmin] text-[clamp(64px,12vw,230px)] leading-[0.92] text-fg">
-                <MaskedWords text={data.eventName} delay={0.2} reduce={reduce} />
+              <h2 className={`anime-title mt-[2vmin] text-[clamp(64px,12vw,230px)] ${reduce ? "" : "anime-slam"}`}>
+                {data.eventName}
               </h2>
+              <motion.p
+                className="mt-[3vmin] text-[clamp(16px,1.8vw,30px)]"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: reduce ? 0 : 1.2, duration: 0.5, ease: EASE_OUT }}
+              >
+                <AnimeBanner tone="blue">Solo puede quedar uno</AnimeBanner>
+              </motion.p>
             </div>
           </div>
         )}
@@ -328,13 +376,13 @@ export function TrailerSlide({
   );
 }
 
-function TrailerText({ children, reduce }: { children: React.ReactNode; reduce: boolean }) {
+function TrailerText({ children, reduce, slam = false }: { children: React.ReactNode; reduce: boolean; slam?: boolean }) {
   return (
     <div className="absolute inset-0 grid place-items-center p-[8vmin] text-center">
       <motion.div
-        initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 1.12 }}
+        initial={reduce ? { opacity: 0 } : slam ? { opacity: 0, scale: 2.2 } : { opacity: 0, scale: 1.12 }}
         animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.5, ease: EASE_OUT }}
+        transition={slam && !reduce ? { duration: 0.3, ease: [0.2, 0, 0, 1.25] } : { duration: 0.5, ease: EASE_OUT }}
       >
         {children}
       </motion.div>
