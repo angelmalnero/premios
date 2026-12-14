@@ -2,7 +2,7 @@ import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { logout } from "@/app/actions/auth";
 import { BrandMark, Wordmark } from "@/components/brand-mark";
-import { MobileMenu, NavLinks } from "@/components/nav-links";
+import { BottomNav, NavLinks } from "@/components/nav-links";
 import { requireUser } from "@/lib/auth";
 import { galaMode, getSettings } from "@/lib/data";
 
@@ -39,7 +39,7 @@ export default async function AppLayout({
           <NavLinks {...nav} className="hidden lg:flex" />
 
           <div className="ml-auto flex items-center gap-2">
-            <span className="hidden items-center gap-2 text-[16px] font-bold text-fg uppercase lg:inline-flex">
+            <span className="inline-flex max-w-[45vw] items-center gap-2 truncate text-[14px] font-bold text-fg uppercase lg:max-w-none lg:text-[16px]">
               {user.displayName}
               {isAdmin && <span className="chip min-h-6 px-2 text-[11px]">Admin</span>}
             </span>
@@ -53,7 +53,6 @@ export default async function AppLayout({
                 <LogOut size={22} aria-hidden />
               </button>
             </form>
-            <MobileMenu {...nav} userName={user.displayName} />
           </div>
         </div>
       </header>
@@ -62,7 +61,7 @@ export default async function AppLayout({
         {children}
       </main>
 
-      <footer className="mt-20 bg-surface">
+      <footer className="mt-20 bg-surface pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
         <div className="mx-auto flex max-w-[1440px] flex-col gap-10 px-6 py-16 md:flex-row md:items-end md:justify-between md:px-[100px] md:py-24">
           <div>
             <Wordmark name={settings.eventName} />
@@ -83,6 +82,8 @@ export default async function AppLayout({
           </p>
         </div>
       </footer>
+
+      <BottomNav {...nav} />
     </>
   );
 }

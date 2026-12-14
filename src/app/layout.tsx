@@ -24,6 +24,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: "#0a1011",
   colorScheme: "dark",
+  // Para que la barra de abajo respete la zona del gesto de inicio del iPhone.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -36,6 +38,8 @@ export default function RootLayout({
         <Toaster
           theme="dark"
           position="bottom-center"
+          // En el móvil, por encima de la barra de secciones.
+          mobileOffset={{ bottom: "calc(76px + env(safe-area-inset-bottom))" }}
           toastOptions={{
             style: {
               fontFamily: "var(--font-sans)",

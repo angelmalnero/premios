@@ -353,7 +353,7 @@ export function AlbumView({
           </div>
 
           {showFilters && (
-            <div id="album-filters" className="mt-3 grid gap-4 rounded-md bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3 sm:p-5">
+            <div id="album-filters" className="reveal-down mt-3 grid gap-4 rounded-md bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3 sm:p-5">
               <div>
                 <label htmlFor="f-person" className="label">
                   Quién sale

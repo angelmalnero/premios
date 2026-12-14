@@ -574,7 +574,7 @@ export function GalaEditor({
           <form
             ref={formRef}
             onSubmit={save}
-            className="mt-8 scroll-mt-[180px] rounded-md border-2 border-primary bg-surface p-5 sm:p-6"
+            className="reveal-down mt-8 scroll-mt-[180px] rounded-md border-2 border-primary bg-surface p-5 sm:p-6"
           >
             <h2 className="text-[24px] leading-none font-extrabold uppercase">
               {draft.id ? "Editar diapositiva" : "Nueva diapositiva"}

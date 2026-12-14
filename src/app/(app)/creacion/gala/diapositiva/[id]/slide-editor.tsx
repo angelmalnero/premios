@@ -8,6 +8,7 @@ import {
   CloudOff,
   Film,
   Image as ImageIcon,
+  Keyboard,
   LayoutTemplate,
   LoaderCircle,
   Minus,
@@ -84,7 +85,7 @@ export function SlideEditor({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [menu, setMenu] = useState<"shape" | "emoji" | "template" | null>(null);
+  const [menu, setMenu] = useState<"shape" | "emoji" | "template" | "keys" | null>(null);
   const [mediaOpen, setMediaOpen] = useState(false);
   const [templates] = useState(() => TEMPLATES.map((t) => ({ id: t.id, name: t.name, doc: t.build("") })));
   const [preview, setPreview] = useState(false);
@@ -340,6 +341,7 @@ export function SlideEditor({
           />
         )}
         <div className="mx-2 h-6 w-px bg-slate" />
+        <span className="hidden pr-1 text-[11px] font-extrabold tracking-[0.08em] text-fg-mute uppercase xl:inline">Añadir</span>
 
         <ToolButton label="Título" onClick={() => add(textDefaults("title"))}>
           <Type size={18} strokeWidth={2.75} aria-hidden />
@@ -425,12 +427,29 @@ export function SlideEditor({
         </div>
 
         <div className="mx-2 h-6 w-px bg-slate" />
-        <ToolButton label="Deshacer (Ctrl+Z)" onClick={() => dispatch({ type: "undo" })} disabled={!state.past.length}>
+        <ToolButton label="Deshacer" shortcut="Ctrl+Z" onClick={() => dispatch({ type: "undo" })} disabled={!state.past.length}>
           <Undo2 size={17} aria-hidden />
         </ToolButton>
-        <ToolButton label="Rehacer (Ctrl+Y)" onClick={() => dispatch({ type: "redo" })} disabled={!state.future.length}>
+        <ToolButton label="Rehacer" shortcut="Ctrl+Y" onClick={() => dispatch({ type: "redo" })} disabled={!state.future.length}>
           <Redo2 size={17} aria-hidden />
         </ToolButton>
+        <div className="relative">
+          <ToolButton label="Atajos" onClick={() => setMenu(menu === "keys" ? null : "keys")} active={menu === "keys"}>
+            <Keyboard size={17} aria-hidden />
+          </ToolButton>
+          {menu === "keys" && (
+            <Popover onClose={() => setMenu(null)}>
+              <dl className="grid w-[300px] grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 p-2 text-[13px]">
+                {SHORTCUTS.map(([keys, what]) => (
+                  <div key={keys} className="contents">
+                    <dt className="text-right font-bold whitespace-nowrap text-fg">{keys}</dt>
+                    <dd className="text-fg-mute">{what}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Popover>
+          )}
+        </div>
 
         <div className="ml-auto flex items-center gap-3 text-[13px]">
           <span aria-live="polite">{status}</span>
@@ -460,12 +479,36 @@ export function SlideEditor({
           title={title}
           onNavigate={(href) => router.push(href)}
         />
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main className="relative flex min-w-0 flex-1 flex-col">
           <DesignFieldsProvider value={fields}>
             <EditorCanvas doc={doc} sel={sel} dispatch={dispatch} editing={editing} onEdit={setEditing} />
           </DesignFieldsProvider>
+          {doc.els.length === 0 && (
+            <div className="pointer-events-none absolute inset-0 grid place-items-center p-6">
+              <div className="editor-empty pointer-events-auto w-[min(440px,100%)] rounded-md bg-surface/95 p-6 text-center shadow-float backdrop-blur-[20px]">
+                <p className="text-[18px] font-extrabold text-fg uppercase">Diapositiva en blanco</p>
+                <p className="mt-2 text-[14px] text-fg-mute">
+                  Empieza por un título o una foto, o parte de una plantilla y cámbiala a tu gusto.
+                </p>
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => add(textDefaults("title"))}>
+                    <Type size={16} strokeWidth={2.75} aria-hidden />
+                    Título
+                  </button>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={addImage}>
+                    <ImageIcon size={16} aria-hidden />
+                    Foto
+                  </button>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setMenu("template")}>
+                    <LayoutTemplate size={16} aria-hidden />
+                    Plantillas
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
           <p className="shrink-0 bg-[#05090a] px-4 pb-2 text-center text-[12px] text-fg-mute">
-            Doble clic en un texto para escribir. Mayúsculas: elegir varios o mantener proporción. Alt: sin imanes.
+            Doble clic en un texto para escribir. Más atajos en el botón «Atajos» de arriba.
           </p>
         </main>
         <aside className="w-[300px] shrink-0 border-l border-slate bg-surface">
@@ -509,14 +552,31 @@ export function SlideEditor({
 
 /* ───── Barra de herramientas ───── */
 
+const SHORTCUTS: [string, string][] = [
+  ["Doble clic", "Escribir en un texto"],
+  ["Intro", "Escribir en el texto elegido"],
+  ["Mayús + clic", "Elegir varios"],
+  ["Mayús al estirar", "Mantener la proporción"],
+  ["Alt al mover", "Sin imanes"],
+  ["Flechas", "Mover 1 px (con Mayús, 10)"],
+  ["Ctrl+Z / Ctrl+Y", "Deshacer / rehacer"],
+  ["Ctrl+D", "Duplicar"],
+  ["Ctrl+C / X / V", "Copiar, cortar y pegar"],
+  ["Ctrl+A", "Elegirlo todo"],
+  ["Supr", "Borrar"],
+  ["Esc", "Soltar lo elegido"],
+];
+
 function ToolButton({
   label,
+  shortcut,
   onClick,
   children,
   disabled = false,
   active = false,
 }: {
   label: string;
+  shortcut?: string;
   onClick: () => void;
   children: React.ReactNode;
   disabled?: boolean;
@@ -525,25 +585,39 @@ function ToolButton({
   return (
     <button
       type="button"
-      title={label}
+      title={shortcut ? `${label} (${shortcut})` : label}
       onClick={onClick}
       disabled={disabled}
       aria-expanded={active || undefined}
-      className={`flex h-10 flex-col items-center justify-center gap-0.5 rounded-sm px-2 text-[10px] leading-none font-bold disabled:opacity-35 ${
+      className={`flex h-11 min-w-11 flex-col items-center justify-center gap-1 rounded-sm px-2 text-[11px] leading-none font-bold transition-colors duration-150 disabled:opacity-35 ${
         active ? "bg-slate text-fg" : "text-fg-mute hover:bg-slate hover:text-fg"
       }`}
     >
       {children}
-      <span>{label.replace(/ \(.*\)$/, "")}</span>
+      <span>{label}</span>
     </button>
   );
 }
 
 function Popover({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Esc cierra el menú; el foco entra en él para seguir con el teclado.
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>("button, a, [tabindex]")?.focus({ preventScroll: true });
+  }, []);
   return (
     <>
       <div className="fixed inset-0 z-10" onClick={onClose} aria-hidden />
-      <div className="absolute top-full left-0 z-20 mt-1 min-w-40 rounded-md border border-slate bg-surface p-1 shadow-[0_12px_40px_rgb(0_0_0/0.5)]">
+      <div
+        ref={ref}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            onClose();
+          }
+        }}
+        className="editor-popover absolute top-full left-0 z-20 mt-1 max-h-[70vh] min-w-40 overflow-y-auto overscroll-contain rounded-md border border-slate bg-surface p-1 shadow-[0_12px_40px_rgb(0_0_0/0.5)]"
+      >
         {children}
       </div>
     </>
@@ -613,7 +687,7 @@ function GuionRail({
   }
 
   return (
-    <nav aria-label="Guion de la gala" className="w-[190px] shrink-0 overflow-y-auto border-r border-slate bg-surface p-2">
+    <nav aria-label="Guion de la gala" className="w-[190px] shrink-0 overflow-y-auto overscroll-contain border-r border-slate bg-surface p-2">
       <p className="mb-2 px-1 text-[12px] leading-snug text-fg-mute">
         Arrastra para cambiar el orden. {pending && <LoaderCircle size={12} className="inline animate-spin" aria-label="Guardando orden" />}
       </p>

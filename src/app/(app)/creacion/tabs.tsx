@@ -3,6 +3,7 @@
 import { Radio } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 
 export const SECTIONS = [
   { href: "/creacion", label: "Resumen" },
@@ -19,12 +20,20 @@ export const SECTIONS = [
  */
 export function CreationTabs({ proposals, live }: { proposals: number; live: boolean }) {
   const pathname = usePathname();
+  const navRef = useRef<HTMLElement>(null);
+  // En el móvil las pestañas no caben: la activa se pone a la vista.
+  useEffect(() => {
+    navRef.current
+      ?.querySelector<HTMLElement>('[aria-current="page"]')
+      ?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [pathname]);
   if (!SECTIONS.some((s) => s.href === pathname)) return null;
   return (
     <div className="sticky top-[72px] z-30 bg-primary text-on-primary md:top-[88px]">
       <nav
+        ref={navRef}
         aria-label="Secciones de Creación"
-        className="no-scrollbar mx-auto flex max-w-[1440px] gap-1 overflow-x-auto px-2 sm:px-4 md:px-[60px]"
+        className="tabs-fade no-scrollbar mx-auto flex max-w-[1440px] gap-1 overflow-x-auto overscroll-x-contain px-2 sm:px-4 md:px-[60px]"
       >
         {SECTIONS.map((s) => {
           const active = pathname === s.href;
@@ -33,7 +42,7 @@ export function CreationTabs({ proposals, live }: { proposals: number; live: boo
               key={s.href}
               href={s.href}
               aria-current={active ? "page" : undefined}
-              className={`relative flex min-h-[52px] shrink-0 items-center gap-2 px-3 text-[15px] font-extrabold whitespace-nowrap uppercase md:min-h-[60px] md:text-[17px] ${
+              className={`relative flex min-h-[52px] shrink-0 items-center gap-2 px-3 text-[15px] font-extrabold whitespace-nowrap uppercase transition-opacity duration-150 [-webkit-tap-highlight-color:transparent] md:min-h-[60px] md:text-[17px] ${
                 active ? "" : "opacity-75 hover:opacity-100"
               }`}
             >

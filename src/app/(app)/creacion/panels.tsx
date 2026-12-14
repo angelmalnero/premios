@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  ArrowDown,
-  ArrowUp,
   BellRing,
   Check,
   Copy,
@@ -20,7 +18,6 @@ import {
   closeEdition,
   deleteCategory,
   deleteUser,
-  moveCategory,
   regenerateInviteCode,
   resetUserPassword,
   setGalaMode,
@@ -71,24 +68,13 @@ function Panel({
 export function CategoryRowActions({
   id,
   title,
-  isFirst,
-  isLast,
   hasVotes,
 }: {
   id: string;
   title: string;
-  isFirst: boolean;
-  isLast: boolean;
   hasVotes: boolean;
 }) {
   const [pending, startTransition] = useTransition();
-
-  function move(direction: -1 | 1) {
-    startTransition(async () => {
-      const result = await moveCategory(id, direction);
-      if (!result.ok) toast.error(result.error);
-    });
-  }
 
   function remove() {
     const warning = hasVotes
@@ -104,26 +90,6 @@ export function CategoryRowActions({
 
   return (
     <div className="flex shrink-0 items-center gap-1.5">
-      <button
-        type="button"
-        className="btn btn-outline btn-icon hidden sm:inline-flex"
-        onClick={() => move(-1)}
-        disabled={pending || isFirst}
-        aria-label={`Subir «${title}»`}
-        title="Subir"
-      >
-        <ArrowUp size={18} aria-hidden />
-      </button>
-      <button
-        type="button"
-        className="btn btn-outline btn-icon hidden sm:inline-flex"
-        onClick={() => move(1)}
-        disabled={pending || isLast}
-        aria-label={`Bajar «${title}»`}
-        title="Bajar"
-      >
-        <ArrowDown size={18} aria-hidden />
-      </button>
       <Link
         href={`/creacion/categorias/${id}`}
         className="btn btn-outline btn-icon"

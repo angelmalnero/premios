@@ -1,6 +1,6 @@
 "use server";
 
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser, hashPassword } from "@/lib/auth";
@@ -281,29 +281,24 @@ export async function deleteCategory(categoryId: string): Promise<ActionResult> 
   return { ok: true };
 }
 
-export async function moveCategory(
-  categoryId: string,
-  direction: -1 | 1,
-): Promise<ActionResult> {
+/** Nuevo orden de todas las categorías (al arrastrar en Creación → Categorías). */
+export async function reorderCategories(ids: string[]): Promise<ActionResult> {
   if (!(await isAdmin())) return NOT_ADMIN;
-
+  const parsed = z.array(z.uuid()).max(400).safeParse(ids);
+  if (!parsed.success) return { ok: false, error: "Ese orden no es válido." };
   const db = await getDb();
-  await db.transaction(async (tx) => {
-    const ordered = await tx
-      .select({ id: categories.id })
-      .from(categories)
-      .orderBy(asc(categories.position), asc(categories.createdAt));
-    const ids = ordered.map((c) => c.id);
-    const from = ids.indexOf(categoryId);
-    const to = from + direction;
-    if (from === -1 || to < 0 || to >= ids.length) return;
-    [ids[from], ids[to]] = [ids[to], ids[from]];
-    for (const [position, id] of ids.entries()) {
+  const stale = await db.transaction(async (tx) => {
+    const current = await tx.select({ id: categories.id }).from(categories);
+    const wanted = new Set(parsed.data);
+    // Si alguien ha creado o borrado una categoría mientras tanto, no se toca nada.
+    if (wanted.size !== current.length || current.some((c) => !wanted.has(c.id))) return true;
+    for (const [position, id] of parsed.data.entries()) {
       await tx.update(categories).set({ position }).where(eq(categories.id, id));
     }
+    return false;
   });
-
   refreshAll();
+  if (stale) return { ok: false, error: "Las categorías han cambiado mientras tanto. Vuelve a intentarlo." };
   return { ok: true };
 }
 

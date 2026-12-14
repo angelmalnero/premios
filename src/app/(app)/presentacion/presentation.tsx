@@ -5,6 +5,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  ListVideo,
   LoaderCircle,
   Maximize,
   Minimize,
@@ -246,6 +247,11 @@ export function Presentation({
   const leaving = useRef(false);
 
   const [idle, setIdle] = useState(false);
+  // Índice para saltar a cualquier diapositiva (quien presenta).
+  const [showIndex, setShowIndex] = useState(false);
+  // Deslizar con el dedo: dónde empezó y si el toque fue un deslizamiento (entonces no cuenta como clic).
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [floating, setFloating] = useState<Floating[]>([]);
   const idleTimer = useRef<number | undefined>(undefined);
@@ -333,6 +339,16 @@ export function Presentation({
     if (mode === "control") void push(next);
   }
 
+  /** Salta a una diapositiva del índice. */
+  function jump(i: number) {
+    const target = slides[i];
+    setShowIndex(false);
+    if (!target || mode === "follow") return;
+    const next = { key: target.key, step: 0 };
+    applyPosition(next);
+    if (mode === "control") void push(next);
+  }
+
   function addMessage(name: string, text: string, id: string) {
     // Repartidos a distintas alturas para que no se pisen.
     const y = 10 + ((reactionSeq.current * 37 + text.length * 13) % 60);
@@ -368,7 +384,7 @@ export function Presentation({
   }
 
   function addFloating(emoji: string, id: string) {
-    const item = { id, emoji, x: 8 + Math.random() * 84, drift: (Math.random() - 0.5) * 80 };
+    const item = { id, emoji, ...floatSpot() };
     setFloating((list) => [...list.slice(-30), item]);
     window.setTimeout(() => setFloating((list) => list.filter((f) => f.id !== id)), 3400);
   }
@@ -486,6 +502,10 @@ export function Presentation({
       go(-1);
     } else if (event.key === "f" || event.key === "F") {
       toggleFullscreen();
+    } else if ((event.key === "g" || event.key === "G") && mode !== "follow") {
+      setShowIndex((v) => !v);
+    } else if (event.key === "Escape") {
+      setShowIndex(false);
     }
   });
 
@@ -571,7 +591,26 @@ export function Presentation({
           unlockAudio();
           music.resume();
         }
+        if (swiped.current) {
+          swiped.current = false;
+          return;
+        }
         go(1);
+      }}
+      onPointerDown={(e) => {
+        swipe.current = e.pointerType === "touch" ? { x: e.clientX, y: e.clientY } : null;
+      }}
+      onPointerUp={(e) => {
+        const start = swipe.current;
+        swipe.current = null;
+        if (!start || mode === "follow") return;
+        const dx = e.clientX - start.x;
+        const dy = e.clientY - start.y;
+        // Deslizar de lado: a la izquierda avanza, a la derecha vuelve.
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          swiped.current = true;
+          go(dx < 0 ? 1 : -1);
+        }
       }}
       onMouseMove={wake}
       role="region"
@@ -638,6 +677,55 @@ export function Presentation({
           </motion.span>
         ))}
       </div>
+
+      {showIndex && mode !== "follow" && (
+        <div
+          className="absolute inset-0 z-[48] bg-black/40"
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowIndex(false);
+          }}
+        >
+          <nav
+            id="gala-index"
+            aria-label="Índice de la gala"
+            className="gala-index absolute top-0 right-0 bottom-0 flex w-[min(400px,92vw)] flex-col bg-surface/95 shadow-float backdrop-blur-[30px]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-slate px-5 py-4">
+              <p className="text-[18px] font-extrabold text-fg uppercase">Ir a…</p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon"
+                onClick={() => setShowIndex(false)}
+                aria-label="Cerrar el índice"
+              >
+                <X size={20} aria-hidden />
+              </button>
+            </div>
+            <ol className="flex-1 overflow-y-auto overscroll-contain p-2">
+              {slides.map((s, i) => (
+                <li key={s.key}>
+                  <button
+                    type="button"
+                    ref={i === index ? (el) => el?.scrollIntoView({ block: "center" }) : undefined}
+                    className={`flex w-full items-baseline gap-3 rounded-sm px-3 py-2.5 text-left transition-colors duration-150 ${
+                      i === index ? "bg-primary text-on-primary" : "text-fg hover:bg-slate"
+                    }`}
+                    aria-current={i === index ? "step" : undefined}
+                    onClick={() => jump(i)}
+                  >
+                    <span className={`w-7 shrink-0 text-right font-serif text-[18px] tabular ${i === index ? "" : "text-primary"}`}>
+                      {i + 1}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{labels.get(s.key)}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        </div>
+      )}
 
       {/* Progreso */}
       <div className="absolute inset-x-0 bottom-0 z-40 h-1 bg-slate">
@@ -722,9 +810,17 @@ export function Presentation({
               >
                 <ChevronLeft size={20} aria-hidden />
               </button>
-              <span className="tabular min-w-16 text-center text-[14px] font-bold">
+              <button
+                type="button"
+                className="btn btn-ghost min-w-16 px-2 text-[14px] tabular"
+                onClick={() => setShowIndex(!showIndex)}
+                aria-expanded={showIndex}
+                aria-controls="gala-index"
+                title="Ir a otra diapositiva (G)"
+              >
+                <ListVideo size={16} aria-hidden />
                 {index + 1} / {slides.length}
-              </span>
+              </button>
               <button
                 type="button"
                 className="btn btn-outline btn-icon"
@@ -767,6 +863,11 @@ export function Presentation({
       </div>
     </div>
   );
+}
+
+/** Dónde sale y hacia dónde se tuerce una reacción que sube por la pantalla. */
+function floatSpot() {
+  return { x: 8 + Math.random() * 84, drift: (Math.random() - 0.5) * 80 };
 }
 
 /** Diapositiva diseñada en el editor, a pantalla completa. */

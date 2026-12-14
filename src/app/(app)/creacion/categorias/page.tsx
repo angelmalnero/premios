@@ -1,12 +1,11 @@
 import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AwardImage } from "@/components/award-image";
 import { requireAdmin } from "@/lib/auth";
 import { getAdminOverview, getPendingProposals, getSettings } from "@/lib/data";
-import { plural } from "@/lib/format";
 import { imageUrl } from "@/lib/types";
-import { CategoryRowActions, ProposalsPanel } from "../panels";
+import { ProposalsPanel } from "../panels";
+import { CategoryList } from "./category-list";
 import { SectionHead } from "../tabs";
 
 export const metadata: Metadata = { title: "Categorías · Creación" };
@@ -47,56 +46,24 @@ export default async function CategoriesPage() {
               </Link>
             </div>
           ) : (
-            <ol className="panel divide-y divide-slate px-4 sm:px-6">
-              {categories.map((c, i) => (
-                <li key={c.id} className="flex items-center gap-4 py-5">
-                  <span className="award-media relative block size-16 shrink-0 overflow-hidden rounded-sm sm:size-20">
-                    <AwardImage src={c.thumbnailId ? imageUrl(c.thumbnailId) : null} name={c.title} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <Link
-                      href={`/creacion/categorias/${c.id}`}
-                      className="block truncate text-[20px] leading-tight font-extrabold text-fg uppercase hover:text-primary"
-                    >
-                      {c.title}
-                    </Link>
-                    <p className="mt-1 text-[15px] text-fg-mute">
-                      {c.nomineeCount === 0 ? (
-                        <span className="font-bold text-error">Sin nominados: no sale en la votación.</span>
-                      ) : (
-                        <>
-                          {plural(c.nomineeCount, "nominado", "nominados")}.{" "}
-                          {c.liveVote ? "Se vota en directo en la gala." : `Han votado ${c.voteCount} de ${voters}.`}
-                        </>
-                      )}
-                    </p>
-                    {(c.liveVote || c.hideVotes || c.revealStyle !== "eliminate") && (
-                      <p className="mt-1.5 flex flex-wrap gap-1.5">
-                        {c.liveVote && <span className="chip bg-primary text-on-primary">En directo</span>}
-                        {c.hideVotes && <span className="chip bg-surface-deep text-fg">Votos ocultos</span>}
-                        {c.revealStyle === "direct" && <span className="chip bg-surface-deep text-fg">Ganador directo</span>}
-                        {c.revealStyle === "podium" && <span className="chip bg-surface-deep text-fg">Podio</span>}
-                      </p>
-                    )}
-                    {!c.liveVote && c.nomineeCount > 0 && (
-                      <div className="mt-2.5 h-1.5 max-w-[260px] overflow-hidden rounded-full bg-slate">
-                        <div
-                          className="h-full origin-left rounded-full bg-primary"
-                          style={{ transform: `scaleX(${voters ? c.voteCount / voters : 0})` }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                  <CategoryRowActions
-                    id={c.id}
-                    title={c.title}
-                    isFirst={i === 0}
-                    isLast={i === categories.length - 1}
-                    hasVotes={c.voteCount > 0}
-                  />
-                </li>
-              ))}
-            </ol>
+            <>
+              <p className="mb-3 text-[15px] text-fg-mute">
+                Arrastra desde el asa para cambiar el orden de la votación.
+              </p>
+              <CategoryList
+                voters={voters}
+                rows={categories.map((c) => ({
+                  id: c.id,
+                  title: c.title,
+                  thumb: c.thumbnailId ? imageUrl(c.thumbnailId) : null,
+                  nomineeCount: c.nomineeCount,
+                  voteCount: c.voteCount,
+                  liveVote: c.liveVote,
+                  hideVotes: c.hideVotes,
+                  revealStyle: c.revealStyle,
+                }))}
+              />
+            </>
           )}
         </section>
 

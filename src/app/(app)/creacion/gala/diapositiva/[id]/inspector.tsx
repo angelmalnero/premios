@@ -68,7 +68,7 @@ export function Inspector(props: Props) {
   const { doc, sel } = props;
   const picked = doc.els.filter((el) => sel.includes(el.id));
   return (
-    <div className="flex h-full flex-col overflow-y-auto">
+    <div className="flex h-full flex-col overflow-y-auto overscroll-contain">
       {picked.length === 0 && <SlidePanel {...props} />}
       {picked.length === 1 && <ElementPanel {...props} el={picked[0]} />}
       {picked.length > 1 && <MultiPanel {...props} count={picked.length} />}
@@ -210,7 +210,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
           <button
             key={c}
             type="button"
-            className={`size-5 rounded-full border ${value.toLowerCase() === c ? "border-2 border-white" : "border-white/20"}`}
+            className={`size-6 rounded-full border transition-transform duration-150 hover:scale-110 ${value.toLowerCase() === c ? "border-2 border-white" : "border-white/20"}`}
             style={{ background: c }}
             onClick={() => onChange(c)}
             aria-label={c}
@@ -244,7 +244,7 @@ function Segmented<T extends string | number>({
             title={o.title}
             aria-label={o.title}
             aria-pressed={value === o.value}
-            className={`grid h-8 min-w-8 place-items-center px-2 text-[12px] font-bold ${
+            className={`grid h-9 min-w-9 place-items-center px-2 text-[12px] font-bold transition-colors duration-150 ${
               value === o.value ? "bg-primary text-on-primary" : "text-fg hover:bg-slate"
             }`}
             onClick={() => onChange(o.value)}
@@ -274,7 +274,7 @@ function IconButton({
       title={label}
       aria-label={label}
       onClick={onClick}
-      className={`grid size-8 place-items-center rounded-sm border border-slate hover:bg-slate ${danger ? "text-error" : "text-fg"}`}
+      className={`grid size-9 place-items-center rounded-sm border border-slate transition-colors duration-150 hover:bg-slate ${danger ? "text-error" : "text-fg"}`}
     >
       {children}
     </button>
