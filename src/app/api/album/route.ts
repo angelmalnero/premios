@@ -12,7 +12,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/data";
 import { getDb, schema } from "@/lib/db";
 
-const { albumFolders, galaPresence, images, photos } = schema;
+const { albumFolders, galaPresence, images, photoPeople, photos, users } = schema;
 
 const ALLOWED = new Set(["image/webp", "image/jpeg"]);
 const MAX_FULL = 1024 * 1024;
@@ -35,7 +35,7 @@ export async function GET() {
   if (!user) return fail("Tu sesión ha caducado. Vuelve a entrar.", 401);
 
   const db = await getDb();
-  const [rows, folders] = await Promise.all([
+  const [rows, folders, tags] = await Promise.all([
     db
       .select({
         id: photos.id,
@@ -50,9 +50,26 @@ export async function GET() {
       .select({ id: albumFolders.id, name: albumFolders.name })
       .from(albumFolders)
       .orderBy(asc(albumFolders.name)),
+    // Quién sale en cada foto, para buscar las de un nominado.
+    db
+      .select({ photoId: photoPeople.photoId, userId: photoPeople.userId, name: users.displayName })
+      .from(photoPeople)
+      .innerJoin(users, eq(users.id, photoPeople.userId)),
   ]);
+  const tagged = new Map<string, string[]>();
+  const people = new Map<string, { id: string; name: string; count: number }>();
+  for (const t of tags) {
+    tagged.set(t.photoId, [...(tagged.get(t.photoId) ?? []), t.userId]);
+    const person = people.get(t.userId) ?? { id: t.userId, name: t.name, count: 0 };
+    person.count += 1;
+    people.set(t.userId, person);
+  }
   return Response.json(
-    { photos: rows, folders },
+    {
+      photos: rows.map((r) => ({ ...r, people: tagged.get(r.id) ?? [] })),
+      folders,
+      people: [...people.values()].sort((a, b) => a.name.localeCompare(b.name, "es")),
+    },
     { headers: { "Cache-Control": "private, no-store" } },
   );
 }

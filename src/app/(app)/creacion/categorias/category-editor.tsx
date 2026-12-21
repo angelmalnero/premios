@@ -615,6 +615,7 @@ export function CategoryEditor({
               ? nominees.map((n) => n.photoId).filter((id): id is string => Boolean(id))
               : []
           }
+          person={picker.kind === "nominee" ? (nominees.find((n) => n.key === picker.key)?.userId ?? null) : null}
           onPick={pickPhotos}
           onClose={() => setPicker(null)}
         />

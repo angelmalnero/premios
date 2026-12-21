@@ -7,8 +7,10 @@ import { imageUrl } from "@/lib/types";
 export type PickedPhoto = { id: string; thumbId: string };
 
 type Listing = {
-  photos: { id: string; thumbId: string; folderId: string | null; loves: number }[];
+  photos: { id: string; thumbId: string; folderId: string | null; loves: number; people: string[] }[];
   folders: { id: string; name: string }[];
+  /** Quién sale en alguna foto, con cuántas. */
+  people: { id: string; name: string; count: number }[];
 };
 
 /**
@@ -19,6 +21,7 @@ export function AlbumPicker({
   title,
   multiple = false,
   exclude = [],
+  person = null,
   onPick,
   onClose,
 }: {
@@ -26,6 +29,8 @@ export function AlbumPicker({
   multiple?: boolean;
   /** Fotos que ya están elegidas y no se pueden repetir. */
   exclude?: string[];
+  /** Persona con la que empezar filtrado (la del nominado, si está enlazado). */
+  person?: string | null;
   onPick: (photos: PickedPhoto[]) => void;
   onClose: () => void;
 }) {
@@ -33,6 +38,7 @@ export function AlbumPicker({
   const [listing, setListing] = useState<Listing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [folder, setFolder] = useState<string>("all");
+  const [who, setWho] = useState<string | null>(person);
   const [chosen, setChosen] = useState<PickedPhoto[]>([]);
 
   useEffect(() => {
@@ -54,15 +60,19 @@ export function AlbumPicker({
   }, []);
 
   const taken = new Set(exclude);
+  const people = listing?.people ?? [];
+  // Si la persona elegida no sale en ninguna foto, se ven todas.
+  const whoId = who && people.some((p) => p.id === who) ? who : null;
   const loved = (listing?.photos ?? [])
     .filter((p) => p.loves > 0 && !taken.has(p.id))
     .sort((a, b) => b.loves - a.loves);
   const visible =
     folder === "loved"
-      ? loved
+      ? loved.filter((p) => !whoId || p.people.includes(whoId))
       : (listing?.photos ?? []).filter(
           (p) =>
             !taken.has(p.id) &&
+            (!whoId || p.people.includes(whoId)) &&
             (folder === "all" || (folder === "none" ? p.folderId === null : p.folderId === folder)),
         );
   const topFive = loved.slice(0, 5);
@@ -136,6 +146,43 @@ export function AlbumPicker({
           </div>
         )}
 
+        {people.length > 0 && (
+          <div className="mt-3 px-5 sm:px-6">
+            <p id="album-picker-who" className="text-[14px] font-bold text-fg-mute">
+              Salen
+            </p>
+            <div
+              role="group"
+              aria-labelledby="album-picker-who"
+              className="no-scrollbar -mx-5 mt-2 flex gap-2 overflow-x-auto overscroll-x-contain px-5 pb-1 sm:-mx-6 sm:flex-wrap sm:px-6"
+            >
+              <button
+                type="button"
+                aria-pressed={!whoId}
+                onClick={() => setWho(null)}
+                className={`chip shrink-0 cursor-pointer ${!whoId ? "bg-primary text-on-primary" : "bg-surface-deep text-fg hover:text-primary"}`}
+              >
+                Todos
+              </button>
+              {people.map((p) => {
+                const on = whoId === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setWho(on ? null : p.id)}
+                    className={`chip shrink-0 cursor-pointer gap-1.5 ${on ? "bg-primary text-on-primary" : "bg-surface-deep text-fg hover:text-primary"}`}
+                  >
+                    {p.name}
+                    <span className={`tabular ${on ? "" : "text-fg-mute"}`}>{p.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
           {error ? (
             <p role="alert" className="font-bold text-error">
@@ -150,7 +197,9 @@ export function AlbumPicker({
             <p className="text-fg-mute">
               {listing.photos.length === 0
                 ? "El álbum está vacío. Sube fotos en la página Álbum."
-                : "No hay fotos aquí."}
+                : whoId
+                  ? "No sale en ninguna foto de aquí. Prueba con «Todas las fotos» o con «Todos»."
+                  : "No hay fotos aquí."}
             </p>
           ) : (
             <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
