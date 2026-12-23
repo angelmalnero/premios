@@ -10,6 +10,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { CharacterLook, CharacterVoice } from "../characters";
 import type { DesignDoc } from "../design";
 import type { QuizSpec } from "../types";
 import type { CreditsConfig } from "../credits";
@@ -320,3 +321,29 @@ export const photoPeople = pgTable(
   },
   (t) => [primaryKey({ columns: [t.photoId, t.userId] })],
 );
+
+/** Personajes que presentan la gala: aspecto y voz. */
+export const galaCharacters = pgTable("gala_characters", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  look: jsonb("look").$type<CharacterLook>().notNull(),
+  voice: jsonb("voice").$type<CharacterVoice>().notNull(),
+  createdAt: createdAt(),
+});
+
+/** Lo que dice cada personaje en cada diapositiva (gala_key, como en el directo). */
+export const galaLines = pgTable("gala_lines", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  characterId: uuid("character_id").notNull(),
+  galaKey: text("gala_key").notNull(),
+  moment: integer("moment").$type<0 | 1>().notNull().default(0),
+  position: integer("position").notNull().default(0),
+  text: text("text").notNull(),
+  size: text("size", { enum: ["corner", "big"] }).notNull().default("corner"),
+});
+
+/** El personaje de cada premio (gala_key "cat:id" o "slide:id"). */
+export const galaMascots = pgTable("gala_mascots", {
+  galaKey: text("gala_key").primaryKey(),
+  characterId: uuid("character_id").notNull(),
+});

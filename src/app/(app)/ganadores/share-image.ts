@@ -20,6 +20,8 @@ export type ShareCard = {
   image: string | null;
   /** Texto de la barra bajo la foto. */
   badge?: string;
+  /** Dibujo del personaje del premio, tal como está en la página. */
+  mascot?: SVGSVGElement | null;
 };
 
 function cssVar(name: string, fallback: string) {
@@ -35,6 +37,45 @@ function loadImage(src: string) {
     img.onerror = () => reject(new Error("imagen"));
     img.src = src;
   });
+}
+
+function dataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("lectura"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** Zona del dibujo que se exporta: con sitio para sombreros altos y alas. */
+const MASCOT_BOX = { x: -40, y: -150, w: 480, h: 650 };
+
+/** Convierte el personaje en imagen. El logo de la ropa va dentro: un SVG suelto no carga nada de fuera. */
+async function mascotImage(svg: SVGSVGElement) {
+  const copy = svg.cloneNode(true) as SVGSVGElement;
+  const { x, y, w, h } = MASCOT_BOX;
+  copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  copy.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+  copy.setAttribute("width", String(w * 2));
+  copy.setAttribute("height", String(h * 2));
+  copy.removeAttribute("class");
+  for (const image of copy.querySelectorAll("image")) {
+    const href = image.getAttribute("href");
+    try {
+      const response = href ? await fetch(href) : null;
+      if (!response?.ok) throw new Error("logo");
+      image.setAttribute("href", await dataUrl(await response.blob()));
+    } catch {
+      image.remove();
+    }
+  }
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" }));
+  try {
+    return await loadImage(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /** Parte el texto en líneas que caben en `width`; como mucho `max` líneas. */
@@ -172,6 +213,26 @@ export async function makeShareImage(card: ShareCard): Promise<Blob> {
     ctx.textBaseline = "alphabetic";
   }
   ctx.restore();
+
+  // El personaje del premio, de pie sobre la barra y saliéndose del marco.
+  if (card.mascot) {
+    try {
+      const img = await mascotImage(card.mascot);
+      const h = 560;
+      const w = (h * MASCOT_BOX.w) / MASCOT_BOX.h;
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.55)";
+      ctx.shadowBlur = 36;
+      ctx.shadowOffsetY = 10;
+      ctx.beginPath();
+      ctx.rect(0, 0, W, y + size);
+      ctx.clip();
+      ctx.drawImage(img, W - w - 50, y + size - h, w, h);
+      ctx.restore();
+    } catch {
+      // Sin personaje, la imagen sale igual.
+    }
+  }
 
   // Barra bajo la foto.
   ctx.fillStyle = ON_PRIMARY;

@@ -8,6 +8,7 @@ import {
   getPresentationData,
   getSettings,
 } from "@/lib/data";
+import { mascotOf } from "@/lib/characters";
 import { joinNames, winnersOf } from "@/lib/gala";
 import { HallOfFame } from "./hall-of-fame";
 import { WinnerGrid, type WinnerCard } from "./winner-grid";
@@ -44,6 +45,7 @@ export default async function WinnersPage() {
           detail: winners.length ? votesText(winners[0].votes, c.totalVotes, c.hideVotes) : "Sin votos",
           badge: winners.length > 1 ? "Empate" : "Ganador",
           shareable: winners.length > 0,
+          mascot: mascotOf(data.cast, `cat:${c.id}`),
         };
       }),
       ...data.slides
@@ -56,6 +58,7 @@ export default async function WinnersPage() {
           detail: "Premio especial",
           badge: "Premio especial",
           shareable: true,
+          mascot: mascotOf(data.cast, `slide:${x.id}`),
         })),
     ];
     const best = data.porra[0]?.points ?? 0;
@@ -139,6 +142,7 @@ export default async function WinnersPage() {
                         : "Sin votos",
                       badge: c.winners.length > 1 ? "Empate" : "Ganador",
                       shareable: c.winners.length > 0,
+                      mascot: c.mascot ?? null,
                     })),
                     ...e.data.awards.map((a, i) => ({
                       key: `${e.id}-a${i}`,
@@ -148,6 +152,7 @@ export default async function WinnersPage() {
                       detail: "Premio especial",
                       badge: "Premio especial",
                       shareable: true,
+                      mascot: a.mascot ?? null,
                     })),
                   ]}
                 />

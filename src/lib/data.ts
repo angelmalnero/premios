@@ -1,4 +1,5 @@
 import "server-only";
+import { type CharacterLook, lookImages, mascotOf, type ShowCast } from "./characters";
 import { byTier } from "./tiers";
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { cache } from "react";
@@ -56,6 +57,9 @@ const {
   categories,
   editions,
   galaBets,
+  galaCharacters,
+  galaLines,
+  galaMascots,
   galaMessages,
   galaMoments,
   galaPresence,
@@ -628,7 +632,7 @@ export async function getPresentationData({
   lite?: boolean;
 }): Promise<ShowData> {
   const db = await getDb();
-  const [s, cats, extra, counts, [voters], wall, credits, songList, designs] = await Promise.all([
+  const [s, cats, extra, counts, [voters], wall, credits, songList, designs, cast] = await Promise.all([
     getSettings(),
     loadCategoriesWithNominees(),
     loadGalaSlides(),
@@ -646,6 +650,7 @@ export async function getPresentationData({
     creditsInfo(),
     readySongs(),
     loadGalaDesigns(),
+    loadCast(),
   ]);
   const songIds = new Set(songList.map((x) => x.id));
   const playable = (id: string | null) => (id && songIds.has(id) ? id : null);
@@ -716,6 +721,13 @@ export async function getPresentationData({
     },
     designs,
     capsule: await loadCapsule(),
+    // Quien sigue el directo no recibe antes de tiempo frases que destripen algo.
+    cast: withResults
+      ? cast
+      : {
+          ...cast,
+          lines: cast.lines.filter((l) => l.moment === 0 && !/^(res:|final$|porra$)/.test(l.galaKey)),
+        },
   };
 }
 
@@ -730,6 +742,46 @@ async function loadCapsule(): Promise<CapsuleNote[]> {
     .orderBy(asc(capsuleNotes.createdAt))
     .limit(MAX_CAPSULE);
   return rows;
+}
+
+/** Personajes y todo lo que dicen. */
+export async function loadCast(): Promise<ShowCast> {
+  const db = await getDb();
+  const [characters, lines, mascots] = await Promise.all([
+    db
+      .select({
+        id: galaCharacters.id,
+        name: galaCharacters.name,
+        look: galaCharacters.look,
+        voice: galaCharacters.voice,
+      })
+      .from(galaCharacters)
+      .orderBy(asc(galaCharacters.createdAt)),
+    db
+      .select({
+        characterId: galaLines.characterId,
+        galaKey: galaLines.galaKey,
+        moment: galaLines.moment,
+        text: galaLines.text,
+        size: galaLines.size,
+      })
+      .from(galaLines)
+      .orderBy(asc(galaLines.galaKey), asc(galaLines.moment), asc(galaLines.position)),
+    db.select({ key: galaMascots.galaKey, id: galaMascots.characterId }).from(galaMascots),
+  ]);
+  return { characters, lines, mascots: Object.fromEntries(mascots.map((m) => [m.key, m.id])) };
+}
+
+/** El personaje de un premio, para la página de votar. */
+export async function getMascot(galaKey: string) {
+  const db = await getDb();
+  const [row] = await db
+    .select({ name: galaCharacters.name, look: galaCharacters.look })
+    .from(galaMascots)
+    .innerJoin(galaCharacters, eq(galaCharacters.id, galaMascots.characterId))
+    .where(eq(galaMascots.galaKey, galaKey))
+    .limit(1);
+  return row ?? null;
 }
 
 /** Portada, entrada de premio y despedida diseñadas a mano. */
@@ -1391,6 +1443,8 @@ export async function getPendingProposals() {
 
 /* ───────────── Ediciones pasadas ───────────── */
 
+export type EditionMascot = { name: string; look: CharacterLook };
+
 export type EditionSummary = {
   eventName: string;
   voterCount: number;
@@ -1401,8 +1455,16 @@ export type EditionSummary = {
     hideVotes: boolean;
     /** Todos los nominados (las ediciones antiguas no lo tienen). */
     nominees?: { name: string; userId: string | null; won: boolean }[];
+    /** El personaje del premio aquel año. */
+    mascot?: EditionMascot | null;
   }[];
-  awards: { title: string; winnerName: string; image: string | null; userId?: string | null }[];
+  awards: {
+    title: string;
+    winnerName: string;
+    image: string | null;
+    userId?: string | null;
+    mascot?: EditionMascot | null;
+  }[];
   porraWinner: string | null;
 };
 
@@ -1425,6 +1487,11 @@ export async function buildEditionSnapshot(): Promise<{
     if (match) imageIds.add(match[1]);
     return match ? url : null;
   };
+  const mascot = (key: string): EditionMascot | null => {
+    const c = mascotOf(data.cast, key);
+    for (const image of lookImages(c?.look)) imageIds.add(image);
+    return c && { name: c.name, look: c.look };
+  };
   const best = data.porra[0]?.points ?? 0;
   const summary: EditionSummary = {
     eventName: data.eventName,
@@ -1441,6 +1508,7 @@ export async function buildEditionSnapshot(): Promise<{
           userId: n.userId,
           won: winners.includes(n),
         })),
+        mascot: mascot(`cat:${c.id}`),
       };
     }),
     awards: data.slides
@@ -1450,6 +1518,7 @@ export async function buildEditionSnapshot(): Promise<{
         winnerName: x.winnerName,
         image: keep(x.image),
         userId: awardUser.get(x.id) ?? null,
+        mascot: mascot(`slide:${x.id}`),
       })),
     porraWinner:
       best > 0

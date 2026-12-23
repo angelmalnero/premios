@@ -35,6 +35,7 @@ import {
   songFor,
   winnersOf,
 } from "@/lib/gala";
+import { fillLine, hasReveal, mascotOf } from "@/lib/characters";
 import { loadSong, useGalaMusic } from "@/lib/music";
 import { drumroll, fanfare, heartbeat, setSfxVolume, tick, unlockAudio, useSoundSetting } from "@/lib/sound";
 import {
@@ -59,6 +60,7 @@ import { CapsuleOpenSlide, CapsuleWriteSlide } from "./capsule";
 import { MessageComposer, MessageWall, type WallMessage } from "./message-wall";
 import { QuizSlide } from "./quiz";
 import { LiveTools } from "./live-tools";
+import { CastLayer, type SpokenLine } from "./cast-layer";
 import { CreditsSlide, Envelope, LobbySlide, prefetchCredits, YearSlide } from "./extra-slides";
 import {
   Backdrop,
@@ -250,6 +252,9 @@ export function Presentation({
   const [idle, setIdle] = useState(false);
   // Índice para saltar a cualquier diapositiva (quien presenta).
   const [showIndex, setShowIndex] = useState(false);
+  // Un personaje está hablando (la música baja) y cuántas veces se le ha pedido repetir.
+  const [talking, setTalking] = useState(false);
+  const [replay, setReplay] = useState(0);
   // Deslizar con el dedo: dónde empezó y si el toque fue un deslizamiento (entonces no cuenta como clic).
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
@@ -291,7 +296,31 @@ export function Presentation({
     enabled: sound && mode !== "follow" && !demo,
     upcoming,
     mix: show.music.mix,
+    duck: talking,
   });
+
+  // Personajes: lo que dicen en esta diapositiva y en este momento. Mientras
+  // se destapa el sobre, callan.
+  const quizSlide = slide.kind === "custom" && slide.slide.kind === "quiz";
+  const moment: 0 | 1 = hasReveal(slide) && (quizSlide ? at.step >= 1 : phase === 2) ? 1 : 0;
+  const hush = hasReveal(slide) && !quizSlide && phase === 1;
+  const cast = show.cast;
+  // El del premio acompaña al presentarlo y cuando ya hay ganador.
+  const mascot = hush
+    ? null
+    : slide.kind === "category" || (slide.kind === "nominees" && moment === 1)
+      ? mascotOf(cast, `cat:${slide.category.id}`)
+      : slide.kind === "custom" && slide.slide.kind === "award"
+        ? mascotOf(cast, slide.key)
+        : null;
+  const spokenLines: SpokenLine[] =
+    !cast || hush
+      ? []
+      : cast.lines.flatMap((l) => {
+          if (l.galaKey !== slide.key || l.moment !== moment) return [];
+          const character = cast.characters.find((c) => c.id === l.characterId);
+          return character ? [{ character, text: fillLine(l.text, slide, moment, show.eventName), size: l.size }] : [];
+        });
   useEffect(() => setSfxVolume(show.music.mix.sfx / 100), [show.music.mix.sfx]);
 
   /** Cambia de diapositiva o de paso, y decide si se anima el destape. */
@@ -505,6 +534,8 @@ export function Presentation({
       toggleFullscreen();
     } else if ((event.key === "g" || event.key === "G") && mode !== "follow") {
       setShowIndex((v) => !v);
+    } else if ((event.key === "p" || event.key === "P") && mode !== "follow") {
+      setReplay((n) => n + 1);
     } else if (event.key === "Escape") {
       setShowIndex(false);
     }
@@ -655,6 +686,15 @@ export function Presentation({
           />
         </motion.section>
       </AnimatePresence>
+
+      <CastLayer
+        lines={spokenLines}
+        mascot={mascot}
+        scene={`${slide.key}|${moment}|${replay}`}
+        sound={sound && mode !== "follow"}
+        reduce={reduce}
+        onTalking={setTalking}
+      />
 
       <MessageWall messages={wall} reduce={reduce} />
 

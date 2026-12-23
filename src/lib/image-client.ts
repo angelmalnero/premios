@@ -140,3 +140,87 @@ function parseTiffDate(view: DataView, start: number): Date | null {
   const date = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
   return Number.isNaN(date.getTime()) || date.getFullYear() < 1990 ? null : date;
 }
+
+/**
+ * Prepara una foto para ponérsela a un personaje. Con `cut`, quita el fondo
+ * si es de un color parecido: lo borra entrando desde los bordes. Luego
+ * recorta lo que sobra. Se guarda con transparencia.
+ */
+export async function preparePiece(file: File, cut: boolean): Promise<Blob> {
+  const bitmap = await decode(file);
+  let canvas: HTMLCanvasElement;
+  try {
+    canvas = draw(bitmap, 640);
+  } finally {
+    bitmap.close();
+  }
+  if (cut) canvas = cutBackground(canvas);
+  const webp = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.88));
+  if (webp?.type === "image/webp") return webp;
+  // Safari no hace WebP: PNG, que también guarda la transparencia.
+  const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!png) throw new Error("encode");
+  return png;
+}
+
+function cutBackground(canvas: HTMLCanvasElement) {
+  const { width: w, height: h } = canvas;
+  const ctx = canvas.getContext("2d")!;
+  const image = ctx.getImageData(0, 0, w, h);
+  const px = image.data;
+  // Color del fondo: el de cada borde de partida; se avanza a píxeles parecidos.
+  const seen = new Uint8Array(w * h);
+  const queue: number[] = [];
+  const start = (i: number) => {
+    if (!seen[i]) {
+      seen[i] = 1;
+      queue.push(i);
+    }
+  };
+  const corners = [0, w - 1, (h - 1) * w, h * w - 1];
+  const near = (i: number, j: number, limit: number) => {
+    const a = i * 4;
+    const b = j * 4;
+    return Math.abs(px[a] - px[b]) + Math.abs(px[a + 1] - px[b + 1]) + Math.abs(px[a + 2] - px[b + 2]) < limit;
+  };
+  const isBackground = (i: number) => px[i * 4 + 3] < 20 || corners.some((c) => near(i, c, 78));
+  for (let x = 0; x < w; x++) for (const i of [x, (h - 1) * w + x]) if (isBackground(i)) start(i);
+  for (let y = 0; y < h; y++) for (const i of [y * w, y * w + w - 1]) if (isBackground(i)) start(i);
+  while (queue.length) {
+    const i = queue.pop()!;
+    const x = i % w;
+    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+      if (j >= 0 && j < w * h && !seen[j] && isBackground(j)) start(j);
+    }
+  }
+  let left = w, top = h, right = -1, bottom = -1;
+  for (let i = 0; i < seen.length; i++) {
+    if (seen[i]) px[i * 4 + 3] = 0;
+    else if (px[i * 4 + 3] > 20) {
+      const x = i % w;
+      const y = (i - x) / w;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  }
+  // Si se lo ha comido casi todo, mejor la foto entera.
+  if (right - left < w * 0.06 || bottom - top < h * 0.06) return canvas;
+  ctx.putImageData(image, 0, 0);
+  const out = document.createElement("canvas");
+  out.width = right - left + 1;
+  out.height = bottom - top + 1;
+  out.getContext("2d")!.drawImage(canvas, -left, -top);
+  return out;
+}
+
+/** Sube una foto ya preparada y devuelve su id. */
+export async function uploadImage(blob: Blob): Promise<string> {
+  const body = new FormData();
+  body.append("file", blob, "foto");
+  const response = await fetch("/api/images", { method: "POST", body });
+  const json = (await response.json().catch(() => ({}))) as { id?: string; error?: string };
+  if (!response.ok || !json.id) throw new Error(json.error ?? "No se pudo subir la foto.");
+  return json.id;
+}

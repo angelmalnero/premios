@@ -23,6 +23,8 @@ const {
   galaPresence,
   capsuleNotes,
   galaBets,
+  galaLines,
+  galaMascots,
   galaMessages,
   galaMoments,
   galaReactions,
@@ -272,6 +274,10 @@ export async function deleteCategory(categoryId: string): Promise<ActionResult> 
       .where(eq(nominees.categoryId, categoryId));
 
     await tx.delete(categories).where(eq(categories.id, categoryId));
+    await tx
+      .delete(galaLines)
+      .where(inArray(galaLines.galaKey, ["cat", "vote", "nom", "res"].map((k) => `${k}:${categoryId}`)));
+    await tx.delete(galaMascots).where(eq(galaMascots.galaKey, `cat:${categoryId}`));
 
     const images = [cat?.thumbnailId, ...noms.map((n) => n.imageId)].filter(
       (id): id is string => Boolean(id),
@@ -575,6 +581,8 @@ export async function deleteGalaSlide(id: string): Promise<ActionResult> {
       .delete(galaSlides)
       .where(eq(galaSlides.id, id))
       .returning({ imageId: galaSlides.imageId, imageIds: galaSlides.imageIds });
+    await tx.delete(galaLines).where(eq(galaLines.galaKey, `slide:${id}`));
+    await tx.delete(galaMascots).where(eq(galaMascots.galaKey, `slide:${id}`));
     const unused = [old?.imageId, ...(old?.imageIds ?? [])].filter((x): x is string => Boolean(x));
     if (unused.length) await deleteUnusedImages(tx, unused);
   });

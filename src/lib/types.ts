@@ -1,5 +1,6 @@
 import type { DesignDoc, DesignFields } from "./design";
 import type { CreditsConfig } from "./credits";
+import type { ShowCast } from "./characters";
 // Tipos que viajan del servidor a los componentes de cliente.
 
 export const MAX_USERS = 17;
@@ -162,6 +163,8 @@ export type ShowData = {
   designs: ShowDesigns;
   /** Cápsula del tiempo del año pasado: se abre en esta gala. */
   capsule: CapsuleNote[];
+  /** Personajes que presentan y lo que dicen en cada diapositiva. */
+  cast?: ShowCast;
 };
 
 /** Una diapositiva del guion, en la columna de miniaturas del editor. */

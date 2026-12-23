@@ -2,10 +2,12 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CharacterView } from "@/components/character/character-view";
 import { SubBand, VoteCounter } from "@/components/sub-band";
 import { requireUser } from "@/lib/auth";
 import {
   getCategoryForVoting,
+  getMascot,
   getSettings,
   isVotingClosed,
   isVotingNotOpen,
@@ -58,6 +60,7 @@ export default async function CategoryVotePage({
     getSettings(),
   ]);
   if (!data) notFound();
+  const mascot = await getMascot(`cat:${id}`);
 
   const { category: c, position, total, prevId, nextInOrderId, nextId, votedCount } = data;
   const galaStarted = settings.galaLive || settings.presentationUnlocked;
@@ -117,7 +120,15 @@ export default async function CategoryVotePage({
       />
 
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-[72px]">
-        <header className="max-w-[960px] pt-12 pb-12 md:pt-16 md:pb-20">
+        <header className="relative pt-12 pb-12 md:pt-16 md:pb-20">
+          {mascot && (
+            <CharacterView
+              look={mascot.look}
+              label={mascot.name}
+              className="absolute right-0 bottom-0 hidden h-[min(300px,90%)] w-auto lg:block"
+            />
+          )}
+          <div className="max-w-[960px] lg:pr-10">
           <p className="text-[14px] font-bold tracking-[0.06em] text-primary uppercase md:text-[16px]">
             {c.tier === "main" ? "Premio principal" : c.tier === "minor" ? "Premio menor" : "Categoría"} · {position} de {total}
           </p>
@@ -150,6 +161,7 @@ export default async function CategoryVotePage({
               </p>
             )
           )}
+          </div>
         </header>
 
         <VoteForm

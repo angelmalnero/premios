@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import type { VoiceSound } from "./characters";
 
 // Efectos de sonido de la gala, sintetizados en el navegador: no hay
 // archivos de audio ni música con derechos. El navegador solo deja sonar
@@ -238,4 +239,36 @@ export function shutter() {
     src.connect(band).connect(env).connect(output(ac));
     src.start(t + offset, Math.random() * 0.5, 0.06);
   }
+}
+
+/** Ruidito de una letra, para los personajes que no hablan con palabras. */
+export function babble(kind: Exclude<VoiceSound, "words">, letter: string, pitch: number) {
+  const ac = audio();
+  if (!ac) return;
+  const at = ac.currentTime;
+  // Cada letra suena siempre igual: así parece un idioma.
+  const step = 2 ** (((letter.toLowerCase().codePointAt(0) ?? 97) % 9) / 12);
+  const voices = {
+    blip: { type: "square", from: 330, to: 330, seconds: 0.07, cutoff: 2400, gain: 0.1 },
+    robot: { type: "sawtooth", from: 120, to: 120, seconds: 0.11, cutoff: 1300, gain: 0.22 },
+    monster: { type: "sawtooth", from: 74, to: 52, seconds: 0.16, cutoff: 520, gain: 0.45 },
+    alien: { type: "sine", from: 420, to: 980, seconds: 0.11, cutoff: 6000, gain: 0.16 },
+    bird: { type: "sine", from: 2100, to: 2900, seconds: 0.07, cutoff: 9000, gain: 0.1 },
+    trombone: { type: "sawtooth", from: 170, to: 140, seconds: 0.17, cutoff: 700, gain: 0.3 },
+  } as const;
+  const v = voices[kind];
+  const osc = ac.createOscillator();
+  osc.type = v.type;
+  osc.frequency.setValueAtTime(v.from * step * pitch, at);
+  osc.frequency.exponentialRampToValueAtTime(v.to * step * pitch, at + v.seconds);
+  const filter = ac.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = v.cutoff;
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.0001, at);
+  env.gain.exponentialRampToValueAtTime(v.gain, at + 0.012);
+  env.gain.exponentialRampToValueAtTime(0.0001, at + v.seconds);
+  osc.connect(filter).connect(env).connect(output(ac));
+  osc.start(at);
+  osc.stop(at + v.seconds + 0.02);
 }

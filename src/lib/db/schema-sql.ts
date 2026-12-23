@@ -397,4 +397,27 @@ ALTER TABLE songs ADD COLUMN IF NOT EXISTS start_at integer NOT NULL DEFAULT 0 C
 
 ALTER TABLE categories ADD COLUMN IF NOT EXISTS tier text NOT NULL DEFAULT 'other'
   CHECK (tier IN ('main', 'other', 'minor'));
+
+-- Personajes que presentan la gala y lo que dicen en cada diapositiva.
+CREATE TABLE IF NOT EXISTS gala_characters (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  look jsonb NOT NULL,
+  voice jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS gala_lines (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  character_id uuid NOT NULL REFERENCES gala_characters(id) ON DELETE CASCADE,
+  gala_key text NOT NULL,
+  moment integer NOT NULL DEFAULT 0 CHECK (moment IN (0, 1)),
+  position integer NOT NULL DEFAULT 0,
+  text text NOT NULL CHECK (char_length(text) BETWEEN 1 AND 300),
+  size text NOT NULL DEFAULT 'corner' CHECK (size IN ('corner', 'big'))
+);
+CREATE TABLE IF NOT EXISTS gala_mascots (
+  gala_key text PRIMARY KEY,
+  character_id uuid NOT NULL REFERENCES gala_characters(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS gala_lines_key_idx ON gala_lines (gala_key, moment, position);
 `;

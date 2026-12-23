@@ -25,6 +25,7 @@ const KEYS: [string, string][] = [
   ["X", "Fuegos artificiales"],
   ["R", "Redoble de tambor"],
   ["T", "Fanfarria"],
+  ["P", "Que el personaje repita lo que dice"],
   ["G", "Índice de la gala"],
   ["F", "Pantalla completa"],
   ["?", "Esta ayuda"],

@@ -9,12 +9,13 @@ export const SECTIONS = [
   { href: "/creacion", label: "Resumen" },
   { href: "/creacion/categorias", label: "Categorías" },
   { href: "/creacion/gala", label: "Gala" },
+  { href: "/creacion/personajes", label: "Personajes" },
   { href: "/creacion/personas", label: "Personas" },
   { href: "/creacion/ajustes", label: "Ajustes" },
 ] as const;
 
 /**
- * Pestañas de Creación en la banda naranja. Solo en las cinco portadas: al
+ * Pestañas de Creación en la banda naranja. Solo en las seis portadas: al
  * editar una categoría o una diapositiva, esa página pone su propia banda
  * con el botón de volver.
  */

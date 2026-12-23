@@ -78,6 +78,7 @@ export function useGalaMusic({
   enabled,
   upcoming,
   mix,
+  duck = false,
 }: {
   want: { id: string; loop: boolean } | null;
   songs: ShowSong[];
@@ -86,6 +87,8 @@ export function useGalaMusic({
   mix: SoundMix;
   /** Canciones que vienen pronto: se descargan antes de que hagan falta. */
   upcoming: string[];
+  /** Alguien está hablando: la música baja para que se oiga. */
+  duck?: boolean;
 }) {
   const [blocked, setBlocked] = useState(false);
   const current = useRef<Track | null>(null);
@@ -93,10 +96,20 @@ export function useGalaMusic({
   const request = useRef(0);
   const catalog = useRef(songs);
   const mixRef = useRef(mix);
+  const duckRef = useRef(1);
   useEffect(() => {
     catalog.current = songs;
     mixRef.current = mix;
+    duckRef.current = duck ? 0.2 : 1;
   });
+
+  useEffect(() => {
+    const track = current.current;
+    const song = catalog.current.find((s) => s.id === track?.id);
+    if (!track || !song) return;
+    track.stopFade();
+    track.stopFade = fade(track.audio, songVolume(song, mixRef.current) * (duck ? 0.2 : 1), 350);
+  }, [duck]);
 
   const targetId = enabled && want ? want.id : null;
   const loop = want?.loop ?? false;
@@ -128,7 +141,7 @@ export function useGalaMusic({
         seekStart(audio, song.startAt);
         const start = () => {
           const m = mixRef.current;
-          current.current = { id: song.id, audio, stopFade: fade(audio, songVolume(song, m), m.fade || 1) };
+          current.current = { id: song.id, audio, stopFade: fade(audio, songVolume(song, m) * duckRef.current, m.fade || 1) };
           nowPlaying = { id: song.id, audio };
           waiting.current = null;
           setBlocked(false);
@@ -189,7 +202,7 @@ export function useGalaMusic({
         if (!id) return;
         const song = catalog.current.find((s) => s.id === id);
         const m = mixRef.current;
-        current.current = { id, audio, stopFade: fade(audio, song ? songVolume(song, m) : m.music / 100, m.fade || 1) };
+        current.current = { id, audio, stopFade: fade(audio, (song ? songVolume(song, m) : m.music / 100) * duckRef.current, m.fade || 1) };
         nowPlaying = { id, audio };
         waiting.current = null;
         setBlocked(false);

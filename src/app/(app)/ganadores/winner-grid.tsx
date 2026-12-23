@@ -4,6 +4,8 @@ import { LoaderCircle, Share2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AwardImage } from "@/components/award-image";
+import { CharacterView } from "@/components/character/character-view";
+import type { CharacterLook } from "@/lib/characters";
 import { makeShareImage, shareImage } from "./share-image";
 
 export type WinnerCard = {
@@ -14,6 +16,8 @@ export type WinnerCard = {
   detail: string;
   badge: string;
   shareable: boolean;
+  /** Personaje del premio: sale en la tarjeta y en la imagen. */
+  mascot: { name: string; look: CharacterLook } | null;
 };
 
 function fileName(text: string) {
@@ -29,7 +33,7 @@ function fileName(text: string) {
 export function WinnerGrid({ eventName, cards }: { eventName: string; cards: WinnerCard[] }) {
   const [busy, setBusy] = useState<string | null>(null);
 
-  async function share(card: WinnerCard) {
+  async function share(card: WinnerCard, mascot: SVGSVGElement | null) {
     setBusy(card.key);
     try {
       const blob = await makeShareImage({
@@ -39,6 +43,7 @@ export function WinnerGrid({ eventName, cards }: { eventName: string; cards: Win
         detail: card.detail === "Premio especial" ? "" : card.detail,
         image: card.image,
         badge: card.badge,
+        mascot,
       });
       const result = await shareImage(blob, fileName(`${card.category}-${card.winner}`), card.category);
       if (result === "downloaded") toast.success("Imagen descargada");
@@ -56,6 +61,13 @@ export function WinnerGrid({ eventName, cards }: { eventName: string; cards: Win
           <div className="award-frame">
             <span className="award-media block">
               <AwardImage src={card.image} name={card.winner} eager={i < 4} />
+              {card.mascot && card.shareable && (
+                <CharacterView
+                  look={card.mascot.look}
+                  label={card.mascot.name}
+                  className="absolute right-[2%] bottom-0 h-[52%] w-auto drop-shadow-[0_6px_14px_rgb(0_0_0/0.5)]"
+                />
+              )}
             </span>
             <span className="award-bar">{card.shareable ? card.badge : "Desierto"}</span>
           </div>
@@ -70,7 +82,7 @@ export function WinnerGrid({ eventName, cards }: { eventName: string; cards: Win
             <button
               type="button"
               className="btn btn-outline btn-sm mt-3"
-              onClick={() => share(card)}
+              onClick={(e) => share(card, e.currentTarget.closest("li")?.querySelector<SVGSVGElement>("svg.puppet") ?? null)}
               disabled={busy !== null}
             >
               {busy === card.key ? (
