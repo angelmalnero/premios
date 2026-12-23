@@ -236,6 +236,7 @@ export function Envelope({
       >
         <div className="envelope-body">
           <div className="envelope-back" />
+          <div aria-hidden className="envelope-light" />
           <div ref={cardRef} className="envelope-card" aria-live="assertive">
             {open && (
               <>

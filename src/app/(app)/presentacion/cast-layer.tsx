@@ -13,6 +13,7 @@ export type SpokenLine = { character: Character; text: string; size: "corner" | 
 
 export function CastLayer({
   lines,
+  wait,
   mascot,
   scene,
   sound,
@@ -20,6 +21,8 @@ export function CastLayer({
   onTalking,
 }: {
   lines: SpokenLine[];
+  /** Milisegundos antes de salir a hablar (mientras se abre el telón). */
+  wait: number;
   /** El personaje del premio: se queda en una esquina aunque no hable. */
   mascot: Character | null;
   /** Cambia con la diapositiva y el momento: empieza otra escena. */
@@ -31,14 +34,15 @@ export function CastLayer({
   return (
     <AnimatePresence>
       {lines.length > 0 ? (
+        <Entrance key={scene} wait={wait}>
         <Scene
-          key={scene}
           lines={lines}
           stay={mascot !== null}
           sound={sound}
           reduce={reduce}
           onTalking={onTalking}
         />
+        </Entrance>
       ) : (
         mascot && (
           <motion.div
@@ -56,6 +60,17 @@ export function CastLayer({
       )}
     </AnimatePresence>
   );
+}
+
+/** Espera entre bastidores hasta que le toca. */
+function Entrance({ wait, children }: { wait: number; children: React.ReactNode }) {
+  const [ready, setReady] = useState(wait === 0);
+  useEffect(() => {
+    if (wait === 0) return;
+    const timer = window.setTimeout(() => setReady(true), wait);
+    return () => window.clearTimeout(timer);
+  }, [wait]);
+  return ready ? children : null;
 }
 
 function Scene({

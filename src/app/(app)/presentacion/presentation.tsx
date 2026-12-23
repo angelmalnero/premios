@@ -21,7 +21,6 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { castVote } from "@/app/actions/vote";
 import { AwardImage } from "@/components/award-image";
-import { BrandMark } from "@/components/brand-mark";
 import { QrCode } from "@/components/qr-code";
 import {
   buildSlides,
@@ -62,6 +61,7 @@ import { QuizSlide } from "./quiz";
 import { LiveTools } from "./live-tools";
 import { loadClip } from "@/lib/voice-clips";
 import { CastLayer, type SpokenLine } from "./cast-layer";
+import { Beams, LitTitle, SearchSpots, StageCurtain } from "./theater";
 import { CreditsSlide, Envelope, LobbySlide, prefetchCredits, YearSlide } from "./extra-slides";
 import {
   Backdrop,
@@ -85,7 +85,7 @@ const POLL_MS = 2000;
 // En la gala las tarjetas cambian de estado despacio, para que se vea.
 const SLOW_FRAME = {
   transition:
-    "box-shadow 700ms var(--ease-out), transform 700ms var(--ease-out)",
+    "box-shadow 700ms var(--ease-out), transform 700ms var(--ease-out), opacity 700ms var(--ease-out)",
 };
 
 /**
@@ -314,6 +314,13 @@ export function Presentation({
       : slide.kind === "custom" && slide.slide.kind === "award"
         ? mascotOf(cast, slide.key)
         : null;
+  // Los personajes no hablan hasta que el telón ha hecho lo suyo.
+  let castWait = 0;
+  if (!reduce && !designOf(slide)) {
+    if (slide.kind === "intro") castWait = 4800;
+    else if (slide.kind === "outro") castWait = (callTimes(callersOf(show).length).close + 4.5) * 1000;
+    else if (slide.kind === "category" && slide.category.tier === "main") castWait = 1500;
+  }
   const spokenLines: SpokenLine[] =
     !cast || hush
       ? []
@@ -639,7 +646,9 @@ export function Presentation({
   }
 
   // Las diapositivas libres eligen cómo entran.
-  const transition = designOf(slide)?.transition ?? "slide";
+  // Dentro de un mismo premio se pasa de lado; entre escenas, se apaga la luz.
+  const inAward = slide.kind === "nominees" || slide.kind === "vote" || slide.kind === "results";
+  const transition = designOf(slide)?.transition ?? (inAward ? "slide" : "cue");
   const variants = slideVariants(reduce ? "fade" : transition);
 
   const hideControls = idle && mode !== "follow";
@@ -680,7 +689,7 @@ export function Presentation({
       aria-roledescription="presentación"
       aria-label={show.eventName}
     >
-      <AnimatePresence initial={false} custom={direction}>
+      <AnimatePresence custom={direction}>
         <motion.section
           key={slide.key}
           custom={direction}
@@ -720,6 +729,7 @@ export function Presentation({
 
       <CastLayer
         lines={spokenLines}
+        wait={castWait}
         mascot={mascot}
         scene={`${slide.key}|${moment}|${replay}`}
         sound={sound && mode !== "follow"}
@@ -978,7 +988,7 @@ function DesignedSlide({
 }
 
 /** Lo que dura cada transición (las que no salen aquí, 0,45 s). */
-const TRANSITION_TIME: Partial<Record<Transition, number>> = {
+const TRANSITION_TIME: Partial<Record<Transition | "cue", number>> = {
   none: 0,
   zoom: 0.6,
   flip: 0.8,
@@ -990,8 +1000,15 @@ const TRANSITION_TIME: Partial<Record<Transition, number>> = {
 };
 
 /** Cómo entra y sale una diapositiva. */
-function slideVariants(kind: Transition) {
+function slideVariants(kind: Transition | "cue") {
   switch (kind) {
+    case "cue":
+      // Cambio de escena: se va la luz y vuelve sobre lo siguiente.
+      return {
+        enter: { opacity: 0, scale: 1.03 },
+        center: { opacity: 1, scale: 1, transition: { delay: 0.22, duration: 0.7, ease: EASE_OUT } },
+        exit: { opacity: 0, scale: 0.98, transition: { duration: 0.28, ease: EASE_OUT } },
+      };
     case "flip":
       return {
         enter: (dir: number) => ({ opacity: 0, rotateY: dir * 75, scale: 0.9, transformPerspective: 1800 }),
@@ -1269,6 +1286,20 @@ function SlideView({
 
 /* ───────────── Diapositivas ───────────── */
 
+/** «7 premios, 12 votantes y 84 votos» */
+function tally(data: ShowData, withVotes: boolean) {
+  const votes = data.categories.reduce((sum, c) => sum + c.totalVotes, 0);
+  return joinNames([
+    plural(data.categories.length, "premio", "premios"),
+    plural(data.voterCount, "votante", "votantes"),
+    ...(withVotes ? [plural(votes, "voto", "votos")] : []),
+  ]);
+}
+
+/**
+ * Empieza la gala: sala a oscuras, dos focos buscan por el telón, se juntan,
+ * y el telón se abre sobre las fotos del grupo con el título encendiéndose.
+ */
 function IntroSlide({
   data,
   mode,
@@ -1279,63 +1310,32 @@ function IntroSlide({
   reduce: boolean;
 }) {
   const count = data.categories.length;
-  const votes = data.categories.reduce((sum, c) => sum + c.totalVotes, 0);
-  const stats = [
-    { value: count, label: count === 1 ? "Premio" : "Premios" },
-    { value: data.voterCount, label: data.voterCount === 1 ? "Votante" : "Votantes" },
-    ...(mode === "follow" ? [] : [{ value: votes, label: votes === 1 ? "Voto" : "Votos" }]),
-  ];
-
   return (
     <div className="stage-warm relative h-full overflow-hidden">
       <PhotoWall photos={data.photos} reduce={reduce} />
-      <Embers count={28} reduce={reduce} />
-      <div className="relative flex h-full flex-col justify-between overflow-y-auto p-[6vmin] pb-[16vmin]">
-        <motion.div
-          initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.8, ease: EASE_OUT }}
-          className="origin-top-left"
-        >
-          <BrandMark size={64} tone="primary" />
-        </motion.div>
-        <div>
-          <FadeIn reduce={reduce}>
-            <Kicker>Empieza la gala</Kicker>
-          </FadeIn>
-          <h1 className="title-serif mt-[2vmin] text-[clamp(56px,12vw,220px)] leading-[0.98] text-fg">
-            <MaskedWords text={data.eventName} delay={0.15} reduce={reduce} />
+      <Beams at={2.9} reduce={reduce} />
+      <Embers count={22} reduce={reduce} />
+      <div className="relative grid h-full place-items-center overflow-y-auto px-[9vw] pt-[15vh] pb-[14vmin] text-center">
+        <div className="flex flex-col items-center">
+          <h1 className="title-serif text-[clamp(52px,12.5vw,230px)] leading-[0.95] text-fg">
+            <LitTitle text={data.eventName} at={3} reduce={reduce} />
           </h1>
-          <Sweep delay={0.85} reduce={reduce} />
-          {count > 0 ? (
-            <div className="mt-[4vmin] flex flex-wrap gap-x-[7vmin] gap-y-5">
-              {stats.map((s, i) => (
-                <FadeIn key={s.label} delay={1.15 + i * 0.15} reduce={reduce}>
-                  <p className="font-serif text-[clamp(48px,6.5vw,120px)] leading-none text-primary">
-                    <CountUp to={s.value} delay={1.2 + i * 0.15} reduce={reduce} />
-                  </p>
-                  <p className="mt-2 text-[clamp(14px,1.4vw,22px)] font-extrabold tracking-[0.06em] text-fg uppercase">
-                    {s.label}
-                  </p>
-                </FadeIn>
-              ))}
-            </div>
-          ) : (
-            <FadeIn delay={1} reduce={reduce}>
-              <p className="mt-[4vmin] text-[clamp(18px,2vw,30px)] text-fg">
-                Todavía no hay categorías que presentar.
-              </p>
-            </FadeIn>
-          )}
+          <FadeIn delay={reduce ? 0 : 4.1} reduce={reduce}>
+            <p className="mt-[4vmin] font-serif text-[clamp(22px,3vw,54px)] leading-tight text-balance text-primary">
+              {count > 0 ? `${tally(data, mode !== "follow")}. Solo falta abrir los sobres.` : "Todavía no hay categorías que presentar."}
+            </p>
+          </FadeIn>
+          <FadeIn delay={reduce ? 0 : 5.2} reduce={reduce}>
+            <p className="mt-[5vmin] text-[clamp(14px,1.1vw,18px)] text-fg-mute">
+              {mode === "follow"
+                ? "Estás siguiendo la gala en directo. Reacciona con los botones de abajo."
+                : "Avanza con la flecha derecha, la barra espaciadora o un clic."}
+            </p>
+          </FadeIn>
         </div>
-        <FadeIn delay={2} reduce={reduce}>
-          <p className="text-[15px] font-bold tracking-[0.06em] text-fg-mute uppercase">
-            {mode === "follow"
-              ? "Estás siguiendo la gala en directo. Reacciona con los botones de abajo"
-              : "Avanza con la flecha derecha, la barra espaciadora o un clic"}
-          </p>
-        </FadeIn>
       </div>
+      <StageCurtain play="open" at={2.1} valance reduce={reduce} />
+      {!reduce && <SearchSpots />}
     </div>
   );
 }
@@ -1353,12 +1353,12 @@ function CategorySlide({
 }) {
   const main = c.tier === "main";
   // Los principales entran con telón: el contenido espera a que se abra.
-  const d = main && !reduce ? 1.1 : 0;
+  const d = main && !reduce ? 1.2 : 0;
   return (
     <div className={`relative h-full overflow-hidden ${main ? "stage-warm" : ""}`}>
       <Backdrop src={c.background} reduce={reduce} />
       {main && <Embers count={18} reduce={reduce} />}
-      {main && <Spotlight reduce={reduce} />}
+      {!c.image && <Spotlight reduce={reduce} />}
       {/* Número del premio, enorme y en contorno */}
       <motion.span
         aria-hidden
@@ -1371,7 +1371,7 @@ function CategorySlide({
       </motion.span>
 
       <div
-        className={`relative grid h-full items-center gap-[6vmin] overflow-y-auto p-[6vmin] pb-[14vmin] ${
+        className={`relative grid h-full items-center gap-[6vmin] overflow-x-hidden overflow-y-auto p-[6vmin] pb-[14vmin] ${
           c.image ? "lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]" : ""
         }`}
       >
@@ -1384,7 +1384,7 @@ function CategorySlide({
             {total > 1 && total <= 40 && <AwardProgress index={index} total={total} reduce={reduce} />}
           </FadeIn>
           <h2 className="title-serif mt-[2vmin] text-[clamp(48px,8.5vw,160px)] leading-[0.98]">
-            <MaskedWords text={c.title} delay={d + 0.1} reduce={reduce} />
+            <LitTitle text={c.title} at={d + 0.25} reduce={reduce} />
           </h2>
           <Sweep delay={d + 0.55} reduce={reduce} />
           {c.description && (
@@ -1415,35 +1415,25 @@ function CategorySlide({
         {c.image && (
           <motion.div
             className="hidden lg:block"
-            initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: d + 0.25, duration: 0.9, ease: EASE_OUT }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: d + 0.1, duration: 0.3, ease: EASE_OUT }}
           >
-            <div className="award-media kenburns mx-auto size-[min(70vh,38vw)] rounded-md shadow-glow">
-              <AwardImage src={c.image} name={c.title} eager />
+            {/* La foto del premio, bajo su propio foco. */}
+            <div
+              className="card-lit relative mx-auto size-[min(64vh,36vw)]"
+              style={{ "--at": `${d + 0.35}s` } as React.CSSProperties}
+            >
+              <div aria-hidden className="award-cone cone-on" />
+              <div aria-hidden className="award-pool cone-on" />
+              <div className="award-media kenburns relative size-full rounded-md shadow-lift">
+                <AwardImage src={c.image} name={c.title} eager />
+              </div>
             </div>
           </motion.div>
         )}
       </div>
-      {main && !reduce && <Curtain />}
-    </div>
-  );
-}
-
-/** Telón que se abre: la entrada de los premios principales. */
-function Curtain() {
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex">
-      {(["left", "right"] as const).map((side) => (
-        <motion.div
-          key={side}
-          className={`curtain h-full w-1/2 ${side === "left" ? "origin-left" : "origin-right"}`}
-          data-side={side}
-          initial={{ scaleX: 1 }}
-          animate={{ scaleX: 0 }}
-          transition={{ delay: 0.35, duration: 1.1, ease: [0.77, 0, 0.175, 1] }}
-        />
-      ))}
+      {main && <StageCurtain play="open" at={0.3} reduce={reduce} />}
     </div>
   );
 }
@@ -1571,7 +1561,7 @@ function LiveVoteSlide({
       <div ref={boxRef} className="relative min-h-0 flex-1 p-2" style={{ overflowY: layout?.scroll ? "auto" : "visible" }}>
         {layout && (
           <ul
-            className={`grid justify-center ${layout.scroll ? "" : "h-full content-center"}`}
+            className={`gala-cards grid justify-center ${layout.scroll ? "" : "h-full content-center"}`}
             style={{
               gridTemplateColumns: `repeat(${layout.cols}, ${layout.size}px)`,
               columnGap: layout.gapX,
@@ -1906,7 +1896,7 @@ function NomineesSlide({
       >
         {layout && (
           <ul
-            className={`grid justify-center ${layout.scroll ? "" : "h-full content-center"}`}
+            className={`gala-cards grid justify-center ${layout.scroll ? "" : "h-full content-center"}`}
             style={{
               gridTemplateColumns: `repeat(${layout.cols}, ${layout.size}px)`,
               columnGap: layout.gapX,
@@ -1952,9 +1942,14 @@ function NomineesSlide({
                     if (el) cardRefs.current.set(n.id, el);
                     else cardRefs.current.delete(n.id);
                   }}
-                  className="award-card"
+                  className="award-card card-lit"
                   data-state={state}
-                  style={{ width: layout.size }}
+                  style={
+                    {
+                      width: layout.size,
+                      "--at": `${(0.25 + i * Math.min(0.12, 1.2 / c.nominees.length)).toFixed(2)}s`,
+                    } as React.CSSProperties
+                  }
                   initial={reduce ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.96 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={{
@@ -2184,13 +2179,15 @@ function WinnerReveal({
       animate={reduce ? { opacity: 1 } : { clipPath: `circle(150% at ${at})` }}
       transition={{ duration: reduce ? 0.4 : 1, ease: EASE_IN_OUT }}
     >
-      <Backdrop src={c.background} reduce={reduce} />
+      <Backdrop src={c.background ?? (tie ? null : single.image)} reduce={reduce} />
+      <Beams at={0.6} reduce={reduce} />
       {!reduce && (
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="light-rays top-1/2 left-1/2 lg:left-[30%]" />
         </div>
       )}
       <Embers count={32} reduce={reduce} />
+      {!reduce && <div aria-hidden className="winner-flash" />}
       <div className="relative grid h-full items-center gap-[6vmin] overflow-y-auto p-[6vmin] pb-[14vmin] lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <div className="relative flex items-start justify-center gap-[2.5vmin] pt-6">
           {winners.slice(0, 3).map((w, i) => (
@@ -2198,15 +2195,16 @@ function WinnerReveal({
               key={w.id}
               className="award-card w-full max-w-[min(56vh,100%)]"
               data-state="winner"
-              initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: 30 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ delay: 0.4 + i * 0.1, duration: 0.9, ease: EASE_OUT }}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 1.18, rotate: i % 2 ? 3 : -3 }}
+              animate={{ opacity: 1, scale: 1, rotate: 0 }}
+              transition={{ delay: 0.45 + i * 0.14, type: "spring", duration: 0.9, bounce: 0.22 }}
             >
               <div className="award-frame">
                 <div className="award-media">
                   <AwardImage src={w.image} name={w.name} eager />
                 </div>
                 <div className="award-bar text-[clamp(15px,1.5vw,22px)]">Ganador</div>
+                <span aria-hidden className="winner-shine" />
               </div>
             </motion.div>
           ))}
@@ -2216,11 +2214,7 @@ function WinnerReveal({
             <Kicker>{tie ? `Empate en ${c.title}` : `Se lleva ${c.title}`}</Kicker>
           </FadeIn>
           <h2 className="title-serif mt-[2vmin] text-[clamp(48px,9vw,170px)] leading-[0.98] text-fg">
-            <MaskedWords
-              text={joinNames(winners.map((w) => w.name))}
-              delay={0.6}
-              reduce={reduce}
-            />
+            <LitTitle text={joinNames(winners.map((w) => w.name))} at={0.75} reduce={reduce} />
           </h2>
           <Sweep delay={1} reduce={reduce} />
           {!tie && single.achievement && (
@@ -2289,6 +2283,9 @@ function ResultsSlide({
   const rowH = Math.round(Math.max(36, Math.min(84, fitRow)));
   const scroll = fitRow < 36;
   const gapY = Math.round(rowH * 0.22);
+  // Se rellenan de abajo arriba: la barra ganadora es la última.
+  const barStep = Math.min(0.16, 1.6 / Math.max(1, n));
+  const barDelay = (i: number) => 0.4 + (n - 1 - i) * barStep + (i === 0 ? 0.3 : 0);
 
   return (
     <div className="flex h-full flex-col p-[6vmin] pb-[14vmin]">
@@ -2298,12 +2295,8 @@ function ResultsSlide({
           Así votasteis
         </h2>
         <p className="mt-2 text-[clamp(16px,1.5vw,24px)] text-fg-mute">
-          {plural(c.totalVotes, "voto", "votos")} en total
-          {top > 0 && (
-            <>
-              {" "}· {winnerCount > 1 ? "empate en cabeza" : `gana ${ranked[0].name}`}
-            </>
-          )}
+          {plural(c.totalVotes, "voto", "votos")} en total.
+          {top > 0 && (winnerCount > 1 ? " Empate en cabeza." : ` Gana ${ranked[0].name}.`)}
         </p>
       </FadeIn>
 
@@ -2360,7 +2353,7 @@ function ResultsSlide({
                       }`}
                       initial={reduce ? { opacity: 0, scaleX: nominee.votes / max } : { scaleX: 0 }}
                       animate={{ opacity: 1, scaleX: nominee.votes / max }}
-                      transition={{ delay: 0.3 + i * 0.06, duration: 1.1, ease: EASE_OUT }}
+                      transition={{ delay: barDelay(i), duration: 1.1, ease: EASE_OUT }}
                     />
                   </span>
                   <span className="flex items-baseline justify-end gap-[0.3em] leading-none">
@@ -2368,7 +2361,7 @@ function ResultsSlide({
                       className={`font-serif tabular ${winner ? "text-primary" : "text-fg"}`}
                       style={{ fontSize: rowH * 0.62 }}
                     >
-                      <CountUp to={nominee.votes} delay={0.3 + i * 0.06} duration={1.1} reduce={reduce} />
+                      <CountUp to={nominee.votes} delay={barDelay(i)} duration={1.1} reduce={reduce} />
                     </span>
                     {c.totalVotes > 0 && (
                       <span className="font-bold text-fg-mute tabular" style={{ fontSize: rowH * 0.26 }}>
@@ -2553,6 +2546,8 @@ function AwardSlide({
           <div className="light-rays top-1/2 left-1/2 lg:left-[30%]" />
         </div>
       )}
+      {revealed && <Beams at={0.2} reduce={reduce} />}
+      {!revealed && <Spotlight reduce={reduce} />}
       <Embers count={revealed ? 32 : 16} reduce={reduce} />
       <div
         className={`relative grid h-full items-center gap-[6vmin] overflow-y-auto p-[6vmin] pb-[14vmin] ${
@@ -2580,11 +2575,7 @@ function AwardSlide({
             <Kicker>{revealed ? `Se lleva ${slide.title}` : "Premio especial"}</Kicker>
           </FadeIn>
           <h2 className="title-serif mt-[2vmin] text-[clamp(48px,9vw,170px)] leading-[0.98]">
-            <MaskedWords
-              text={revealed ? slide.winnerName : slide.title}
-              delay={0.15}
-              reduce={reduce}
-            />
+            <LitTitle text={revealed ? slide.winnerName : slide.title} at={0.25} reduce={reduce} />
           </h2>
           <Sweep delay={0.6} reduce={reduce} />
           {slide.body && (
@@ -2634,7 +2625,7 @@ function FinalSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
     <div className="flex h-full flex-col p-[5vmin] pb-[14vmin]">
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
         <h2 className="title-serif text-[clamp(44px,6.5vw,120px)] leading-[0.98]">
-          <MaskedWords text="Palmarés" reduce={reduce} />
+          <LitTitle text="Palmarés" at={0.2} reduce={reduce} />
         </h2>
         <FadeIn delay={0.3} reduce={reduce}>
           <p className="text-[clamp(16px,1.7vw,26px)] text-fg-mute">
@@ -2650,7 +2641,7 @@ function FinalSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
       >
         {layout && (
           <ul
-            className={`grid justify-center ${layout.scroll ? "" : "h-full content-center"}`}
+            className={`gala-cards grid justify-center ${layout.scroll ? "" : "h-full content-center"}`}
             style={{
               gridTemplateColumns: `repeat(${layout.cols}, ${layout.size}px)`,
               columnGap: layout.gapX,
@@ -2662,9 +2653,9 @@ function FinalSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
               return (
                 <motion.li
                   key={c.id}
-                  className={`award-card ${c.tier === "main" ? "palmares-main" : ""}`}
+                  className={`award-card card-lit ${c.tier === "main" ? "palmares-main" : ""}`}
                   data-state={winners.length ? "picked" : "closed"}
-                  style={{ width: layout.size }}
+                  style={{ width: layout.size, "--at": `${(0.55 + i * 0.12).toFixed(2)}s` } as React.CSSProperties}
                   initial={reduce ? { opacity: 0 } : { opacity: 0, y: 30, scale: 0.94 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={{ delay: 0.45 + i * 0.12, duration: 0.7, ease: EASE_OUT }}
@@ -2727,11 +2718,7 @@ function PorraSlide({
             <Kicker>La porra · {plural(players, "jugador", "jugadores")}</Kicker>
           </FadeIn>
           <h2 className="title-serif mt-[2vmin] text-[clamp(44px,7vw,130px)] leading-[0.98]">
-            <MaskedWords
-              text={champions.length > 1 ? "Pitonisos del año" : "Pitoniso del año"}
-              delay={0.1}
-              reduce={reduce}
-            />
+            <LitTitle text={champions.length > 1 ? "Pitonisos del año" : "Pitoniso del año"} at={0.25} reduce={reduce} />
           </h2>
           <Sweep delay={0.6} reduce={reduce} />
           <FadeIn delay={0.9} reduce={reduce}>
@@ -2773,12 +2760,37 @@ function PorraSlide({
   );
 }
 
+/** Quienes suben a saludar al final: cada persona premiada, una vez. */
+function callersOf(data: ShowData) {
+  const people = new Map<string, string | null>();
+  const add = (name: string, image: string | null) => {
+    if (name && !people.get(name)) people.set(name, image);
+  };
+  for (const c of data.categories) for (const w of winnersOf(c)) add(w.name, w.image);
+  for (const x of data.slides) if (x.kind === "award") add(x.winnerName, x.image);
+  return [...people].map(([name, image]) => ({ name, image })).slice(0, 14);
+}
+
+/** Cuándo saludan y cuándo empieza a cerrarse el telón, en segundos. */
+function callTimes(people: number) {
+  if (people === 0) return { bow: 0, close: 0.5 };
+  const bow = 1.6 + people * 0.14;
+  return { bow, close: bow + 3 };
+}
+
+/**
+ * El final: los ganadores salen juntos, saludan, el telón se cierra y la
+ * despedida se enciende sobre la tela, con fuegos artificiales.
+ */
 function OutroSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
-  // Fuegos artificiales de despedida durante unos segundos.
+  const callers = callersOf(data);
+  const { bow, close } = callTimes(callers.length);
+  const after = reduce ? 0 : close + 1.7;
   useEffect(() => {
     if (reduce) return;
     let shots = 0;
-    const id = window.setInterval(() => {
+    let timer = 0;
+    const shoot = () => {
       shots += 1;
       confetti({
         particleCount: 90,
@@ -2792,56 +2804,67 @@ function OutroSlide({ data, reduce }: { data: ShowData; reduce: boolean }) {
         zIndex: 45,
         disableForReducedMotion: true,
       });
-      if (shots >= 9) window.clearInterval(id);
-    }, 900);
-    return () => window.clearInterval(id);
-  }, [reduce]);
+      if (shots < 9) timer = window.setTimeout(shoot, 900);
+    };
+    timer = window.setTimeout(shoot, (after + 0.6) * 1000);
+    return () => window.clearTimeout(timer);
+  }, [reduce, after]);
 
+  const perRow = callers.length > 7 ? Math.ceil(callers.length / 2) : Math.max(3, callers.length);
   return (
     <div className="stage-warm relative h-full overflow-hidden">
       <PhotoWall photos={data.photos} reduce={reduce} />
-      <Embers count={36} reduce={reduce} />
-      <div className="relative grid h-full place-items-center overflow-y-auto p-[6vmin] pb-[14vmin] text-center">
-        <div className="flex flex-col items-center">
-          <motion.div
-            initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.6, rotate: -8 }}
-            animate={{ opacity: 1, scale: 1, rotate: 0 }}
-            transition={{ duration: 0.9, ease: EASE_OUT }}
-          >
-            <BrandMark size={88} tone="primary" />
-          </motion.div>
-          <FadeIn delay={0.2} reduce={reduce} className="mt-[3vmin]">
-            <Kicker>Fin de la gala</Kicker>
-          </FadeIn>
-          <h2 className="title-serif mt-[2vmin] max-w-[14ch] text-[clamp(52px,9vw,170px)] leading-[0.98]">
-            <MaskedWords text="Hasta el año que viene" delay={0.35} reduce={reduce} />
+      <Beams at={0.2} reduce={reduce} />
+      {!reduce && callers.length > 0 && (
+        <div className="relative flex h-full flex-col items-center justify-center gap-[5vmin] px-[8vw] pt-[14vh] pb-[10vh] text-center">
+          <h2 className="title-serif text-[clamp(32px,5vw,92px)] leading-[1]">
+            <LitTitle text="Un aplauso para todos" at={0.4} reduce={reduce} />
           </h2>
-          <FadeIn delay={1.2} reduce={reduce}>
-            <p className="mt-[3vmin] text-[clamp(18px,2vw,30px)] text-fg">
-              Gracias por votar en {data.eventName}.
+          <ul className="flex flex-wrap items-end justify-center gap-x-[1.6vw] gap-y-[2.4vh]">
+            {callers.map((p, i) => (
+              <li
+                key={p.name}
+                className="curtain-call-item"
+                style={
+                  {
+                    width: `min(${callers.length > 7 ? 19 : 30}vh, ${(76 / perRow).toFixed(2)}vw)`,
+                    "--at": `${(0.7 + i * 0.14).toFixed(2)}s`,
+                    "--bow": `${bow}s`,
+                  } as React.CSSProperties
+                }
+              >
+                <div className="curtain-call-bow">
+                  <div className="award-media rounded-md shadow-glow">
+                    <AwardImage src={p.image} name={p.name} eager />
+                  </div>
+                </div>
+                <p className="mt-2 truncate text-[clamp(12px,1.3vw,22px)] font-extrabold text-fg uppercase">{p.name}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <StageCurtain play="close" at={close} valance reduce={reduce} />
+      <motion.div
+        aria-hidden
+        className="closing-spot"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: after, duration: 0.8, ease: "easeOut" }}
+      />
+      <div className="absolute inset-0 z-[22] grid place-items-center overflow-y-auto px-[9vw] pt-[15vh] pb-[14vmin] text-center">
+        <div className="flex flex-col items-center">
+          <h2 className="title-serif max-w-[13ch] text-[clamp(50px,10vw,190px)] leading-[0.96] text-balance">
+            <LitTitle text="Hasta el año que viene" at={after + 0.3} reduce={reduce} />
+          </h2>
+          <FadeIn delay={reduce ? 0 : after + 1.5} reduce={reduce}>
+            <p className="mt-[4vmin] font-serif text-[clamp(22px,2.7vw,48px)] leading-tight text-balance text-primary">
+              Gracias por venir a {data.eventName}.
             </p>
+            {data.categories.length > 0 && (
+              <p className="mt-[2vmin] text-[clamp(16px,1.5vw,24px)] text-fg">Este año: {tally(data, true)}.</p>
+            )}
           </FadeIn>
-          {data.categories.length > 0 && (
-            <div className="mt-[4vmin] flex flex-wrap justify-center gap-x-[6vmin] gap-y-4">
-              {[
-                { value: data.categories.length, label: data.categories.length === 1 ? "Premio" : "Premios" },
-                { value: data.voterCount, label: data.voterCount === 1 ? "Votante" : "Votantes" },
-                {
-                  value: data.categories.reduce((sum, c) => sum + c.totalVotes, 0),
-                  label: "Votos",
-                },
-              ].map((x, i) => (
-                <FadeIn key={x.label} delay={1.5 + i * 0.15} reduce={reduce}>
-                  <p className="font-serif text-[clamp(36px,4.6vw,84px)] leading-none text-primary tabular">
-                    <CountUp to={x.value} delay={1.55 + i * 0.15} reduce={reduce} />
-                  </p>
-                  <p className="mt-1.5 text-[clamp(13px,1.2vw,19px)] font-extrabold tracking-[0.06em] text-fg uppercase">
-                    {x.label}
-                  </p>
-                </FadeIn>
-              ))}
-            </div>
-          )}
         </div>
       </div>
     </div>
