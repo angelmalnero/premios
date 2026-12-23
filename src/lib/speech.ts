@@ -4,7 +4,8 @@
 // Si no hay voz o está en silencio, la frase pasa al mismo ritmo sin sonar.
 import { useSyncExternalStore } from "react";
 import type { CharacterVoice } from "./characters";
-import { babble } from "./sound";
+import { babble, playClip } from "./sound";
+import { loadClip } from "./voice-clips";
 
 const EMPTY: SpeechSynthesisVoice[] = [];
 let voices: SpeechSynthesisVoice[] = EMPTY;
@@ -59,21 +60,74 @@ function chunksOf(text: string) {
   return out;
 }
 
-/** Dice una frase. Devuelve cómo callarla. */
-export function speak({
-  text,
-  voice,
-  silent,
-  onProgress,
-  onEnd,
-}: {
+type Speech = {
   text: string;
   voice: CharacterVoice;
   silent: boolean;
   /** Por qué letra va y cómo tiene la boca. */
   onProgress: (index: number, mouth: Mouth) => void;
   onEnd: () => void;
-}): () => void {
+};
+
+/** Lo que se espera a la voz de una persona antes de seguir con la del dispositivo. */
+const CLIP_WAIT = 9000;
+
+/** Dice una frase. Devuelve cómo callarla. */
+export function speak(speech: Speech): () => void {
+  return speech.voice.clone && !speech.silent ? speakClip(speech) : speakDevice(speech);
+}
+
+/** Con la voz de una persona. Si no llega a tiempo, sigue la del dispositivo. */
+function speakClip(speech: Speech): () => void {
+  const { text, voice, onProgress, onEnd } = speech;
+  let settled = false;
+  let timer: number | undefined;
+  let quiet: (() => void) | undefined;
+
+  const fallback = () => {
+    if (settled) return;
+    settled = true;
+    window.clearTimeout(wait);
+    quiet = speakDevice(speech);
+  };
+  const wait = window.setTimeout(fallback, CLIP_WAIT);
+
+  loadClip(voice, text).then((buffer) => {
+    if (settled) return;
+    const finish = () => {
+      quiet?.();
+      quiet = undefined;
+      onProgress(text.length, 0);
+      onEnd();
+    };
+    const clip = playClip(buffer, finish);
+    if (!clip) return fallback();
+    settled = true;
+    window.clearTimeout(wait);
+    const ms = buffer.duration * 1000;
+    const since = performance.now();
+    timer = window.setInterval(() => {
+      const i = Math.min(text.length - 1, Math.floor(((performance.now() - since) / ms) * text.length));
+      onProgress(i, clip.level() < 0.02 ? 0 : mouthFor(text[i]) || 1);
+    }, 75);
+    // Por si el navegador no deja sonar y nunca avisa del final.
+    const guard = window.setTimeout(finish, ms + 2500);
+    quiet = () => {
+      window.clearInterval(timer);
+      window.clearTimeout(guard);
+      clip.stop();
+    };
+  }, fallback);
+
+  return () => {
+    settled = true;
+    window.clearTimeout(wait);
+    quiet?.();
+    quiet = undefined;
+  };
+}
+
+function speakDevice({ text, voice, silent, onProgress, onEnd }: Speech): () => void {
   const s = synth();
   const chunks = chunksOf(text);
   const perChar = 68 / voice.rate;

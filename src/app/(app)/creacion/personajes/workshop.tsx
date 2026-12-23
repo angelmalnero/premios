@@ -7,6 +7,8 @@ import { deleteCharacter, saveCharacter } from "@/app/actions/characters";
 import { CharacterView } from "@/components/character/character-view";
 import {
   type Character,
+  CLONE_SPEED,
+  type VoiceClone,
   type CharacterLook,
   type CharacterVoice,
   EXTRAS,
@@ -116,7 +118,7 @@ const TABS: { id: string; label: string; parts: Part[] }[] = [
   { id: "propio", label: "Hecho por ti", parts: [{ type: "pieces" }] },
 ];
 
-export function Workshop({ characters, ai }: { characters: Character[]; ai: boolean }) {
+export function Workshop({ characters, ai, clones }: { characters: Character[]; ai: boolean; clones: VoiceClone[] }) {
   // null: ninguno abierto. "new": uno sin guardar.
   const [open, setOpen] = useState<string | null>(characters[0]?.id ?? null);
   const [fresh, setFresh] = useState<{ n: number; draft: Draft }>({ n: 0, draft: PRESETS[0] });
@@ -217,6 +219,7 @@ export function Workshop({ characters, ai }: { characters: Character[]; ai: bool
           initial={open === "new" ? fresh.draft : current!}
           dirty={dirty || open === "new"}
           ai={ai}
+          clones={clones}
           onCopy={open === "new" || full ? null : (draft) => start({ ...draft, name: `${draft.name} 2`.slice(0, 30) })}
           onDirty={setDirty}
           onSaved={(id) => {
@@ -238,6 +241,7 @@ function Editor({
   initial,
   dirty,
   ai,
+  clones,
   onCopy,
   onDirty,
   onSaved,
@@ -247,6 +251,7 @@ function Editor({
   initial: Draft;
   dirty: boolean;
   ai: boolean;
+  clones: VoiceClone[];
   /** null: aún no se puede copiar. */
   onCopy: ((draft: Draft) => void) | null;
   onDirty: (dirty: boolean) => void;
@@ -264,6 +269,7 @@ function Editor({
   const foreign = voices.filter((v) => !isSpanish(v));
   const speaker = useSpeaker();
   const { look, voice } = draft;
+  const cloned = clones.some((c) => c.id === voice.clone);
 
   function setLook(patch: Partial<CharacterLook>) {
     onDirty(true);
@@ -393,6 +399,22 @@ function Editor({
           <p aria-hidden className="text-[18px] font-extrabold text-fg">
             Voz
           </p>
+          {clones.length > 0 && (
+            <>
+              <label htmlFor="voice-clone" className="label mt-3 block">
+                Voz de una persona
+              </label>
+              <select id="voice-clone" className="field" value={cloned ? (voice.clone ?? "") : ""} onChange={(e) => setVoice({ clone: e.target.value || null })}>
+                <option value="">Ninguna</option>
+                {clones.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+          {!cloned && (<>
           <p className="label mt-3">Manera de hablar</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {VOICE_STYLES.map(({ name, pitch, rate }) => {
@@ -451,7 +473,8 @@ function Editor({
           </select>
           </>)}
           <Range label="Tono" hint={voice.pitch < 0.85 ? "grave" : voice.pitch > 1.15 ? "agudo" : "normal"} min={0.5} max={2} value={voice.pitch} onChange={(pitch) => setVoice({ pitch })} />
-          <Range label="Velocidad" hint={voice.rate < 0.9 ? "lenta" : voice.rate > 1.1 ? "rápida" : "normal"} min={0.5} max={2} value={voice.rate} onChange={(rate) => setVoice({ rate })} />
+          </>)}
+          <Range label="Velocidad" hint={voice.rate < 0.9 ? "lenta" : voice.rate > 1.1 ? "rápida" : "normal"} min={cloned ? CLONE_SPEED[0] : 0.5} max={cloned ? CLONE_SPEED[1] : 2} value={voice.rate} onChange={(rate) => setVoice({ rate })} />
           <label htmlFor="voice-phrase" className="label mt-4 block">
             Frase de prueba
           </label>
@@ -465,7 +488,7 @@ function Editor({
             {speaker.saying ? "Callar" : "Que hable"}
           </button>
           <p className="mt-3 text-[14px] leading-snug text-fg-mute">
-            Las voces son las del ordenador o móvil que presenta, y cada navegador trae las suyas (Edge suele tener más). Elígela en el mismo que uses en la gala; si allí no está, hablará con otra en español.
+            {cloned ? "La primera vez que dice una frase tarda unos segundos y gasta saldo de ElevenLabs. Después queda guardada." : "Las voces son las del ordenador o móvil que presenta, y cada navegador trae las suyas (Edge suele tener más). Elígela en el mismo que uses en la gala; si allí no está, hablará con otra en español."}
           </p>
         </fieldset>
       </div>

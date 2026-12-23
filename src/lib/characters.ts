@@ -292,7 +292,19 @@ export const VOICE_SOUNDS = {
 export type VoiceSound = keyof typeof VOICE_SOUNDS;
 
 /** name: voz del dispositivo ("" = la primera en español). pitch y rate, de 0,5 a 2. */
-export type CharacterVoice = { name: string; pitch: number; rate: number; sound: VoiceSound };
+export type CharacterVoice = {
+  name: string;
+  pitch: number;
+  rate: number;
+  sound: VoiceSound;
+  /** Voz creada a partir de los audios de una persona; manda sobre las demás. */
+  clone?: string | null;
+};
+
+export type VoiceClone = { id: string; name: string };
+export const MAX_CLONES = 10;
+/** Velocidades que admite una voz de persona. */
+export const CLONE_SPEED = [0.7, 1.2] as const;
 
 /** Maneras de hablar listas para usar, sobre cualquier voz. */
 export const VOICE_STYLES: { name: string; pitch: number; rate: number }[] = [

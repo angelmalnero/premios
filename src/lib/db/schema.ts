@@ -342,6 +342,22 @@ export const galaLines = pgTable("gala_lines", {
   size: text("size", { enum: ["corner", "big"] }).notNull().default("corner"),
 });
 
+/** Voces de personas (con su permiso), creadas en ElevenLabs. */
+export const voiceClones = pgTable("voice_clones", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  providerId: text("provider_id").notNull(),
+  createdAt: createdAt(),
+});
+
+/** Frases ya dichas con esas voces: no se pagan dos veces. */
+export const voiceClips = pgTable("voice_clips", {
+  key: text("key").primaryKey(),
+  cloneId: uuid("clone_id").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: createdAt(),
+});
+
 /** El personaje de cada premio (gala_key "cat:id" o "slide:id"). */
 export const galaMascots = pgTable("gala_mascots", {
   galaKey: text("gala_key").primaryKey(),

@@ -772,6 +772,15 @@ export async function loadCast(): Promise<ShowCast> {
   return { characters, lines, mascots: Object.fromEntries(mascots.map((m) => [m.key, m.id])) };
 }
 
+/** Voces de personas, para elegirlas en el taller. */
+export async function getVoiceClones() {
+  const db = await getDb();
+  return db
+    .select({ id: schema.voiceClones.id, name: schema.voiceClones.name })
+    .from(schema.voiceClones)
+    .orderBy(asc(schema.voiceClones.createdAt));
+}
+
 /** El personaje de un premio, para la página de votar. */
 export async function getMascot(galaKey: string) {
   const db = await getDb();

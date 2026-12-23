@@ -60,6 +60,7 @@ import { CapsuleOpenSlide, CapsuleWriteSlide } from "./capsule";
 import { MessageComposer, MessageWall, type WallMessage } from "./message-wall";
 import { QuizSlide } from "./quiz";
 import { LiveTools } from "./live-tools";
+import { loadClip } from "@/lib/voice-clips";
 import { CastLayer, type SpokenLine } from "./cast-layer";
 import { CreditsSlide, Envelope, LobbySlide, prefetchCredits, YearSlide } from "./extra-slides";
 import {
@@ -319,8 +320,38 @@ export function Presentation({
       : cast.lines.flatMap((l) => {
           if (l.galaKey !== slide.key || l.moment !== moment) return [];
           const character = cast.characters.find((c) => c.id === l.characterId);
-          return character ? [{ character, text: fillLine(l.text, slide, moment, show.eventName), size: l.size }] : [];
+          return character ? [{ character, text: fillLine(l.text, slide, moment, show.eventName).trim(), size: l.size }] : [];
         });
+  // Voces de personas: las frases de esta diapositiva y la siguiente se
+  // preparan antes de que toquen.
+  const clipsAhead =
+    !cast || !sound || mode === "follow" || demo
+      ? []
+      : slides.slice(index, index + 2).flatMap((s) =>
+          cast.lines.flatMap((l) => {
+            const voice = l.galaKey === s.key ? cast.characters.find((c) => c.id === l.characterId)?.voice : null;
+            if (!voice?.clone) return [];
+            const text = fillLine(l.text, s, l.moment, show.eventName).trim();
+            // Aún no se sabe quién gana: se prepara al destaparlo.
+            if (/\{(ganador|votos)\}/.test(l.text) && text.includes("…")) return [];
+            return [{ voice, text }];
+          }),
+        );
+  const clipsAheadKey = clipsAhead.map((c) => `${c.voice.clone}|${c.voice.rate}|${c.text}`).join("\n");
+  useEffect(() => {
+    let left = false;
+    void (async () => {
+      // De una en una, para no saturar el servicio.
+      for (const c of clipsAhead) {
+        if (left) return;
+        await loadClip(c.voice, c.text).catch(() => {});
+      }
+    })();
+    return () => {
+      left = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clipsAheadKey]);
   useEffect(() => setSfxVolume(show.music.mix.sfx / 100), [show.music.mix.sfx]);
 
   /** Cambia de diapositiva o de paso, y decide si se anima el destape. */

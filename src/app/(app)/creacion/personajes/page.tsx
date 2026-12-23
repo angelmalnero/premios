@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth";
 import { hasReveal } from "@/lib/characters";
-import { getPresentationData } from "@/lib/data";
+import { getPresentationData, getVoiceClones } from "@/lib/data";
 import { aiReady } from "@/lib/piece-ai";
+import { voicesReady } from "@/lib/voice-ai";
 import { buildSlides, slideLabel } from "@/lib/gala";
 import { SectionHead } from "../tabs";
+import { People } from "./people";
 import { Script, type ScriptSlide } from "./script";
 import { Workshop } from "./workshop";
 
@@ -15,7 +17,7 @@ export const maxDuration = 300;
 
 export default async function CharactersPage() {
   await requireAdmin();
-  const data = await getPresentationData({ withResults: true, lite: true });
+  const [data, clones] = await Promise.all([getPresentationData({ withResults: true, lite: true }), getVoiceClones()]);
   const cast = data.cast ?? { characters: [], lines: [], mascots: {} };
   const slides: ScriptSlide[] = buildSlides(data, { lobby: true }).map((s) => ({
     key: s.key,
@@ -30,7 +32,8 @@ export default async function CharactersPage() {
         title="Personajes"
         intro="Crea a tus presentadores, escribe lo que tienen que decir y lo dirán en voz alta en la gala."
       />
-      <Workshop characters={cast.characters} ai={aiReady()} />
+      <Workshop characters={cast.characters} ai={aiReady()} clones={clones} />
+      <People clones={clones} ready={voicesReady()} />
       <Script characters={cast.characters} lines={cast.lines} mascots={cast.mascots} slides={slides} />
     </div>
   );

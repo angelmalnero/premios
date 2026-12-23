@@ -39,6 +39,38 @@ function audio() {
   return ctx;
 }
 
+export async function decodeClip(bytes: ArrayBuffer): Promise<AudioBuffer> {
+  const ac = audio();
+  if (!ac) throw new Error("Este navegador no puede reproducir audio.");
+  return ac.decodeAudioData(bytes);
+}
+
+/** Reproduce una frase grabada. level() dice lo fuerte que suena ahora (0 a 1). */
+export function playClip(buffer: AudioBuffer, onEnd: () => void) {
+  const ac = audio();
+  if (!ac) return null;
+  const src = ac.createBufferSource();
+  src.buffer = buffer;
+  const meter = ac.createAnalyser();
+  meter.fftSize = 512;
+  const wave = new Float32Array(meter.fftSize);
+  src.connect(meter).connect(ac.destination);
+  src.onended = onEnd;
+  src.start();
+  return {
+    level() {
+      meter.getFloatTimeDomainData(wave);
+      return Math.sqrt(wave.reduce((sum, v) => sum + v * v, 0) / wave.length);
+    },
+    stop() {
+      src.onended = null;
+      src.stop();
+      src.disconnect();
+      meter.disconnect();
+    },
+  };
+}
+
 function noiseBuffer(ac: AudioContext) {
   if (noise) return noise;
   noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);

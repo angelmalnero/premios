@@ -419,5 +419,17 @@ CREATE TABLE IF NOT EXISTS gala_mascots (
   gala_key text PRIMARY KEY,
   character_id uuid NOT NULL REFERENCES gala_characters(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS voice_clones (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  provider_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS voice_clips (
+  key text PRIMARY KEY,
+  clone_id uuid NOT NULL REFERENCES voice_clones(id) ON DELETE CASCADE,
+  data bytea NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE INDEX IF NOT EXISTS gala_lines_key_idx ON gala_lines (gala_key, moment, position);
 `;

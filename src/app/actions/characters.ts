@@ -83,6 +83,7 @@ const characterSchema = z.object({
     pitch: z.number().min(0.5).max(2),
     rate: z.number().min(0.5).max(2),
     sound: z.enum(keysOf(VOICE_SOUNDS)),
+    clone: z.uuid().nullish(),
   }),
 });
 
