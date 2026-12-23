@@ -105,7 +105,11 @@ function plural(n: number, one: string, many: string) {
 
 /* ───────────── Encaje en pantalla ───────────── */
 
-function useElementSize<T extends HTMLElement>() {
+/**
+ * Mide un hueco. Con `steady` (móviles) no hace caso de cambios pequeños de
+ * alto: la barra del navegador o una línea más de texto no mueven las fotos.
+ */
+function useElementSize<T extends HTMLElement>(steady = false) {
   const ref = useRef<T>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   useEffect(() => {
@@ -114,15 +118,23 @@ function useElementSize<T extends HTMLElement>() {
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       setSize((s) =>
-        s && Math.abs(s.w - width) < 1 && Math.abs(s.h - height) < 1
+        s && Math.abs(s.w - width) < (steady ? 16 : 1) && Math.abs(s.h - height) < (steady ? 120 : 1)
           ? s
           : { w: width, h: height },
       );
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [steady]);
   return [ref, size] as const;
+}
+
+/** Rejilla para tocar en el móvil: depende solo del ancho, y se desplaza. */
+function touchCards(w: number): CardLayout {
+  const gapX = 12;
+  const cols = w >= 560 ? 3 : 2;
+  const size = Math.floor((w - gapX * (cols - 1)) / cols);
+  return { cols, size, gapX, gapY: 18, scroll: true, ...cardMetrics(size, "none") };
 }
 
 type SubMode = "none" | "auto" | "always";
@@ -1491,11 +1503,13 @@ function LiveVoteSlide({
   const [mine, setMine] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
   const picked = mine ?? status?.mine ?? null;
-  const [boxRef, box] = useElementSize<HTMLDivElement>();
   const canVote = mode === "follow";
-  const layout = box
-    ? fitCards(c.nominees.length, box.w, box.h, "none", Math.min(canVote ? 260 : 220, box.h * 0.6))
-    : null;
+  const [boxRef, box] = useElementSize<HTMLDivElement>(canVote);
+  const layout = !box
+    ? null
+    : canVote
+      ? touchCards(box.w)
+      : fitCards(c.nominees.length, box.w, box.h, "none", Math.min(220, box.h * 0.6));
 
   async function vote(n: ShowNominee) {
     if (!canVote || sending || n.id === picked) return;
@@ -1558,7 +1572,7 @@ function LiveVoteSlide({
         )}
       </div>
 
-      <div ref={boxRef} className="relative min-h-0 flex-1 p-2" style={{ overflowY: layout?.scroll ? "auto" : "visible" }}>
+      <div ref={boxRef} className="relative min-h-0 flex-1 overscroll-contain p-2" style={{ overflowY: canVote || layout?.scroll ? "auto" : "visible" }}>
         {layout && (
           <ul
             className={`gala-cards grid justify-center ${layout.scroll ? "" : "h-full content-center"}`}
@@ -1682,7 +1696,7 @@ function NomineesSlide({
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
   const cardRefs = useRef(new Map<string, HTMLElement>());
   const envelopeCard = useRef<HTMLDivElement>(null);
-  const [boxRef, box] = useElementSize<HTMLDivElement>();
+  const [boxRef, box] = useElementSize<HTMLDivElement>(phone);
   const latest = useRef({ sound, onRevealEnd, phone });
   useEffect(() => {
     latest.current = { sound, onRevealEnd, phone };
@@ -1892,7 +1906,7 @@ function NomineesSlide({
       <div
         ref={boxRef}
         className="relative mt-[2vmin] min-h-0 flex-1 p-5"
-        style={{ overflowY: layout?.scroll ? "auto" : "visible" }}
+        style={{ overflowY: phone || layout?.scroll ? "auto" : "visible" }}
       >
         {layout && (
           <ul
@@ -1959,6 +1973,7 @@ function NomineesSlide({
                   }}
                 >
                   <BetFrame
+                    phone={phone}
                     canBet={canBet}
                     label={`Apostar por ${n.name}`}
                     pressed={myBet}
@@ -2040,19 +2055,23 @@ function NomineesSlide({
 
 /** Tarjeta de nominado: en el móvil, mientras se puede, se toca para apostar. */
 function BetFrame({
+  phone,
   canBet,
   label,
   pressed,
   onBet,
   children,
 }: {
+  phone: boolean;
   canBet: boolean;
   label: string;
   pressed: boolean;
   onBet: () => void;
   children: React.ReactNode;
 }) {
-  if (!canBet) {
+  // En el móvil es siempre el mismo botón, abierto o cerrado: si cambiara de
+  // elemento, la foto se cargaría y se animaría otra vez.
+  if (!phone) {
     return (
       <div className="award-frame" style={SLOW_FRAME}>
         {children}
@@ -2064,8 +2083,9 @@ function BetFrame({
       type="button"
       className="award-frame w-full text-left"
       style={SLOW_FRAME}
+      disabled={!canBet}
       aria-pressed={pressed}
-      aria-label={label}
+      aria-label={canBet ? label : undefined}
       onClick={(e) => {
         e.stopPropagation();
         onBet();
