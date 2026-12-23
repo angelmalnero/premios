@@ -1572,7 +1572,9 @@ function LiveVoteSlide({
         )}
       </div>
 
-      <div ref={boxRef} className="relative min-h-0 flex-1 overscroll-contain p-2" style={{ overflowY: canVote || layout?.scroll ? "auto" : "visible" }}>
+      {/* Alto de la pantalla, no el de las fotos: si dependiera de ellas,
+          tamaño y hueco se perseguirían sin parar. */}
+      <div ref={boxRef} className="relative min-h-0 min-w-0 flex-1 overscroll-contain p-2 lg:self-stretch" style={{ overflowY: canVote || layout?.scroll ? "auto" : "visible" }}>
         {layout && (
           <ul
             className={`gala-cards grid justify-center ${layout.scroll ? "" : "h-full content-center"}`}
