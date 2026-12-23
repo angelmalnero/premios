@@ -4,7 +4,7 @@ import { ChevronDown, LoaderCircle, Plus, Square, Trash2, Volume2, WandSparkles 
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { fillScript, saveLines, setMascot } from "@/app/actions/characters";
+import { clearScript, fillScript, saveLines, setMascot } from "@/app/actions/characters";
 import { CharacterView } from "@/components/character/character-view";
 import { type CastLine, type Character, MAX_LINE_LENGTH, MAX_LINES, PLACEHOLDERS } from "@/lib/characters";
 import { useSpeaker } from "./use-speaker";
@@ -60,6 +60,22 @@ export function Script({
     });
   }
 
+  const awards = Object.keys(mascots).length;
+  function clear() {
+    const what = [
+      ...(lines.length ? [lines.length === 1 ? "1 frase" : `${lines.length} frases`] : []),
+      ...(awards ? [awards === 1 ? "el personaje de 1 premio" : `los personajes de ${awards} premios`] : []),
+    ].join(" y ");
+    if (!window.confirm(`¿Quitar a los personajes de toda la gala? Se borran ${what}. Los personajes que has creado se quedan. No se puede deshacer.`)) return;
+    startTransition(async () => {
+      const result = await clearScript();
+      if (result.ok) {
+        setOpen(null);
+        toast.success("Los personajes ya no salen en la gala");
+      } else toast.error(result.error);
+    });
+  }
+
   return (
     <section aria-labelledby="guion-personajes" className="mt-20">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -80,6 +96,12 @@ export function Script({
             <Link href="/presentacion" className="btn btn-outline">
               Verlo en la gala
             </Link>
+            {(lines.length > 0 || awards > 0) && (
+              <button type="button" className="btn btn-danger" onClick={clear} disabled={pending}>
+                <Trash2 size={18} aria-hidden />
+                Borrar todas las participaciones
+              </button>
+            )}
           </div>
         )}
       </div>

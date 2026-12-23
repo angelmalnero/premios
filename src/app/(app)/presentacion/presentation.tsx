@@ -341,6 +341,11 @@ export function Presentation({
           const character = cast.characters.find((c) => c.id === l.characterId);
           return character ? [{ character, text: fillLine(l.text, slide, moment, show.eventName).trim(), size: l.size }] : [];
         });
+  // Si alguien presenta a los nominados, las tarjetas le dejan sitio desde el
+  // principio y durante todo el destape, para que nada salte.
+  const castRoom =
+    slide.kind === "nominees" &&
+    Boolean(cast?.lines.some((l) => l.galaKey === slide.key && l.moment === 0 && l.size === "corner"));
   // Voces de personas: las frases de esta diapositiva y la siguiente se
   // preparan antes de que toquen.
   const clipsAhead =
@@ -713,6 +718,7 @@ export function Presentation({
           className="absolute inset-0"
         >
           <SlideView
+            castRoom={castRoom}
             slide={slide}
             data={show}
             phase={phase}
@@ -742,6 +748,7 @@ export function Presentation({
       <CastLayer
         lines={spokenLines}
         wait={castWait}
+        low={slide.kind === "nominees" && moment === 0}
         mascot={mascot}
         scene={`${slide.key}|${moment}|${replay}`}
         sound={sound && mode !== "follow"}
@@ -1100,6 +1107,7 @@ function slideVariants(kind: Transition | "cue") {
 }
 
 function SlideView({
+  castRoom,
   slide,
   data,
   phase,
@@ -1123,6 +1131,7 @@ function SlideView({
   onBet,
   onRevealEnd,
 }: {
+  castRoom: boolean;
   slide: Slide;
   data: ShowData;
   phase: Phase;
@@ -1209,6 +1218,7 @@ function SlideView({
     case "nominees":
       return (
         <NomineesSlide
+          castRoom={castRoom}
           category={slide.category}
           phase={phase}
           onRevealEnd={onRevealEnd}
@@ -1648,6 +1658,7 @@ function LiveVoteSlide({
 }
 
 function NomineesSlide({
+  castRoom,
   category: c,
   phase,
   onRevealEnd,
@@ -1659,6 +1670,8 @@ function NomineesSlide({
   ranking,
   onBet,
 }: {
+  /** Deja libre la franja de abajo: ahí habla un personaje. */
+  castRoom: boolean;
   category: ShowCategory;
   phase: Phase;
   onRevealEnd: () => void;
@@ -1847,7 +1860,7 @@ function NomineesSlide({
     : null;
 
   return (
-    <div className="relative flex h-full flex-col p-[5vmin] pb-[14vmin]">
+    <div className={`relative flex h-full flex-col p-[5vmin] ${castRoom ? "pb-[max(14vmin,29vh)]" : "pb-[14vmin]"}`}>
       <motion.div
         aria-hidden
         className="vignette pointer-events-none absolute inset-0"

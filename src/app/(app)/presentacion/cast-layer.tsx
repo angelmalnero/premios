@@ -14,6 +14,7 @@ export type SpokenLine = { character: Character; text: string; size: "corner" | 
 export function CastLayer({
   lines,
   wait,
+  low,
   mascot,
   scene,
   sound,
@@ -23,6 +24,8 @@ export function CastLayer({
   lines: SpokenLine[];
   /** Milisegundos antes de salir a hablar (mientras se abre el telón). */
   wait: number;
+  /** Más pequeño y pegado abajo, para no tapar las tarjetas. */
+  low: boolean;
   /** El personaje del premio: se queda en una esquina aunque no hable. */
   mascot: Character | null;
   /** Cambia con la diapositiva y el momento: empieza otra escena. */
@@ -37,6 +40,7 @@ export function CastLayer({
         <Entrance key={scene} wait={wait}>
         <Scene
           lines={lines}
+          low={low}
           stay={mascot !== null}
           sound={sound}
           reduce={reduce}
@@ -75,12 +79,14 @@ function Entrance({ wait, children }: { wait: number; children: React.ReactNode 
 
 function Scene({
   lines,
+  low,
   stay,
   sound,
   reduce,
   onTalking,
 }: {
   lines: SpokenLine[];
+  low: boolean;
   /** Al acabar no se va: se queda en su esquina, callado. */
   stay: boolean;
   sound: boolean;
@@ -198,7 +204,7 @@ function Scene({
                     look={character.look}
                     mouth={speaking ? mouth : 0}
                     talking={speaking && talking}
-                    className={`w-auto shrink-0 ${big ? "h-[min(56vh,110vw)]" : "h-[min(36vh,44vw)]"}`}
+                    className={`w-auto shrink-0 ${big ? "h-[min(56vh,110vw)]" : low ? "h-[min(27vh,44vw)]" : "h-[min(36vh,44vw)]"}`}
                   />
                   {speaking && !gone && (
                     <motion.div
@@ -206,7 +212,9 @@ function Scene({
                       className={`cast-bubble min-w-0 ${
                         big
                           ? "max-w-[min(88vw,1100px)] text-center text-[clamp(18px,3.4vh,40px)]"
-                          : "mb-[16vh] max-w-[min(56vw,620px)] text-[clamp(15px,2.4vh,28px)]"
+                          : low
+                            ? "mb-[9vh] max-w-[min(62vw,980px)] text-[clamp(14px,2.3vh,28px)]"
+                            : "mb-[16vh] max-w-[min(56vw,620px)] text-[clamp(15px,2.4vh,28px)]"
                       }`}
                       initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
                       animate={{ opacity: 1, scale: 1 }}

@@ -247,6 +247,18 @@ export async function fillScript(characterIds: string[], keys: string[]): Promis
   return { ok: true, added };
 }
 
+/** Saca a todos los personajes de la gala: sus frases y los premios que llevan. */
+export async function clearScript(): Promise<ActionResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    await tx.delete(galaLines);
+    await tx.delete(galaMascots);
+  });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 /** Dibuja con IA un complemento a partir de una idea y, si se quiere, una foto. */
 export async function createPiece(
   idea: string,
