@@ -50,7 +50,6 @@ function useLinks({ isAdmin, galaMode, proposalsOpen }: NavProps): NavLink[] {
     gala,
     { href: "/album", label: "Álbum", icon: Images },
     { href: "/ganadores", label: "Ganadores", icon: Trophy },
-    CARDS,
   ];
 }
 

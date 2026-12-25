@@ -1,6 +1,6 @@
 "use server";
 
-import { and, count, eq, inArray, sql } from "drizzle-orm";
+import { count, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
@@ -20,6 +20,7 @@ import type { ActionResult } from "@/lib/types";
 const { cards, images, photos } = schema;
 
 const EXPIRED = { ok: false as const, error: "Tu sesión ha caducado. Vuelve a entrar." };
+const ADMIN_ONLY = { ok: false as const, error: "Solo los admins pueden usar las cartas." };
 const GONE = { ok: false as const, error: "Esa carta ya no existe." };
 
 const keysOf = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
@@ -66,6 +67,7 @@ async function photoOf(src: string | null) {
 export async function createCards(input: unknown): Promise<ActionResult<{ ids: string[] }>> {
   const user = await getCurrentUser();
   if (!user) return EXPIRED;
+  if (user.role !== "admin") return ADMIN_ONLY;
   const parsed = z.array(cardSchema).min(1).max(60).safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa la carta." };
 
@@ -99,13 +101,11 @@ export async function createCards(input: unknown): Promise<ActionResult<{ ids: s
 async function canTouch(id: string) {
   const user = await getCurrentUser();
   if (!user) return EXPIRED;
+  if (user.role !== "admin") return ADMIN_ONLY;
   if (!isUuid(id)) return GONE;
   const db = await getDb();
-  const [card] = await db.select({ userId: cards.userId }).from(cards).where(eq(cards.id, id)).limit(1);
+  const [card] = await db.select({ id: cards.id }).from(cards).where(eq(cards.id, id)).limit(1);
   if (!card) return GONE;
-  if (user.role !== "admin" && card.userId !== user.id) {
-    return { ok: false as const, error: "Solo quien hizo la carta o el admin pueden cambiarla." };
-  }
   return { ok: true as const };
 }
 
@@ -128,19 +128,16 @@ export async function updateCard(id: string, input: unknown): Promise<ActionResu
 
 /**
  * Borra de golpe las cartas que se vieron al confirmar, y solo esas: si
- * alguien crea otra mientras tanto, se queda. Las ajenas, solo el admin.
+ * alguien crea otra mientras tanto, se queda.
  */
 export async function deleteCards(input: unknown): Promise<ActionResult<{ count: number }>> {
   const user = await getCurrentUser();
   if (!user) return EXPIRED;
+  if (user.role !== "admin") return ADMIN_ONLY;
   const ids = z.array(z.string().uuid()).min(1).max(5000).safeParse(input);
   if (!ids.success) return { ok: false, error: "No hay cartas que borrar." };
   const db = await getDb();
-  const chosen = inArray(cards.id, ids.data);
-  const gone = await db
-    .delete(cards)
-    .where(user.role === "admin" ? chosen : and(chosen, eq(cards.userId, user.id)))
-    .returning({ id: cards.id });
+  const gone = await db.delete(cards).where(inArray(cards.id, ids.data)).returning({ id: cards.id });
   revalidatePath("/cartas");
   return { ok: true, count: gone.length };
 }

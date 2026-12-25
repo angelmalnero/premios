@@ -14,12 +14,10 @@ const revealed = new Set<string>();
 
 export function CardViewer({
   card,
-  canEdit,
   onEdit,
   onClose,
 }: {
   card: SavedCard;
-  canEdit: boolean;
   onEdit: () => void;
   onClose: () => void;
 }) {
@@ -113,17 +111,13 @@ export function CardViewer({
               {busy ? <LoaderCircle size={18} className="animate-spin" aria-hidden /> : <Download size={18} aria-hidden />}
               Compartir o descargar
             </button>
-            {canEdit && (
-              <>
-                <button type="button" className="btn btn-outline" onClick={onEdit}>
-                  <Pencil size={17} aria-hidden />
-                  Cambiar
-                </button>
-                <button type="button" className="btn btn-danger btn-icon" onClick={remove} disabled={busy} aria-label="Borrar la carta" title="Borrar la carta">
-                  <Trash2 size={18} aria-hidden />
-                </button>
-              </>
-            )}
+            <button type="button" className="btn btn-outline" onClick={onEdit}>
+              <Pencil size={17} aria-hidden />
+              Cambiar
+            </button>
+            <button type="button" className="btn btn-danger btn-icon" onClick={remove} disabled={busy} aria-label="Borrar la carta" title="Borrar la carta">
+              <Trash2 size={18} aria-hidden />
+            </button>
           </div>
         )}
       </div>

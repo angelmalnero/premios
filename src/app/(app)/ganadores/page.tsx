@@ -76,15 +76,17 @@ export default async function WinnersPage() {
             ? "El palmarés de este año. Comparte la imagen de cada premio por WhatsApp o en historias."
             : "Los ganadores de este año se verán aquí cuando termine la gala."}
         </p>
-        <div className="mt-6 flex flex-wrap gap-3">
+        <div className="mt-6 flex flex-wrap gap-3 empty:hidden">
           {visible && (
             <Link href="/recuerdo" className="btn btn-primary">
               Ver el recuerdo de la noche
             </Link>
           )}
-          <Link href="/cartas" className="btn btn-outline">
-            Cartas coleccionables
-          </Link>
+          {isAdmin && (
+            <Link href="/cartas" className="btn btn-outline">
+              Cartas coleccionables
+            </Link>
+          )}
         </div>
         {isAdmin && mode !== "open" && (
           <p className="chip mt-5 bg-primary text-on-primary">

@@ -18,12 +18,10 @@ export function Collection({
   cards,
   winners,
   eventName,
-  isAdmin,
 }: {
   cards: SavedCard[];
   winners: CardWinner[];
   eventName: string;
-  isAdmin: boolean;
 }) {
   const [style, setStyle] = useState<CardStyle>("piratas");
   const [filter, setFilter] = useState("all");
@@ -147,9 +145,6 @@ export function Collection({
               <h2 id="sin-carta" className="text-[24px] leading-none font-extrabold">
                 Ganadores sin carta
               </h2>
-              {isAdmin && missing.some((w) => w.current) && (
-                <p className="mt-2 text-[15px] text-fg-mute">Si la gala aún no se ha abierto a todos, las cartas de este año solo las verás tú.</p>
-              )}
             </div>
             <button type="button" className="btn btn-primary" onClick={makeAll} disabled={pending}>
               {pending ? <LoaderCircle size={18} className="animate-spin" aria-hidden /> : <Sparkles size={18} aria-hidden />}
@@ -225,14 +220,14 @@ export function Collection({
                     </div>
                   ) : (
                     <p className="mt-2 truncate text-center text-[14px] text-fg-mute">
-                      {card.held ? "En secreto hasta la gala" : card.by ? `De ${card.by}` : ""}
+                      {card.by ? `De ${card.by}` : ""}
                     </p>
                   )}
                 </li>
               );
             })}
           </ul>
-          {!copies && (mine.length > 0 || isAdmin) && (
+          {!copies && (
             <div className="mt-12 flex flex-wrap gap-3">
               {mine.length > 0 && (
                 <button type="button" className="btn btn-danger btn-sm" disabled={pending} onClick={() => removeAll(mine, "que has hecho tú")}>
@@ -240,7 +235,7 @@ export function Collection({
                   Borrar todas las mías ({mine.length})
                 </button>
               )}
-              {isAdmin && cards.length > mine.length && (
+              {cards.length > mine.length && (
                 <button type="button" className="btn btn-danger btn-sm" disabled={pending} onClick={() => removeAll(cards, "de todo el grupo, también las de los demás")}>
                   <Trash2 size={16} aria-hidden />
                   Borrar las de todos ({cards.length})
@@ -312,7 +307,6 @@ export function Collection({
         <CardViewer
           key={open.id}
           card={open}
-          canEdit={open.mine || isAdmin}
           onEdit={() => {
             setViewing(null);
             setDraft({ id: open.id, spec: open.spec, src: open.src, current: false });
