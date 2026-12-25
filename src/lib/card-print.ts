@@ -3,7 +3,8 @@
 
 /** Milímetros. */
 const PAGE = { w: 210, h: 297 };
-const CARD = { w: 63.5, h: 88.9 };
+/** La medida de las cartas de siempre: entra en un sobre de 65 × 115 mm. */
+const CARD = { w: 63, h: 88 };
 const GAP = 3;
 const COLS = 3;
 const ROWS = 3;
