@@ -431,5 +431,14 @@ CREATE TABLE IF NOT EXISTS voice_clips (
   data bytea NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS cards (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  spec jsonb NOT NULL,
+  photo_id uuid REFERENCES photos(id) ON DELETE SET NULL,
+  image_id uuid REFERENCES images(id) ON DELETE SET NULL,
+  held boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE INDEX IF NOT EXISTS gala_lines_key_idx ON gala_lines (gala_key, moment, position);
 `;

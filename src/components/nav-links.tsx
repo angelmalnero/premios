@@ -2,6 +2,7 @@
 
 import {
   Clapperboard,
+  GalleryVerticalEnd,
   Images,
   Lightbulb,
   Lock,
@@ -20,7 +21,9 @@ type NavProps = {
   proposalsOpen: boolean;
 };
 
-type NavLink = { href: string; label: string; icon: LucideIcon; locked?: boolean; live?: boolean };
+type NavLink = { href: string; label: string; icon: LucideIcon; locked?: boolean; live?: boolean; /** En el móvil no cabe: se entra desde Ganadores. */ wide?: boolean };
+
+const CARDS: NavLink = { href: "/cartas", label: "Cartas", icon: GalleryVerticalEnd, wide: true };
 
 function useLinks({ isAdmin, galaMode, proposalsOpen }: NavProps): NavLink[] {
   const gala: NavLink = {
@@ -38,6 +41,7 @@ function useLinks({ isAdmin, galaMode, proposalsOpen }: NavProps): NavLink[] {
       { href: "/votar", label: "Votación", icon: Vote },
       { href: "/album", label: "Álbum", icon: Images },
       { href: "/ganadores", label: "Ganadores", icon: Trophy },
+      CARDS,
     ];
   }
   return [
@@ -46,6 +50,7 @@ function useLinks({ isAdmin, galaMode, proposalsOpen }: NavProps): NavLink[] {
     gala,
     { href: "/album", label: "Álbum", icon: Images },
     { href: "/ganadores", label: "Ganadores", icon: Trophy },
+    CARDS,
   ];
 }
 
@@ -100,7 +105,7 @@ const OWN_BOTTOM_BAR = [/^\/creacion\/categorias\/[^/]+/, /^\/creacion\/gala\/cr
  */
 export function BottomNav(props: NavProps) {
   const pathname = usePathname();
-  const links = useLinks(props);
+  const links = useLinks(props).filter((l) => !l.wide);
   if (OWN_BOTTOM_BAR.some((re) => re.test(pathname))) return null;
 
   return (

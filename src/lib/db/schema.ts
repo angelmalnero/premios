@@ -10,6 +10,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { CardSpec } from "../cards";
 import type { CharacterLook, CharacterVoice } from "../characters";
 import type { DesignDoc } from "../design";
 import type { QuizSpec } from "../types";
@@ -362,4 +363,16 @@ export const voiceClips = pgTable("voice_clips", {
 export const galaMascots = pgTable("gala_mascots", {
   galaKey: text("gala_key").primaryKey(),
   characterId: uuid("character_id").notNull(),
+});
+
+/** Cartas coleccionables. La foto es del álbum (photo_id) o de un premio (image_id). */
+export const cards = pgTable("cards", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id"),
+  spec: jsonb("spec").$type<CardSpec>().notNull(),
+  photoId: uuid("photo_id"),
+  imageId: uuid("image_id"),
+  /** De un ganador que aún no se ha destapado: solo la ve el admin. */
+  held: boolean("held").notNull().default(false),
+  createdAt: createdAt(),
 });

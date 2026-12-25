@@ -80,6 +80,7 @@ export default async function AppLayout({
               <Link href="/presentacion" className="transition-colors duration-150 hover:text-primary">Gala</Link>
               <Link href="/album" className="transition-colors duration-150 hover:text-primary">Álbum</Link>
               <Link href="/ganadores" className="transition-colors duration-150 hover:text-primary">Ganadores</Link>
+              <Link href="/cartas" className="transition-colors duration-150 hover:text-primary">Cartas</Link>
               <Link href="/recuerdo" className="transition-colors duration-150 hover:text-primary">Recuerdo</Link>
             </nav>
           </div>
