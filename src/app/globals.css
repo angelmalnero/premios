@@ -2656,13 +2656,31 @@ dialog::backdrop {
   pointer-events: none;
 }
 .card-foil[data-rarity="rara"] {
-  opacity: 0.25;
+  opacity: 0.3;
 }
+/* Galaxia: manchas de color que se mueven a distinto ritmo. */
 .card-foil[data-rarity="epica"] {
-  opacity: 0.4;
+  background-image:
+    radial-gradient(circle at 30% 30%, rgb(255 120 220 / 0.6), transparent 34%), radial-gradient(circle at 70% 60%, rgb(110 170 255 / 0.6), transparent 38%),
+    repeating-linear-gradient(115deg, transparent 0 7%, rgb(190 140 255 / 0.5) 11%, transparent 16%);
+  opacity: 0.45;
+}
+/* Textura fina con arcoíris, como las full art de verdad. */
+.card-foil[data-rarity="fullart"] {
+  background-image:
+    repeating-linear-gradient(100deg, rgb(255 255 255 / 0.16) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(115deg, rgb(255 120 160 / 0.5) 0%, rgb(255 224 120 / 0.5) 7%, rgb(120 240 200 / 0.5) 14%, rgb(120 160 255 / 0.5) 21%, rgb(255 120 160 / 0.5) 28%);
+  opacity: 0.42;
 }
 .card-foil[data-rarity="legendaria"] {
-  opacity: 0.55;
+  opacity: 0.7;
+}
+.card-foil[data-rarity="dorada"] {
+  background-image: repeating-linear-gradient(115deg, transparent 0 12%, rgb(255 205 90 / 0.75) 20%, rgb(255 250 220 / 0.9) 24%, rgb(255 205 90 / 0.75) 28%, transparent 38%);
+  opacity: 0.6;
+}
+.card-tile[data-hit] > canvas {
+  box-shadow: 0 0 26px color-mix(in srgb, var(--hit) 50%, transparent);
 }
 .card-flash {
   position: absolute;
@@ -2670,6 +2688,17 @@ dialog::backdrop {
   background: radial-gradient(circle, #fff8e2 0, rgb(255 210 120 / 0.8) 24%, transparent 62%);
   pointer-events: none;
   animation: card-flash 1500ms ease-out both;
+}
+.card-flash[data-rarity="fullart"] {
+  background: radial-gradient(circle, #fff 0, rgb(170 225 255 / 0.8) 22%, rgb(240 170 255 / 0.5) 42%, transparent 64%);
+}
+.card-flash[data-rarity="dorada"] {
+  inset: -80%;
+  background:
+    radial-gradient(circle, #fffbe8 0, rgb(255 200 70 / 0.85) 26%, transparent 60%),
+    repeating-conic-gradient(rgb(255 220 120 / 0.55) 0 7deg, transparent 7deg 18deg);
+  mask-image: radial-gradient(circle, #000 25%, transparent 66%);
+  animation-duration: 2300ms;
 }
 @keyframes card-flash {
   0% {

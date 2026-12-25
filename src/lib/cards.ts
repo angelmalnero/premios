@@ -19,15 +19,20 @@ export const CARD_TONES = {
 export type CardTone = keyof typeof CARD_TONES;
 
 export const CARD_RARITIES = {
-  comun: { label: "Común", stars: 1, color: "#b9c2c6" },
-  rara: { label: "Rara", stars: 2, color: "#7fc4e8" },
-  epica: { label: "Épica", stars: 3, color: "#c59bf5" },
-  legendaria: { label: "Legendaria", stars: 4, color: "#ffc857" },
+  comun: { label: "Común", hint: "Mate, con el marco liso", stars: 1, level: 1, hit: false, chance: 40, color: "#b9c2c6" },
+  rara: { label: "Rara", hint: "La foto brilla y el marco es de plata", stars: 2, level: 2, hit: false, chance: 28, color: "#7fc4e8" },
+  epica: { label: "Épica", hint: "Brillo de galaxia y marco violeta", stars: 3, level: 3, hit: false, chance: 17, color: "#c59bf5" },
+  fullart: { label: "Full art", hint: "La foto ocupa toda la carta, con textura", stars: 4, level: 3, hit: true, chance: 9, color: "#eef4f7" },
+  legendaria: { label: "Legendaria", hint: "La foto entra en un paisaje de su color", stars: 5, level: 4, hit: true, chance: 4.5, color: "#ffc857" },
+  dorada: { label: "Dorada", hint: "Toda de oro, foto incluida. La más rara", stars: 6, level: 4, hit: true, chance: 1.5, color: "#ffd873" },
 } as const;
 export type CardRarity = keyof typeof CARD_RARITIES;
 
 export const CARD_LIMITS = { name: 32, kind: 48, power: 6, guard: 16, moveName: 30, moveText: 130, damage: 5, quote: 110, set: 40, award: 80 } as const;
 export const MAX_COST = 9;
+/** Un «hit»: sale boca abajo y se destapa. */
+export const isHit = (spec: CardSpec) => spec.manga || CARD_RARITIES[spec.rarity].hit;
+
 /** Cartas que puede guardar cada persona. */
 export const MAX_CARDS = 80;
 
@@ -121,9 +126,16 @@ const pick = <T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.le
 const between = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
+/** La rareza, a suertes: casi siempre normal y muy de vez en cuando, dorada. */
+function rollRarity(): CardRarity {
+  let left = Math.random() * 100;
+  for (const [key, { chance }] of Object.entries(CARD_RARITIES)) if ((left -= chance) < 0) return key as CardRarity;
+  return "comun";
+}
+
 /** Los números, a la escala de cada estilo. */
 export function inventNumbers(style: CardStyle, rarity: CardRarity) {
-  const level = CARD_RARITIES[rarity].stars;
+  const { level } = CARD_RARITIES[rarity];
   if (style === "magia") {
     return { cost: between(level, level + 3), power: String(between(level, level * 3)), guard: String(between(level, level * 3)), damage: ["", ""] };
   }
@@ -150,7 +162,7 @@ export function inventWords(style: CardStyle, award: string | null, damage: stri
 }
 
 export function inventCard(base: { style: CardStyle; name: string; award: string | null; set: string; origin?: string }): CardSpec {
-  const rarity: CardRarity = base.award ? "legendaria" : pick(["comun", "rara", "epica"] as const);
+  const rarity: CardRarity = base.award ? "legendaria" : rollRarity();
   const { damage, ...numbers } = inventNumbers(base.style, rarity);
   return {
     style: base.style,

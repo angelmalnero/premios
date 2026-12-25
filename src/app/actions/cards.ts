@@ -1,6 +1,6 @@
 "use server";
 
-import { count, eq, sql } from "drizzle-orm";
+import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
@@ -124,6 +124,25 @@ export async function updateCard(id: string, input: unknown): Promise<ActionResu
     .where(eq(cards.id, id));
   revalidatePath("/cartas");
   return { ok: true };
+}
+
+/**
+ * Borra de golpe las cartas que se vieron al confirmar, y solo esas: si
+ * alguien crea otra mientras tanto, se queda. Las ajenas, solo el admin.
+ */
+export async function deleteCards(input: unknown): Promise<ActionResult<{ count: number }>> {
+  const user = await getCurrentUser();
+  if (!user) return EXPIRED;
+  const ids = z.array(z.string().uuid()).min(1).max(5000).safeParse(input);
+  if (!ids.success) return { ok: false, error: "No hay cartas que borrar." };
+  const db = await getDb();
+  const chosen = inArray(cards.id, ids.data);
+  const gone = await db
+    .delete(cards)
+    .where(user.role === "admin" ? chosen : and(chosen, eq(cards.userId, user.id)))
+    .returning({ id: cards.id });
+  revalidatePath("/cartas");
+  return { ok: true, count: gone.length };
 }
 
 export async function deleteCard(id: string): Promise<ActionResult> {

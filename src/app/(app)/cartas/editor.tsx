@@ -131,6 +131,9 @@ export function CardEditor({ draft, onClose, onSaved }: { draft: CardDraft; onCl
               )}
               <Choice legend="Color" value={spec.tone} options={CARD_TONES} swatch={(k) => CARD_TONES[k as CardTone].base} onPick={(tone) => set({ tone: tone as CardTone })} />
               <Choice legend="Rareza" value={spec.rarity} options={CARD_RARITIES} onPick={(rarity) => rescale({ rarity: rarity as CardRarity })} />
+              <p className="-mt-3 text-[15px] text-fg-mute">
+                {spec.manga ? "Con la edición manga, la rareza cambia las estrellas, los números y el brillo." : `${CARD_RARITIES[spec.rarity].hint}.`}
+              </p>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Nombre" max={L.name} value={spec.name} onChange={(name) => set({ name })} />

@@ -1,12 +1,12 @@
 "use client";
 
-import { Check, ImagePlus, LoaderCircle, Minus, Plus, Printer, Sparkles } from "lucide-react";
+import { Check, ImagePlus, LoaderCircle, Minus, Plus, Printer, Sparkles, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { createCards } from "@/app/actions/cards";
+import { createCards, deleteCards } from "@/app/actions/cards";
 import { AlbumPicker } from "@/components/album-picker";
 import { makeCardSheets, PER_SHEET, type PrintImage } from "@/lib/card-print";
-import { CARD_STYLES, type CardStyle, type CardWinner, inventCard, originOf, type SavedCard } from "@/lib/cards";
+import { CARD_RARITIES, CARD_STYLES, type CardStyle, type CardWinner, inventCard, isHit, originOf, type SavedCard } from "@/lib/cards";
 import { CardCanvas, renderCard } from "./card-canvas";
 import { type CardDraft, CardEditor, Choice } from "./editor";
 import { CardViewer } from "./viewer";
@@ -52,6 +52,17 @@ export function Collection({
         setFilter("winners");
         toast.success(result.ids.length === 1 ? "Carta creada. Tócala para destaparla." : `${result.ids.length} cartas creadas. Tócalas para destaparlas.`);
       } else toast.error(result.error);
+    });
+  }
+
+  const mine = cards.filter((c) => c.mine);
+  function removeAll(list: SavedCard[], whose: string) {
+    const what = list.length === 1 ? "1 carta" : `${list.length} cartas`;
+    if (!window.confirm(`¿Borrar ${what} ${whose}? No se puede deshacer. Las fotos del álbum se quedan.`)) return;
+    startTransition(async () => {
+      const result = await deleteCards(list.map((c) => c.id));
+      if (result.ok) toast.success(result.count === 1 ? "1 carta borrada" : `${result.count} cartas borradas`);
+      else toast.error(result.error);
     });
   }
 
@@ -180,6 +191,8 @@ export function Collection({
                 <li key={card.id}>
                   <button
                     type="button"
+                    data-hit={isHit(card.spec) || undefined}
+                    style={{ "--hit": CARD_RARITIES[card.spec.rarity].color } as React.CSSProperties}
                     className={`card-tile ${n > 0 ? "outline-3 outline-offset-4 outline-primary" : ""}`}
                     aria-pressed={copies ? n > 0 : undefined}
                     disabled={Boolean(copies) && n === 0 && total >= max}
@@ -219,6 +232,22 @@ export function Collection({
               );
             })}
           </ul>
+          {!copies && (mine.length > 0 || isAdmin) && (
+            <div className="mt-12 flex flex-wrap gap-3">
+              {mine.length > 0 && (
+                <button type="button" className="btn btn-danger btn-sm" disabled={pending} onClick={() => removeAll(mine, "que has hecho tú")}>
+                  <Trash2 size={16} aria-hidden />
+                  Borrar todas las mías ({mine.length})
+                </button>
+              )}
+              {isAdmin && cards.length > mine.length && (
+                <button type="button" className="btn btn-danger btn-sm" disabled={pending} onClick={() => removeAll(cards, "de todo el grupo, también las de los demás")}>
+                  <Trash2 size={16} aria-hidden />
+                  Borrar las de todos ({cards.length})
+                </button>
+              )}
+            </div>
+          )}
         </section>
       )}
 

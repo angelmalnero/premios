@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { deleteCard } from "@/app/actions/cards";
 import { BrandMark } from "@/components/brand-mark";
-import type { SavedCard } from "@/lib/cards";
+import { isHit, type SavedCard } from "@/lib/cards";
 import { shareImage } from "../ganadores/share-image";
 import { CardCanvas, renderCard } from "./card-canvas";
 
-/** Las de ganador se destapan una vez por visita. */
+/** Los hits se destapan una vez por visita. */
 const revealed = new Set<string>();
 
 export function CardViewer({
@@ -26,7 +26,7 @@ export function CardViewer({
   const dialog = useRef<HTMLDialogElement>(null);
   const tilt = useRef<HTMLDivElement>(null);
   const foil = useRef<HTMLDivElement>(null);
-  const [hidden, setHidden] = useState(() => card.spec.manga && !revealed.has(card.id));
+  const [hidden, setHidden] = useState(() => isHit(card.spec) && !revealed.has(card.id));
   const [flash, setFlash] = useState(false);
   const [busy, setBusy] = useState(false);
   const { spec } = card;
@@ -93,14 +93,14 @@ export function CardViewer({
                 <CardCanvas spec={spec} src={card.src} />
                 <div ref={foil} aria-hidden className="card-foil" data-rarity={spec.rarity} />
               </div>
-              {spec.manga && (
+              {isHit(spec) && (
                 <div className="card-face card-back" aria-hidden>
                   <BrandMark size={92} />
                 </div>
               )}
             </div>
           </div>
-          {flash && <div aria-hidden className="card-flash" onAnimationEnd={() => setFlash(false)} />}
+          {flash && <div aria-hidden className="card-flash" data-rarity={spec.rarity} onAnimationEnd={() => setFlash(false)} />}
           {hidden && <button type="button" className="absolute inset-0 rounded-[5%]" onClick={reveal} aria-label="Destapar la carta" />}
         </div>
         {hidden ? (
