@@ -7,7 +7,6 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { QrCode } from "@/components/qr-code";
-import { joinNames } from "@/lib/gala";
 import { initials, plural } from "@/lib/format";
 import type { CreditStats, Selfie, ShowData, ShowSlide } from "@/lib/types";
 import { type Block, creditBlocks, toBlock, type CreditRanking, DEMO_STATS, type QuizBoard } from "./credit-blocks";
@@ -203,20 +202,19 @@ export function LobbySlide({
 
 /**
  * Sobre dorado del destape: entra, tiembla con el redoble, se abre la
- * solapa y sube la tarjeta con el nombre.
+ * solapa y sube la tarjeta. El nombre no se lee aquí: se dice después del
+ * apagón, a lo grande.
  */
 export function Envelope({
   title,
-  names,
+  tie,
   open,
   reduce,
-  cardRef,
 }: {
   title: string;
-  names: string[];
+  tie: boolean;
   open: boolean;
   reduce: boolean;
-  cardRef?: React.Ref<HTMLDivElement>;
 }) {
   return (
     <motion.div
@@ -231,20 +229,15 @@ export function Envelope({
         className="envelope"
         data-open={open || undefined}
         initial={reduce ? { opacity: 0 } : { opacity: 0, y: "55vh", rotate: -6 }}
-        animate={reduce ? { opacity: 1 } : { opacity: 1, y: open ? "14%" : "0%", rotate: 0 }}
-        transition={{ duration: 0.75, ease: EASE_OUT }}
+        animate={reduce ? { opacity: 1 } : { opacity: 1, y: open ? "20%" : "0%", scale: open ? 1.3 : 1, rotate: 0 }}
+        transition={{ duration: open ? 1.8 : 0.75, ease: EASE_OUT }}
       >
         <div className="envelope-body">
           <div className="envelope-back" />
           <div aria-hidden className="envelope-light" />
-          <div ref={cardRef} className="envelope-card" aria-live="assertive">
+          <div className="envelope-card" aria-live="assertive">
             {open && (
-              <>
-                <p className="envelope-card-kicker">
-                  {names.length > 1 ? "Empate. El premio es para" : "Y el premio es para"}
-                </p>
-                <p className="envelope-card-name">{joinNames(names)}</p>
-              </>
+              <p className="envelope-card-name">{tie ? "Hay empate entre…" : "Y el premio es para…"}</p>
             )}
           </div>
           <div className="envelope-front">

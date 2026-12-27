@@ -175,6 +175,89 @@ export function fanfare() {
   window.setTimeout(() => out.disconnect(), 3000);
 }
 
+/** Se enciende un foco: el golpe del interruptor y un zumbido corto. */
+export function spotOn() {
+  const ac = audio();
+  if (!ac) return;
+  const t = ac.currentTime + 0.01;
+  const thump = ac.createOscillator();
+  thump.type = "sine";
+  thump.frequency.setValueAtTime(130, t);
+  thump.frequency.exponentialRampToValueAtTime(48, t + 0.16);
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.5, t);
+  env.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+  thump.connect(env).connect(output(ac));
+  thump.start(t);
+  thump.stop(t + 0.26);
+  snare(ac, t, 0.22, output(ac));
+}
+
+/** El telón que corre: aire que sube y se va. */
+export function whoosh() {
+  const ac = audio();
+  if (!ac) return;
+  const t = ac.currentTime + 0.01;
+  const src = ac.createBufferSource();
+  src.buffer = noiseBuffer(ac);
+  src.loop = true;
+  const band = ac.createBiquadFilter();
+  band.type = "bandpass";
+  band.Q.value = 0.7;
+  band.frequency.setValueAtTime(240, t);
+  band.frequency.exponentialRampToValueAtTime(1100, t + 0.8);
+  band.frequency.exponentialRampToValueAtTime(320, t + 1.8);
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.exponentialRampToValueAtTime(0.3, t + 0.7);
+  env.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+  src.connect(band).connect(env).connect(output(ac));
+  src.start(t);
+  src.stop(t + 1.85);
+}
+
+let clapping: AudioBuffer | null = null;
+
+/** Tres segundos de mucha gente aplaudiendo, en estéreo y sin costura al repetirse. */
+function clapBuffer(ac: AudioContext) {
+  if (clapping) return clapping;
+  const rate = ac.sampleRate;
+  const length = rate * 3;
+  clapping = ac.createBuffer(2, length, rate);
+  for (let channel = 0; channel < 2; channel++) {
+    const data = clapping.getChannelData(channel);
+    for (let k = 0; k < 420; k++) {
+      const from = Math.floor(Math.random() * length);
+      const loud = 0.08 + Math.random() ** 2 * 0.34;
+      const size = Math.floor(rate * (0.012 + Math.random() * 0.02));
+      for (let i = 0; i < size; i++) data[(from + i) % length] += (Math.random() * 2 - 1) * loud * Math.exp((-5 * i) / size);
+    }
+  }
+  return clapping;
+}
+
+/** Aplauso del público durante `seconds`, que crece y se va apagando. */
+export function applause(seconds: number, level = 1) {
+  const ac = audio();
+  if (!ac) return;
+  const t = ac.currentTime + 0.02;
+  const src = ac.createBufferSource();
+  src.buffer = clapBuffer(ac);
+  src.loop = true;
+  const band = ac.createBiquadFilter();
+  band.type = "bandpass";
+  band.frequency.value = 1500;
+  band.Q.value = 0.45;
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.exponentialRampToValueAtTime(0.6 * level, t + 0.6);
+  env.gain.setValueAtTime(0.6 * level, t + seconds * 0.55);
+  env.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  src.connect(band).connect(env).connect(output(ac));
+  src.start(t);
+  src.stop(t + seconds + 0.05);
+}
+
 /** Toque suave: un nominado queda fuera. */
 export function tick() {
   const ac = audio();

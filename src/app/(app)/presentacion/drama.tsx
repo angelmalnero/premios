@@ -36,11 +36,14 @@ export function DramaLayer({
   beat,
   count,
   dark,
+  black,
   reduce,
 }: {
   beat: number;
   count: number | null;
   dark: boolean;
+  /** Apagón total, justo antes de que salga quien gana. */
+  black: boolean;
   reduce: boolean;
 }) {
   return (
@@ -62,6 +65,13 @@ export function DramaLayer({
           transition={{ duration: 0.55, ease: EASE_OUT }}
         />
       )}
+      <motion.div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 z-[40] bg-black"
+        initial={false}
+        animate={{ opacity: black ? 1 : 0 }}
+        transition={{ duration: 0.16 }}
+      />
       <div aria-live="assertive" className="pointer-events-none absolute inset-x-0 top-[5vh] z-[30] flex justify-center">
         <AnimatePresence mode="popLayout">
           {count !== null && (
