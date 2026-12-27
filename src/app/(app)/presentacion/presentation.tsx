@@ -36,7 +36,7 @@ import {
 } from "@/lib/gala";
 import { fillLine, hasReveal, mascotOf } from "@/lib/characters";
 import { loadSong, useGalaMusic } from "@/lib/music";
-import { applause, drumroll, heartbeat, setSfxVolume, tick, unlockAudio, useSoundSetting, whoosh } from "@/lib/sound";
+import { applause, crack, drumroll, heartbeat, setSfxVolume, tick, unlockAudio, useSoundSetting, whoosh } from "@/lib/sound";
 import {
   type GalaBets,
   type GalaPoll,
@@ -65,7 +65,9 @@ import { Beams, LitTitle, SearchSpots, StageCurtain } from "./theater";
 import { bigText, CategorySlide, NomineeRoll, Plate, StageFigure, useCue, VoteTowers, WinnerScene } from "./ceremony";
 import { BallotBox } from "./ballot-box";
 import { LobbySlide } from "./lobby";
-import { CreditsSlide, Envelope, prefetchCredits, YearSlide } from "./extra-slides";
+import { CreditsSlide, prefetchCredits } from "./credits";
+import { Envelope, TO_OPEN } from "./envelope";
+import { YearSlide } from "./extra-slides";
 import {
   CONFETTI,
   CountUp,
@@ -1678,7 +1680,7 @@ function NomineesSlide({
         }),
       );
       // El sobre entra, tiembla con el redoble, cuenta atrás y se abre.
-      const open = t + 3400;
+      const open = t + TO_OPEN;
       at(t, () => {
         setEnvelope("in");
         if (latest.current.sound) stopRoll = drumroll((open - t) / 1000);
@@ -1686,6 +1688,7 @@ function NomineesSlide({
       for (const n of [3, 2, 1]) {
         at(open - n * 1000, () => {
           setCount(n);
+          play(() => crack(4 - n));
           if (latest.current.phone) buzz(n === 1 ? 420 : 220);
         });
       }
@@ -1693,6 +1696,7 @@ function NomineesSlide({
         stopRoll();
         setCount(null);
         setEnvelope("open");
+        play(() => crack(4));
       });
       at(open + TO_BLACK, () => setBlack(true));
       at(open + TO_WINNER, () => latest.current.onRevealEnd());
@@ -1925,6 +1929,7 @@ function NomineesSlide({
             title={c.title}
             tie={winners.length > 1}
             open={envelope === "open"}
+            count={count}
             reduce={reduce}
           />
         )}
@@ -1956,8 +1961,8 @@ function NomineesSlide({
 }
 
 /** Desde que se abre el sobre: cuándo se va la luz y cuándo vuelve sobre quien gana. */
-const TO_BLACK = 1700;
-const TO_WINNER = 2500;
+const TO_BLACK = 2600;
+const TO_WINNER = 3400;
 
 /** Tarjeta de nominado: en el móvil, mientras se puede, se toca para apostar. */
 function BetFrame({
@@ -2350,20 +2355,22 @@ function AwardSlide({
     const timers: number[] = [];
     const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
     let stopRoll = () => {};
-    if (latest.current.sound) stopRoll = drumroll(3.6);
+    if (latest.current.sound) stopRoll = drumroll(TO_OPEN / 1000);
     for (const n of [3, 2, 1]) {
-      at(3600 - n * 1000, () => {
+      at(TO_OPEN - n * 1000, () => {
         setCount(n);
+        if (latest.current.sound) crack(4 - n);
         if (latest.current.phone) buzz(n === 1 ? 420 : 220);
       });
     }
-    at(3600, () => {
+    at(TO_OPEN, () => {
       stopRoll();
       setCount(null);
       setOpen(true);
+      if (latest.current.sound) crack(4);
     });
-    at(3600 + TO_BLACK, () => setBlack(true));
-    at(3600 + TO_WINNER, () => latest.current.onRevealEnd());
+    at(TO_OPEN + TO_BLACK, () => setBlack(true));
+    at(TO_OPEN + TO_WINNER, () => latest.current.onRevealEnd());
     return () => {
       timers.forEach((id) => window.clearTimeout(id));
       stopRoll();
@@ -2410,6 +2417,7 @@ function AwardSlide({
             title={slide.title}
             tie={false}
             open={open}
+            count={count}
             reduce={reduce}
           />
         )}

@@ -193,6 +193,31 @@ export function spotOn() {
   snare(ac, t, 0.22, output(ac));
 }
 
+/** El lacre que cruje: del 1 al 3 se agrieta; el 4 se parte y se abre el papel. */
+export function crack(level: number) {
+  const ac = audio();
+  if (!ac) return;
+  const t = ac.currentTime + 0.01;
+  const out = output(ac);
+  const snaps = level >= 4 ? 7 : 1 + level;
+  for (let k = 0; k < snaps; k++) snare(ac, t + k * 0.028 + Math.random() * 0.012, 0.16 + level * 0.09 - k * 0.02, out);
+  if (level < 4) return;
+  // El papel que se despliega y sale.
+  const src = ac.createBufferSource();
+  src.buffer = noiseBuffer(ac);
+  const high = ac.createBiquadFilter();
+  high.type = "bandpass";
+  high.Q.value = 0.6;
+  high.frequency.setValueAtTime(2600, t + 0.3);
+  high.frequency.linearRampToValueAtTime(5200, t + 0.95);
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.0001, t + 0.3);
+  env.gain.exponentialRampToValueAtTime(0.12, t + 0.5);
+  env.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+  src.connect(high).connect(env).connect(out);
+  src.start(t + 0.3, 0, 0.95);
+}
+
 /** El telón que corre: aire que sube y se va. */
 export function whoosh() {
   const ac = audio();

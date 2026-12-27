@@ -6,8 +6,13 @@ import { type Beat, detectBeat } from "@/lib/beat";
 import { galaCategories } from "@/lib/gala";
 import { loadSong, songPosition } from "@/lib/music";
 import type { ShowData, ShowSlide } from "@/lib/types";
+import { AwardImage } from "@/components/award-image";
 import { AnimeBanner, Aura, ImpactFlash, PowerLevel, Shockwave, SpeedLines } from "./anime-fx";
-import { EASE_OUT, Embers, Kicker, rand } from "./stage";
+import { bigText } from "./ceremony";
+import { FighterCard, SLAM } from "./fighter";
+import { EASE_OUT, Embers, rand } from "./stage";
+
+type Face = { name: string; image: string | null };
 
 /** Un plano del tráiler; `beats` es cuánto dura, en golpes de la canción. */
 type Shot =
@@ -24,7 +29,10 @@ type Shot =
   | { kind: "mosaic"; srcs: string[]; beats: number }
   | { kind: "name"; name: string; src: string | null; beats: number }
   | { kind: "quote"; text: string; beats: number }
-  | { kind: "category"; title: string; beats: number }
+  /** Cara a cara: los nominados de un premio en tiras diagonales. */
+  | { kind: "versus"; title: string; faces: Face[]; beats: number }
+  /** Todos dan su energía a una bola que crece hasta estallar en el título. */
+  | { kind: "charge"; faces: Face[]; beats: number }
   | { kind: "black"; beats: number }
   | { kind: "title"; beats: number };
 
@@ -109,9 +117,29 @@ function buildShots(slide: ShowSlide, data: ShowData): Shot[] {
   shots.push({ kind: "text", text: "Pero solo uno se lo lleva.", beats: 4 });
   shots.push({ kind: "text", text: "¡Que empiece el combate!", beats: 3 });
   shots.push(...photoShots(photos.slice(8, 28), true, seed + 4));
-  for (const c of categories.slice(0, 8)) shots.push({ kind: "category", title: c.title, beats: 1 });
-  shots.push({ kind: "black", beats: 2 }, { kind: "text", text: "Esta noche…", beats: 6 }, { kind: "title", beats: 9999 });
+  for (const c of categories.slice(0, 7)) {
+    shots.push({
+      kind: "versus",
+      title: c.title,
+      faces: c.nominees.slice(0, 5).map((n) => ({ name: n.name, image: n.image })),
+      beats: 2,
+    });
+  }
+  shots.push({ kind: "black", beats: 2 }, { kind: "text", text: "Esta noche…", beats: 4 });
+  if (people.length >= 3) {
+    shots.push({ kind: "charge", faces: people.map((n) => ({ name: n.name, image: n.image })), beats: 7 });
+  }
+  shots.push({ kind: "title", beats: 9999 });
   return shots;
+}
+
+/** Fotos de un plano, para tenerlas descargadas antes del corte. */
+function imagesOf(shot: Shot): string[] {
+  if (shot.kind === "photo" || shot.kind === "framed" || shot.kind === "polaroid") return [shot.src];
+  if (shot.kind === "name") return shot.src ? [shot.src] : [];
+  if (shot.kind === "pair" || shot.kind === "mosaic") return shot.srcs;
+  if (shot.kind === "versus" || shot.kind === "charge") return shot.faces.flatMap((f) => (f.image ? [f.image] : []));
+  return [];
 }
 
 /**
@@ -192,21 +220,33 @@ export function TrailerSlide({
     return () => cancelAnimationFrame(frame);
   }, [ready, beat, songId, starts]);
 
+  // Los cortes van a golpe de canción: las próximas fotos se piden antes.
+  const fetched = useRef(new Set<string>());
+  useEffect(() => {
+    for (const next of shots.slice(pos + 1, pos + 9)) {
+      for (const src of imagesOf(next)) {
+        if (fetched.current.has(src)) continue;
+        fetched.current.add(src);
+        const img = new Image();
+        img.decoding = "async";
+        img.src = src;
+      }
+    }
+  }, [shots, pos]);
+
   const shot = shots[pos];
   const seconds = ((shot.beats * unit * 60) / bpm).toFixed(2);
 
   return (
     <div className="relative h-full overflow-hidden bg-black" aria-label={`Tráiler: ${data.eventName}`}>
       <div key={pos} className="absolute inset-0">
-        {(shot.kind === "photo" || (shot.kind === "name" && shot.src)) && (
+        {shot.kind === "photo" && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={shot.kind === "photo" ? shot.src : (shot.src ?? "")}
+            src={shot.src}
             alt=""
             draggable={false}
-            className={`absolute inset-0 h-full w-full object-cover ${reduce ? "" : "trailer-kb"} ${
-              shot.kind === "name" ? "opacity-45" : ""
-            }`}
+            className={`absolute inset-0 h-full w-full object-cover ${reduce ? "" : "trailer-kb"}`}
             style={
               reduce
                 ? undefined
@@ -295,31 +335,21 @@ export function TrailerSlide({
           <div className={`absolute inset-0 ${!reduce && pos > 1 ? "anime-shake" : ""} bg-[radial-gradient(circle_at_50%_50%,#1a1208,#000_70%)]`}>
             {!reduce && <SpeedLines strong={pos > 1} />}
             {!reduce && pos > 1 && <ImpactFlash />}
-            <TrailerText reduce={reduce} slam>
-              <p className="anime-title max-w-[16ch] text-[clamp(44px,7.4vw,140px)]">{shot.text}</p>
-            </TrailerText>
+            <div className="absolute inset-0 grid place-items-center p-[8vmin] text-center">
+              <SlamWords text={shot.text} seconds={Number(seconds)} reduce={reduce} />
+            </div>
           </div>
         )}
         {shot.kind === "name" && (
-          <>
-            {!reduce && <SpeedLines strong />}
-            <Aura tone={pos % 2 ? "blue" : "gold"} still={reduce} />
-            {!reduce && <Shockwave />}
-            <div className={`absolute inset-0 flex flex-col items-start justify-center gap-[2.5vmin] p-[9vmin] ${reduce ? "" : "anime-shake"}`}>
-              <motion.div
-                initial={reduce ? { opacity: 0 } : { opacity: 0, x: "-30vw" }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.3, ease: EASE_OUT }}
-                className="text-[clamp(14px,1.6vw,26px)]"
-              >
-                <AnimeBanner tone={pos % 2 ? "blue" : "gold"}>Aspirante al título</AnimeBanner>
-              </motion.div>
-              <p className={`anime-title text-[clamp(60px,11vw,210px)] ${pos % 2 ? "anime-title-blue" : ""} ${reduce ? "" : "anime-slam"}`}>
-                {shot.name}
-              </p>
-              <PowerLevel name={shot.name} seconds={Math.max(0.6, Number(seconds) * 0.7)} reduce={reduce} />
-            </div>
-          </>
+          <FighterCard
+            name={shot.name}
+            image={shot.src}
+            banner="Aspirante al título"
+            side={pos % 2 ? "right" : "left"}
+            reduce={reduce}
+          >
+            <PowerLevel name={shot.name} seconds={Math.max(0.6, Number(seconds) * 0.7)} reduce={reduce} />
+          </FighterCard>
         )}
         {shot.kind === "quote" && (
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,#20303a,#04070a_70%)]">
@@ -331,20 +361,8 @@ export function TrailerSlide({
             </TrailerText>
           </div>
         )}
-        {shot.kind === "category" && (
-          <div className={`absolute inset-0 ${pos % 2 ? "bg-[#140a04]" : "bg-[#04101c]"}`}>
-            {!reduce && <SpeedLines strong />}
-            {!reduce && <ImpactFlash />}
-            <TrailerText reduce={reduce} slam>
-              <p className="text-[clamp(14px,1.5vw,24px)]">
-                <AnimeBanner tone={pos % 2 ? "gold" : "blue"}>Esta noche se decide</AnimeBanner>
-              </p>
-              <p className={`anime-title mt-[2.5vmin] max-w-[18ch] text-[clamp(44px,7.4vw,140px)] ${pos % 2 ? "" : "anime-title-blue"}`}>
-                {shot.title}
-              </p>
-            </TrailerText>
-          </div>
-        )}
+        {shot.kind === "versus" && <Versus title={shot.title} faces={shot.faces} gold={pos % 2 === 1} reduce={reduce} />}
+        {shot.kind === "charge" && <Charge faces={shot.faces} seconds={Number(seconds)} reduce={reduce} />}
         {shot.kind === "title" && (
           <div className={`absolute inset-0 grid place-items-center bg-[radial-gradient(circle_at_50%_60%,#3a1a06,#000_72%)] p-[6vmin] text-center ${reduce ? "" : "anime-shake"}`}>
             {!reduce && <SpeedLines strong />}
@@ -353,8 +371,7 @@ export function TrailerSlide({
             {!reduce && <Shockwave delay={0.15} />}
             {!reduce && <ImpactFlash />}
             <div className="relative">
-              <Kicker>Esta noche</Kicker>
-              <h2 className={`anime-title mt-[2vmin] text-[clamp(64px,12vw,230px)] ${reduce ? "" : "anime-slam"}`}>
+              <h2 className={`fighter-name anime-title ${reduce ? "" : "anime-slam"}`} style={bigText(data.eventName, 84, 15)}>
                 {data.eventName}
               </h2>
               <motion.p
@@ -376,13 +393,127 @@ export function TrailerSlide({
   );
 }
 
-function TrailerText({ children, reduce, slam = false }: { children: React.ReactNode; reduce: boolean; slam?: boolean }) {
+/** La frase se clava palabra a palabra, repartida en lo que dura el plano. */
+function SlamWords({ text, seconds, reduce }: { text: string; seconds: number; reduce: boolean }) {
+  const words = text.split(/\s+/);
+  const gap = Math.min(0.32, (seconds * 0.5) / words.length);
+  return (
+    <p className="fighter-name anime-title max-w-[16ch]" style={bigText(text, 84, 11)} aria-label={text}>
+      {words.map((w, i) => (
+        <motion.span
+          key={i}
+          aria-hidden
+          className="mx-[0.12em] inline-block"
+          initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 2.6 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: reduce ? 0.3 : 0.24, delay: reduce ? 0 : i * gap, ease: SLAM }}
+        >
+          {w}
+        </motion.span>
+      ))}
+    </p>
+  );
+}
+
+/** Los nominados de un premio, frente a frente, y el premio que se juegan. */
+function Versus({ title, faces, gold, reduce }: { title: string; faces: Face[]; gold: boolean; reduce: boolean }) {
+  return (
+    <div className="versus" data-tone={gold ? "gold" : "blue"}>
+      <div className="versus-strips">
+        {faces.map((f, i) => (
+          <motion.div
+            key={i}
+            className="versus-strip"
+            initial={reduce ? { opacity: 0 } : { y: i % 2 ? "110%" : "-110%" }}
+            animate={reduce ? { opacity: 1 } : { y: "0%" }}
+            transition={{ duration: 0.3, delay: reduce ? 0 : i * 0.05, ease: EASE_OUT }}
+          >
+            <div className="versus-face">
+              <AwardImage src={f.image} name={f.name} eager />
+            </div>
+          </motion.div>
+        ))}
+      </div>
+      {!reduce && <ImpactFlash delay={0.2} />}
+      <motion.div
+        className="versus-band"
+        initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 1.7, rotate: -3 }}
+        animate={{ opacity: 1, scale: 1, rotate: -3 }}
+        transition={{ duration: 0.3, delay: reduce ? 0 : 0.2, ease: SLAM }}
+      >
+        <p className={`fighter-name anime-title ${gold ? "" : "anime-title-blue"}`} style={bigText(title, 80, 8)}>
+          {title}
+        </p>
+      </motion.div>
+    </div>
+  );
+}
+
+/** «Prestadme vuestra energía»: las caras vuelan a la bola, que crece hasta llenar la pantalla. */
+function Charge({ faces, seconds, reduce }: { faces: Face[]; seconds: number; reduce: boolean }) {
+  return (
+    <div className={`charge ${reduce ? "" : "anime-tremor"}`}>
+      {!reduce && <SpeedLines strong />}
+      <Aura tone="blue" still={reduce} />
+      <motion.div
+        aria-hidden
+        className="charge-ball"
+        initial={reduce ? { opacity: 0, scale: 0.9 } : { opacity: 1, scale: 0.08 }}
+        animate={reduce ? { opacity: 1, scale: 0.9 } : { opacity: 1, scale: [0.08, 0.5, 1, 1.12, 6] }}
+        transition={reduce ? { duration: 0.4 } : { duration: seconds, times: [0, 0.35, 0.72, 0.88, 1], ease: "easeInOut" }}
+      />
+      {faces.map((f, i) => {
+        const angle = (i / faces.length) * Math.PI * 2 + 0.4;
+        const x = `${(Math.cos(angle) * 40).toFixed(1)}vw`;
+        const y = `${(Math.sin(angle) * 34).toFixed(1)}vh`;
+        return (
+          <motion.div
+            key={i}
+            className="charge-face"
+            initial={{ opacity: 0, x, y, scale: 0.7 }}
+            animate={
+              reduce
+                ? { opacity: 1, x, y, scale: 1 }
+                : { opacity: [0, 1, 1, 0], x: [x, x, x, "0vw"], y: [y, y, y, "0vh"], scale: [0.7, 1, 1, 0.1] }
+            }
+            transition={
+              reduce
+                ? { duration: 0.4 }
+                : { duration: seconds * 0.6, delay: i * seconds * 0.025, times: [0, 0.12, 0.5, 1], ease: "easeInOut" }
+            }
+          >
+            <AwardImage src={f.image} name={f.name} eager />
+          </motion.div>
+        );
+      })}
+      <motion.p
+        className="absolute inset-x-0 bottom-[14vh] text-center text-[clamp(16px,2.2vw,38px)]"
+        initial={reduce ? { opacity: 0 } : { opacity: 0, y: 40 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, delay: reduce ? 0 : 0.2, ease: EASE_OUT }}
+      >
+        <AnimeBanner tone="blue">Prestadme vuestra energía</AnimeBanner>
+      </motion.p>
+      {!reduce && (
+        <motion.div
+          aria-hidden
+          className="absolute inset-0 bg-white"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: seconds * 0.88, duration: seconds * 0.1 }}
+        />
+      )}
+    </div>
+  );
+}
+
+function TrailerText({ children, reduce }: { children: React.ReactNode; reduce: boolean }) {
   return (
     <div className="absolute inset-0 grid place-items-center p-[8vmin] text-center">
       <motion.div
-        initial={reduce ? { opacity: 0 } : slam ? { opacity: 0, scale: 2.2 } : { opacity: 0, scale: 1.12 }}
+        initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 1.12 }}
         animate={{ opacity: 1, scale: 1 }}
-        transition={slam && !reduce ? { duration: 0.3, ease: [0.2, 0, 0, 1.25] } : { duration: 0.5, ease: EASE_OUT }}
+        transition={{ duration: 0.5, ease: EASE_OUT }}
       >
         {children}
       </motion.div>

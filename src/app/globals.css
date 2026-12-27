@@ -795,132 +795,209 @@ dialog::backdrop {
 /* ───── El sobre del destape ───── */
 
 .envelope-dim {
-  background: radial-gradient(ellipse 70% 70% at 50% 50%, rgb(10 16 17 / 0.72), rgb(10 16 17 / 0.96));
-  backdrop-filter: blur(3px);
+  background:
+    radial-gradient(ellipse 46% 50% at 50% 52%, rgb(242 163 102 / 0.26), transparent 75%),
+    radial-gradient(ellipse 75% 75% at 50% 50%, rgb(10 16 17 / 0.8), rgb(6 10 11 / 0.98));
 }
 .envelope {
   position: relative;
-  width: min(64vw, 100vh, 760px);
+  width: min(84vw, 84vh, 860px);
   aspect-ratio: 1.6;
+  container-type: inline-size;
+  perspective: 1800px;
 }
-.envelope-body {
+.envelope-piece {
   position: absolute;
   inset: 0;
-  perspective: 1600px;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
-.envelope:not([data-open]) .envelope-body {
-  animation: envelope-tremble 150ms linear 900ms infinite alternate;
+.envelope-shake,
+.envelope-flip,
+.envelope-face {
+  position: absolute;
+  inset: 0;
+}
+.envelope-shake,
+.envelope-flip {
+  transform-style: preserve-3d;
+}
+/* Tiembla más con cada grieta. */
+.envelope[data-crack]:not([data-open]) .envelope-shake {
+  animation: envelope-tremble 110ms linear infinite alternate;
+}
+.envelope[data-crack="1"] {
+  --shake: 0.22deg;
+}
+.envelope[data-crack="2"] {
+  --shake: 0.5deg;
+}
+.envelope[data-crack="3"] {
+  --shake: 0.95deg;
 }
 @keyframes envelope-tremble {
   from {
-    transform: rotate(-0.5deg);
+    transform: rotate(calc(var(--shake) * -1));
   }
   to {
-    transform: rotate(0.5deg);
+    transform: rotate(var(--shake));
   }
 }
-.envelope-back {
+/* Llega de frente y, leído el premio, se da la vuelta. */
+.envelope-flip {
+  transform: rotateY(180deg);
+  animation: envelope-flip 850ms var(--ease-in-out) 1150ms backwards;
+}
+@keyframes envelope-flip {
+  from {
+    transform: rotateY(0deg);
+  }
+}
+.envelope-face {
+  border-radius: 1.5cqw;
+  backface-visibility: hidden;
+  box-shadow: 0 5cqw 10cqw rgb(0 0 0 / 0.65);
+}
+.envelope-face-back {
+  transform: rotateY(180deg);
+}
+.envelope-title {
   position: absolute;
-  inset: 0;
-  border-radius: 10px;
-  background: linear-gradient(160deg, #b67a33, #7d4a18);
-  box-shadow:
-    0 30px 90px rgb(0 0 0 / 0.65),
-    var(--shadow-glow-primary);
+  inset: 27% 8% 9%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-serif);
+  line-height: 1;
+  text-align: center;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+.envelope-title > span {
+  background: linear-gradient(100deg, #d69c50, #f7dca6 30%, #d69c50 52%, #f7dca6 74%, #c98f45);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 /* La tarjeta: dentro del sobre hasta que se abre, y entonces sube. */
 .envelope-card {
   position: absolute;
+  inset: 6%;
   z-index: 1;
-  inset: 7% 6%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  border-radius: 6px;
-  padding: 5% 7% 0;
-  background: #fbf4e6;
-  color: var(--color-bg);
-  text-align: center;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
-  transition: transform 1000ms var(--ease-out) 380ms;
+  filter: drop-shadow(0 0.6cqw 1.4cqw rgb(0 0 0 / 0.4));
+  transition: transform 1150ms var(--ease-out) 900ms;
 }
 .envelope[data-open] .envelope-card {
-  transform: translateY(-64%);
+  transform: translateY(-56%);
 }
-.envelope-card-name {
-  display: -webkit-box;
-  overflow: hidden;
-  margin-top: 0.25em;
-  font-family: var(--font-serif);
-  font-size: clamp(26px, 4.2vw, 62px);
-  line-height: 1;
-  text-transform: uppercase;
-  text-wrap: balance;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}
-.envelope-card-name {
-  animation: fade-in 500ms var(--ease-out) 900ms both;
-}
-.envelope-front {
+.envelope-card-text {
   position: absolute;
-  z-index: 2;
-  inset: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  border-radius: 10px;
-  padding: 0 8% 7%;
-  background: linear-gradient(172deg, #e3ad62, #b57530);
-  clip-path: polygon(0 0, 50% 56%, 100% 0, 100% 100%, 0 100%);
-}
-.envelope-title {
-  max-width: 100%;
+  inset: 31% 10% 22%;
+  display: grid;
+  place-items: center;
   font-family: var(--font-serif);
-  font-size: clamp(16px, 2.3vw, 34px);
-  line-height: 1.05;
+  font-size: 8.4cqw;
+  line-height: 1;
   text-align: center;
   text-transform: uppercase;
   text-wrap: balance;
-  color: #3d230b;
+  color: var(--color-bg);
 }
-/* La solapa gira hacia arriba y, a medio giro, pasa detrás de la tarjeta. */
+.envelope-pocket {
+  z-index: 2;
+}
+/* La solapa gira hacia arriba y, a medio giro, enseña el forro y pasa detrás. */
 .envelope-flap {
   position: absolute;
+  inset: 0;
   z-index: 3;
-  inset: 0 0 auto;
-  height: 58%;
-  background: linear-gradient(180deg, #d69c50, #a96b28);
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transform: perspective(200cqw) rotateX(0deg);
   transform-origin: top;
   transition:
-    transform 700ms var(--ease-in-out),
-    z-index 0ms linear 350ms;
+    transform 800ms var(--ease-in-out) 260ms,
+    z-index 0ms linear 660ms;
 }
 .envelope[data-open] .envelope-flap {
   z-index: 0;
-  transform: rotateX(180deg);
+  transform: perspective(200cqw) rotateX(180deg);
+}
+.envelope-flap-in {
+  opacity: 0;
+}
+.envelope-flap-in,
+.envelope-flap-out {
+  transition: opacity 0ms linear 660ms;
+}
+.envelope[data-open] .envelope-flap-in {
+  opacity: 1;
+}
+.envelope[data-open] .envelope-flap-out {
+  opacity: 0;
 }
 .envelope-seal {
-  position: absolute;
   z-index: 4;
-  top: 58%;
-  left: 50%;
-  display: grid;
-  width: clamp(44px, 6vw, 76px);
-  aspect-ratio: 1;
-  place-items: center;
-  border-radius: 999px;
-  background: radial-gradient(circle at 35% 30%, #ffb97f, var(--color-primary-strong) 55%, #c4672a);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.45);
-  transform: translate(-50%, -62%);
-  transition:
-    opacity 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
 }
-.envelope[data-open] .envelope-seal {
+/* Cada número de la cuenta atrás abre una grieta más. */
+.seal-crack path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
   opacity: 0;
-  transform: translate(-50%, -62%) scale(0.9);
+  transition:
+    stroke-dashoffset 260ms var(--ease-out),
+    opacity 60ms linear;
+}
+.envelope[data-crack] .seal-crack-1 path,
+.envelope:is([data-crack="2"], [data-crack="3"]) .seal-crack-2 path,
+.envelope[data-crack="3"] .seal-crack-3 path {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+.seal-cracks,
+.seal-shadow {
+  transition: opacity 160ms linear;
+}
+.envelope[data-open] :is(.seal-cracks, .seal-shadow) {
+  opacity: 0;
+}
+.envelope[data-open] .seal-whole {
+  visibility: hidden;
+}
+/* Y se parte en dos: cada mitad cae por su lado. */
+.seal-half {
+  transition:
+    transform 760ms cubic-bezier(0.3, 0.1, 0.6, 1),
+    opacity 260ms linear 460ms;
+}
+.envelope[data-open] .seal-half {
+  opacity: 0;
+}
+.envelope[data-open] .seal-left {
+  transform: translate(-120px, 190px) rotate(-75deg);
+}
+.envelope[data-open] .seal-right {
+  transform: translate(130px, 210px) rotate(85deg);
+}
+/* Haces de luz detrás del sobre, cuando ya está abierto. */
+.envelope-rays {
+  position: absolute;
+  inset: -75%;
+  background: repeating-conic-gradient(
+    from 4deg at 50% 50%,
+    rgb(255 220 160 / 0.34) 0deg 5deg,
+    transparent 9deg 17deg,
+    rgb(255 190 120 / 0.2) 21deg 24deg,
+    transparent 28deg 36deg
+  );
+  mask-image: radial-gradient(closest-side, #000 20%, transparent 88%);
+  opacity: 0;
+  transform: scale(0.6) rotate(-14deg);
+  transition:
+    opacity 700ms ease-out 500ms,
+    transform 3200ms var(--ease-out) 400ms;
+}
+.envelope[data-open] .envelope-rays {
+  opacity: 1;
+  transform: none;
 }
 
 /* ───── El año en un minuto ───── */
@@ -1042,12 +1119,15 @@ dialog::backdrop {
   .backdrop-drift,
   .photo-wall-drift,
   .kenburns img,
-  .envelope-body,
+  .envelope-shake,
+  .envelope-flip,
   .credits-column {
     animation: none !important;
   }
   .envelope-card,
-  .envelope-flap {
+  .envelope-flap,
+  .envelope-rays,
+  .seal-half {
     transition-duration: 0ms;
   }
   .ember {
@@ -2042,6 +2122,251 @@ dialog::backdrop {
   to { --anime-angle: 360deg; }
 }
 
+/* Presentación de personaje: foto cortada en diagonal y nombre clavado al otro lado. */
+.fighter {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.fighter[data-tone="gold"] {
+  --edge: linear-gradient(180deg, #fffbe8, #ffd66b 40%, #c9541f);
+  background: radial-gradient(circle at 70% 55%, #4a2208, #0b0502 72%);
+}
+.fighter[data-tone="blue"] {
+  --edge: linear-gradient(180deg, #ffffff, #6cc6ff 40%, #2a6fd6);
+  background: radial-gradient(circle at 30% 55%, #0d2f52, #02070d 72%);
+}
+.fighter-photo,
+.fighter-edge {
+  position: absolute;
+  inset: 0 0 42%;
+  clip-path: polygon(0 0, 100% 0, 100% 82%, 0 100%);
+}
+.fighter-edge {
+  bottom: calc(42% - 1.6vmin);
+  background: var(--edge);
+}
+.fighter[data-side="right"] :is(.fighter-photo, .fighter-edge) {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 82%);
+}
+.fighter-push {
+  position: absolute;
+  inset: 0;
+  background: var(--color-surface-deep);
+}
+.fighter-push-in {
+  animation: fighter-push 5s linear both;
+}
+@keyframes fighter-push {
+  from {
+    transform: scale(1.12);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+.fighter-push img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 28%;
+}
+.fighter-text {
+  position: absolute;
+  inset: 58% 6vw 10vh;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2vmin;
+}
+.fighter-name {
+  font-size: clamp(28px, var(--fit-phone), 110px);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.fighter-quote {
+  max-width: 30ch;
+  font-family: var(--font-serif);
+  font-size: clamp(18px, 2.1vw, 38px);
+  line-height: 1.2;
+  text-wrap: balance;
+  color: #fffbe8;
+}
+@media (min-width: 768px) and (orientation: landscape) {
+  .fighter-photo {
+    inset: 0 44% 0 0;
+    clip-path: polygon(0 0, 100% 0, 78% 100%, 0 100%);
+  }
+  .fighter-edge {
+    inset: 0 calc(44% - 1.8vmin) 0 0;
+    clip-path: polygon(0 0, 100% 0, 78% 100%, 0 100%);
+  }
+  .fighter[data-side="right"] .fighter-photo {
+    inset: 0 0 0 44%;
+    clip-path: polygon(22% 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .fighter[data-side="right"] .fighter-edge {
+    inset: 0 0 0 calc(44% - 1.8vmin);
+    clip-path: polygon(22% 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .fighter-text {
+    inset: 11vh 5vw 11vh 55%;
+    gap: 3vmin;
+  }
+  .fighter[data-side="right"] .fighter-text {
+    inset: 11vh 55% 11vh 5vw;
+  }
+  .fighter-name {
+    font-size: clamp(32px, min(var(--fit), var(--fit-tall)), 270px);
+  }
+}
+
+/* Cara a cara: tiras diagonales con cada nominado. */
+.versus {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #fffbe8;
+}
+.versus[data-tone="blue"] {
+  background: #c9f3ff;
+}
+.versus-strips {
+  position: absolute;
+  inset: 0 -9vw;
+  display: flex;
+  gap: 0.9vmin;
+}
+.versus-strip {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background: var(--color-surface-deep);
+  clip-path: polygon(14% 0, 100% 0, 86% 100%, 0 100%);
+  margin-inline: -1.4vw;
+}
+.versus-face {
+  position: absolute;
+  inset: 0;
+}
+.versus-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+.versus-band {
+  position: absolute;
+  inset: auto -4vw 15vh;
+  display: grid;
+  place-items: center;
+  padding: 2.6vmin 10vw;
+  text-align: center;
+  background: linear-gradient(90deg, #140a04, #3a1a06 50%, #140a04);
+  border-block: 0.7vmin solid #ffd66b;
+  box-shadow: 0 0 6vmin rgb(0 0 0 / 0.7);
+}
+.versus[data-tone="blue"] .versus-band {
+  background: linear-gradient(90deg, #04101c, #0d2f52 50%, #04101c);
+  border-color: #6cc6ff;
+}
+
+/* La bola de energía que reúne a todos. */
+.charge {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(circle, #0d2f52, #01050a 72%);
+}
+.charge > * {
+  grid-area: 1 / 1;
+}
+.charge-ball {
+  width: 42vmin;
+  height: 42vmin;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 20%, #d9f6ff 42%, #6cc6ff 68%, #2a6fd6);
+  box-shadow:
+    0 0 8vmin rgb(108 198 255 / 0.9),
+    0 0 22vmin rgb(42 111 214 / 0.8);
+}
+.charge-face {
+  position: relative;
+  overflow: hidden;
+  width: clamp(60px, 13vmin, 170px);
+  aspect-ratio: 1;
+  border: 0.5vmin solid #c9f3ff;
+  border-radius: 50%;
+  box-shadow: 0 0 4vmin rgb(108 198 255 / 0.9);
+}
+.charge-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.charge-face span {
+  font-size: 5vmin;
+}
+.anime-tremor {
+  animation: anime-tremor 120ms linear infinite alternate;
+}
+@keyframes anime-tremor {
+  from {
+    transform: translate(-0.25vmin, 0.2vmin);
+  }
+  to {
+    transform: translate(0.25vmin, -0.2vmin);
+  }
+}
+
+/* Créditos: el escenario, los rótulos que se funden y el muro del «Gracias». */
+.credits-stage {
+  background: radial-gradient(ellipse at 50% 110%, #2a1406, #05080a 60%);
+}
+.credits-fade {
+  mask-image: linear-gradient(180deg, transparent, #000 16%, #000 86%, transparent);
+}
+.blooper {
+  padding: 1.2vmin 1.2vmin 6.5vmin;
+  background: #fbf4e6;
+  box-shadow: var(--shadow-float);
+}
+.credits-wall {
+  position: absolute;
+  inset: -8%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-auto-rows: 1fr;
+  gap: 1vmin;
+  transform: rotate(-5deg) scale(1.08);
+}
+.credits-wall img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+  animation: credits-light 700ms var(--ease-out) backwards;
+}
+@keyframes credits-light {
+  from {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+@media (min-width: 768px) {
+  .credits-wall {
+    grid-template-columns: repeat(7, 1fr);
+  }
+}
+.credits-wall-shade {
+  background: radial-gradient(ellipse at 50% 50%, rgb(20 9 2 / 0.86), rgb(20 9 2 / 0.6) 55%, rgb(5 8 10 / 0.9));
+}
+
 .anime-still,
 .anime-still * {
   animation-play-state: paused !important;
@@ -2053,7 +2378,10 @@ dialog::backdrop {
   .anime-shock > span,
   .anime-shake,
   .anime-slam,
-  .anime-frame {
+  .anime-frame,
+  .anime-tremor,
+  .fighter-push-in,
+  .credits-wall img {
     animation: none;
   }
   .anime-shock,
