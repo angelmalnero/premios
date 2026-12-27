@@ -98,10 +98,24 @@ export function QuizSlide({
           <div
             role="timer"
             aria-label={`Quedan ${left} segundos`}
-            className={`grid size-[clamp(64px,11vmin,150px)] shrink-0 place-items-center rounded-full border-4 font-serif text-[clamp(30px,5.5vmin,76px)] leading-none tabular ${
-              left <= 5 ? "border-error text-error" : "border-primary text-primary"
+            className={`grid size-[clamp(64px,11vmin,150px)] relative shrink-0 place-items-center rounded-full font-serif text-[clamp(30px,5.5vmin,76px)] leading-none tabular ${
+              left <= 5 ? "text-error" : "text-primary"
             }`}
           >
+            {/* El aro se vacía con el tiempo. */}
+            <svg aria-hidden viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" fill="none" strokeWidth="6">
+              <circle cx="50" cy="50" r="46" className="stroke-slate" />
+              <circle
+                cx="50"
+                cy="50"
+                r="46"
+                pathLength={1}
+                stroke="currentColor"
+                strokeDasharray="1 1"
+                strokeDashoffset={1 - Math.min(1, left / Math.max(1, spec.seconds))}
+                style={{ transition: "stroke-dashoffset 1s linear" }}
+              />
+            </svg>
             {left}
           </div>
         )}
@@ -193,7 +207,7 @@ export function QuizSlide({
               )}
               {(() => {
                 const place = board.findIndex((b) => b.me);
-                return place >= 0 ? ` · vas ${place + 1}º` : "";
+                return place >= 0 ? `, vas ${place + 1}º` : "";
               })()}
             </p>
           </FadeIn>
@@ -220,7 +234,7 @@ function QuizBoard({ board, reduce }: { board: GalaPoll["quizBoard"]; reduce: bo
       transition={{ duration: 0.6, delay: 2.2, ease: EASE_OUT }}
       aria-label="Clasificación del quiz"
     >
-      <p className="text-[clamp(13px,1.2vw,18px)] font-extrabold tracking-[0.06em] text-primary uppercase">Clasificación</p>
+      <p className="text-[clamp(13px,1.2vw,18px)] font-bold text-primary">Clasificación</p>
       <ol className="mt-[1.5vmin] space-y-[1vmin]">
         {top.map((r, i) => (
           <li key={r.name} className="relative flex items-center gap-3 overflow-hidden rounded-sm px-3 py-[0.8vmin]">

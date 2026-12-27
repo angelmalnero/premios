@@ -1,6 +1,6 @@
 "use client";
 
-import { Hourglass, Lock, LoaderCircle } from "lucide-react";
+import { Lock, LoaderCircle } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import type { CapsuleNote, GalaPoll, ShowSlide } from "@/lib/types";
@@ -145,25 +145,41 @@ export function CapsuleOpenSlide({ notes, step, reduce }: { notes: CapsuleNote[]
           {note ? (
             <motion.figure
               key={step}
-              className="max-w-[min(30ch,80vw)]"
-              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 30, rotate: -2 }}
-              animate={{ opacity: 1, y: 0, rotate: 0 }}
+              className="capsule-letter"
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: "40%", rotate: -5, scaleY: 0.5 }}
+              animate={{ opacity: 1, y: "0%", rotate: reduce ? 0 : (rand(step, 9) - 0.5) * 3, scaleY: 1 }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, y: -30 }}
               transition={{ duration: 0.6, ease: EASE_OUT }}
             >
-              <Kicker>
-                Predicción {step} de {notes.length}
-              </Kicker>
-              <blockquote className="title-serif mt-[3vmin] text-[clamp(36px,5.5vw,100px)] leading-[1.05] text-fg">
+              <blockquote
+                className={`font-serif leading-[1.15] text-balance ${
+                  note.text.length > 110 ? "text-[clamp(22px,2.9vw,54px)]" : "text-[clamp(28px,4.2vw,78px)]"
+                }`}
+              >
                 «{note.text}»
               </blockquote>
-              <figcaption className="mt-[3vmin] text-[clamp(18px,2vw,34px)] font-extrabold text-primary uppercase">
-                {note.name}
+              <figcaption className="mt-[4vmin] flex items-baseline justify-between gap-6 text-[clamp(17px,1.9vw,32px)]">
+                <span className="font-extrabold">{note.name}</span>
+                <span className="text-[0.75em] opacity-75">
+                  {step} de {notes.length}
+                </span>
               </figcaption>
             </motion.figure>
           ) : (
             <motion.div key="closed" exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>
-              <Hourglass className="mx-auto text-primary" size={72} aria-hidden />
+              <div aria-hidden className="mb-[4vmin] flex justify-center">
+                {notes.slice(0, 9).map((_, i) => (
+                  <motion.span
+                    key={i}
+                    className="-mx-[1.4vmin] grid h-[10vmin] w-[14vmin] place-items-center rounded-sm bg-[#f3e2c0] text-[4vmin] text-[#7a4a12] shadow-float"
+                    initial={reduce ? { opacity: 0 } : { opacity: 0, y: -160, rotate: 0 }}
+                    animate={{ opacity: 1, y: rand(i, 3) * 14, rotate: (rand(i, 5) - 0.5) * 24 }}
+                    transition={{ delay: 0.1 + i * 0.09, duration: 0.6, ease: EASE_OUT }}
+                  >
+                    <Lock size="1em" />
+                  </motion.span>
+                ))}
+              </div>
               <Kicker>La cápsula del tiempo</Kicker>
               <h2 className="title-serif mt-[2vmin] text-[clamp(44px,8vw,150px)] leading-[0.98] text-fg">
                 <MaskedWords text="Hace un año escribisteis esto" delay={0.2} reduce={reduce} />

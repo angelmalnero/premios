@@ -1,202 +1,23 @@
 "use client";
 
-// Diapositivas que no dependen de una categoría: la sala de espera, el
+// Diapositivas que no dependen de una categoría: el
 // sobre del destape, «El año en un minuto» y los créditos finales.
 import { AnimeBanner, Aura, SpeedLines } from "./anime-fx";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BrandMark } from "@/components/brand-mark";
-import { QrCode } from "@/components/qr-code";
-import { initials, plural } from "@/lib/format";
-import type { CreditStats, Selfie, ShowData, ShowSlide } from "@/lib/types";
+import { plural } from "@/lib/format";
+import type { CreditStats, ShowData, ShowSlide } from "@/lib/types";
 import { type Block, creditBlocks, toBlock, type CreditRanking, DEMO_STATS, type QuizBoard } from "./credit-blocks";
-import { RedCarpet, SelfieButton } from "./red-carpet";
 import {
   EASE_OUT,
   Embers,
   FadeIn,
   Kicker,
   MaskedWords,
-  PhotoWall,
   rand,
   Sweep,
-  useOrigin,
 } from "./stage";
-
-/* ───────────── Sala de espera ───────────── */
-
-const subscribeSecond = (onChange: () => void) => {
-  const id = window.setInterval(onChange, 1000);
-  return () => window.clearInterval(id);
-};
-const getSecond = () => Math.floor(Date.now() / 1000) * 1000;
-const getServerSecond = () => null;
-
-/** "12:05" o "1:02:05" hasta la hora; null si ya ha pasado o no hay hora. */
-function useCountdown(iso: string | null) {
-  const now = useSyncExternalStore(subscribeSecond, getSecond, getServerSecond);
-  if (!iso || now === null) return null;
-  const left = Math.floor((Date.parse(iso) - now) / 1000);
-  if (left <= 0) return null;
-  const h = Math.floor(left / 3600);
-  const m = Math.floor((left % 3600) / 60);
-  const sec = left % 60;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
-}
-
-/** En el ejemplo, la gente va «entrando» sola para ver cómo queda. */
-function useDemoArrivals(names: string[], active: boolean) {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    if (!active) return;
-    const id = window.setInterval(
-      () => setCount((n) => (n >= names.length ? n : n + 1)),
-      900,
-    );
-    return () => window.clearInterval(id);
-  }, [active, names.length]);
-  return names.slice(0, count);
-}
-
-export function LobbySlide({
-  data,
-  present,
-  selfies,
-  phone,
-  live,
-  sound,
-  demo,
-  reduce,
-}: {
-  data: ShowData;
-  /** Quién ha entrado con el móvil; null si no se sabe (vista previa). */
-  present: string[] | null;
-  selfies: Selfie[];
-  /** Se ve en el móvil de alguien que sigue la gala. */
-  phone: boolean;
-  /** Gala en directo (los selfies solo van en directo). */
-  live: boolean;
-  sound: boolean;
-  demo: boolean;
-  reduce: boolean;
-}) {
-  const faces = new Map(selfies.map((s) => [s.name, s.photo]));
-  const origin = useOrigin();
-  const countdown = useCountdown(data.startsAt);
-  const simulated = useDemoArrivals(data.people, demo);
-  const here = demo ? simulated : (present ?? []);
-  const total = data.people.length;
-
-  return (
-    <div className="stage-warm relative h-full overflow-hidden">
-      <PhotoWall photos={data.photos} reduce={reduce} />
-      <Embers count={24} reduce={reduce} />
-      <div className="relative flex h-full flex-col gap-[4vmin] overflow-y-auto p-[6vmin] pb-[16vmin]">
-        <div className="flex items-start justify-between gap-6">
-          <div className="min-w-0">
-            <FadeIn reduce={reduce}>
-              <BrandMark size={phone ? 40 : 56} tone="primary" />
-            </FadeIn>
-            <FadeIn delay={0.1} reduce={reduce} className="mt-[3vmin]">
-              <Kicker>{phone ? "Ya estás dentro" : "Sala de espera"}</Kicker>
-            </FadeIn>
-            <h1 className="title-serif mt-[1.5vmin] text-[clamp(44px,9vw,170px)] leading-[0.98] text-fg">
-              <MaskedWords text={data.eventName} delay={0.15} reduce={reduce} />
-            </h1>
-            <Sweep delay={0.7} reduce={reduce} />
-            {phone && live && !demo && (
-              <FadeIn delay={0.8} reduce={reduce} className="mt-[4vmin]">
-                <SelfieButton />
-              </FadeIn>
-            )}
-          </div>
-          {!phone && origin && (
-            <FadeIn delay={0.6} reduce={reduce} className="hidden shrink-0 flex-col items-center gap-3 sm:flex">
-              <QrCode
-                text={`${origin}/presentacion`}
-                size="min(24vh, 220px)"
-                label="Código QR para seguir la gala desde el móvil"
-              />
-              <p className="max-w-[16ch] text-center text-[clamp(14px,1.2vw,19px)] leading-snug text-fg">
-                Entra desde el móvil para reaccionar y votar
-              </p>
-            </FadeIn>
-          )}
-        </div>
-
-        <FadeIn delay={0.9} reduce={reduce}>
-          <p className="text-[clamp(14px,1.3vw,20px)] font-extrabold tracking-[0.06em] text-fg uppercase">
-            {countdown ? "Empezamos en" : "Empezamos enseguida"}
-          </p>
-          {countdown && (
-            <p
-              role="timer"
-              className="mt-1 font-serif text-[clamp(56px,9vw,150px)] leading-none text-primary tabular"
-            >
-              {countdown}
-            </p>
-          )}
-        </FadeIn>
-
-        <div className="mt-auto">
-          <p className="flex flex-wrap items-baseline gap-x-3 text-[clamp(14px,1.3vw,20px)] font-extrabold tracking-[0.06em] text-fg uppercase">
-            Ya estáis aquí
-            {total > 0 && (
-              <span className="font-serif text-[clamp(26px,2.6vw,44px)] leading-none font-normal tracking-normal text-primary normal-case tabular">
-                {here.length} de {total}
-              </span>
-            )}
-          </p>
-          {present === null && !demo ? (
-            <p className="mt-3 max-w-[48ch] text-[clamp(15px,1.4vw,22px)] text-fg-mute">
-              En directo, aquí irán saliendo los nombres según entre cada uno con el móvil.
-            </p>
-          ) : here.length === 0 ? (
-            <p className="mt-3 text-[clamp(15px,1.4vw,22px)] text-fg-mute">
-              Todavía no ha entrado nadie.
-            </p>
-          ) : (
-            <ul className="mt-[2vmin] flex flex-wrap gap-[1.2vmin]" aria-live="polite">
-              {here.map((name) => (
-                <motion.li
-                  key={name}
-                  className="flex items-center gap-[1vmin] rounded-full bg-surface/85 py-[0.8vmin] pr-[2vmin] pl-[0.8vmin] text-[clamp(15px,1.6vw,26px)] font-extrabold text-fg uppercase shadow-soft"
-                  initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.85, y: 12 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  transition={{ duration: 0.45, ease: EASE_OUT }}
-                >
-                  {faces.has(name) ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={faces.get(name)}
-                      alt=""
-                      className="size-[clamp(28px,3.2vw,52px)] rounded-full object-cover"
-                    />
-                  ) : (
-                    <span
-                      aria-hidden
-                      className="grid size-[clamp(28px,3.2vw,52px)] place-items-center rounded-full bg-primary text-[0.7em] text-on-primary"
-                    >
-                      {initials(name)}
-                    </span>
-                  )}
-                  {name}
-                </motion.li>
-              ))}
-            </ul>
-          )}
-          <p className="mt-[3vmin] text-[clamp(13px,1.1vw,17px)] font-bold tracking-[0.06em] text-fg-mute uppercase">
-            {phone
-              ? "Mira la pantalla grande. Desde aquí puedes reaccionar con los botones de abajo"
-              : "Empieza cuando quieras con la flecha derecha o desde el mando, aunque falte gente"}
-          </p>
-        </div>
-      </div>
-      {!phone && live && <RedCarpet selfies={selfies} sound={sound} reduce={reduce} />}
-    </div>
-  );
-}
 
 /* ───────────── El sobre ───────────── */
 
@@ -327,7 +148,7 @@ export function YearSlide({ slide, reduce }: { slide: ShowSlide; reduce: boolean
           >
             <div>
               <FadeIn reduce={reduce}>
-                <Kicker>{plural(months.length, "mes", "meses")} · {plural(total, "foto", "fotos")}</Kicker>
+                <Kicker>{plural(total, "foto", "fotos")} de {plural(months.length, "mes", "meses")}</Kicker>
               </FadeIn>
               <h2 className="title-serif mt-[2vmin] text-[clamp(52px,9vw,170px)] leading-[0.98]">
                 <MaskedWords text={slide.title} delay={0.1} reduce={reduce} />
@@ -375,9 +196,6 @@ export function YearSlide({ slide, reduce }: { slide: ShowSlide; reduce: boolean
             </div>
             <div className="year-shade absolute inset-0" />
             <div className="absolute bottom-0 left-0 p-[6vmin] pb-[14vmin]">
-              <p className="text-[clamp(14px,1.3vw,20px)] font-extrabold tracking-[0.06em] text-primary uppercase tabular">
-                {current.month + 1} / {months.length}
-              </p>
               <h2 className="title-serif mt-[1vmin] text-[clamp(56px,10vw,190px)] leading-[0.95]">
                 <MaskedWords text={months[current.month].label} reduce={reduce} />
               </h2>

@@ -78,10 +78,10 @@ export function FadeIn({
   );
 }
 
-/** Rótulo naranja en mayúsculas que encabeza cada diapositiva. */
+/** Rótulo naranja que encabeza cada diapositiva. */
 export function Kicker({ children }: { children: React.ReactNode }) {
   return (
-    <p className="text-[clamp(15px,1.5vw,24px)] font-extrabold tracking-[0.06em] text-primary uppercase">
+    <p className="text-[clamp(16px,1.6vw,26px)] font-bold text-primary">
       {children}
     </p>
   );

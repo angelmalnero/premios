@@ -62,8 +62,10 @@ import { LiveTools } from "./live-tools";
 import { loadClip } from "@/lib/voice-clips";
 import { CastLayer, type SpokenLine } from "./cast-layer";
 import { Beams, LitTitle, SearchSpots, StageCurtain } from "./theater";
-import { bigText, CategorySlide, NomineeRoll, useCue, VoteTowers, WinnerScene } from "./ceremony";
-import { CreditsSlide, Envelope, LobbySlide, prefetchCredits, YearSlide } from "./extra-slides";
+import { bigText, CategorySlide, NomineeRoll, Plate, StageFigure, useCue, VoteTowers, WinnerScene } from "./ceremony";
+import { BallotBox } from "./ballot-box";
+import { LobbySlide } from "./lobby";
+import { CreditsSlide, Envelope, prefetchCredits, YearSlide } from "./extra-slides";
 import {
   CONFETTI,
   CountUp,
@@ -73,7 +75,6 @@ import {
   Kicker,
   MaskedWords,
   PhotoWall,
-  Sweep,
   useCelebration,
   useOrigin,
 } from "./stage";
@@ -1469,9 +1470,7 @@ function LiveVoteSlide({
               size="min(26vh, 240px)"
               label="Código QR para abrir la gala en el móvil"
             />
-            <p className="max-w-[18ch] text-[clamp(15px,1.3vw,20px)] leading-snug text-fg-mute">
-              Escanéalo si aún no tienes la gala abierta en el móvil.
-            </p>
+            {status && <BallotBox voters={status.voters} total={status.total} reduce={reduce} />}
           </FadeIn>
         )}
       </div>
@@ -1778,7 +1777,7 @@ function NomineesSlide({
         </div>
         {phase === 0 && bets && bets.total > 0 && !phone && (
           <div className="shrink-0 text-right" aria-live="polite">
-            <p className="text-[clamp(13px,1.2vw,18px)] font-extrabold tracking-[0.06em] text-fg-mute uppercase">
+            <p className="text-[clamp(13px,1.2vw,18px)] font-bold text-fg-mute">
               Apuestas de la sala
             </p>
             <p className="font-serif text-[clamp(44px,5.2vw,88px)] leading-none text-primary tabular">{bets.total}</p>
@@ -1786,7 +1785,7 @@ function NomineesSlide({
         )}
         {showCounter && (
           <div className="shrink-0 text-right" aria-live="polite">
-            <p className="text-[clamp(13px,1.2vw,18px)] font-extrabold tracking-[0.06em] text-fg-mute uppercase">
+            <p className="text-[clamp(13px,1.2vw,18px)] font-bold text-fg-mute">
               Quedan
             </p>
             <p className="relative h-[clamp(44px,5.2vw,88px)] overflow-hidden font-serif text-[clamp(44px,5.2vw,88px)] leading-none text-primary tabular">
@@ -2027,7 +2026,7 @@ function BetResults({
       <FadeIn delay={2.4} reduce={reduce}>
         <p className={`chip mt-[3vmin] min-h-11 px-4 text-[16px] ${hit ? "bg-primary text-on-primary" : "bg-surface text-fg"}`}>
           {hit ? "¡Acertaste tu apuesta!" : "Esta vez no acertaste"}
-          {mine >= 0 && ` · vas ${mine + 1}º con ${plural(ranking[mine].hits, "acierto", "aciertos")}`}
+          {mine >= 0 && `, vas ${mine + 1}º con ${plural(ranking[mine].hits, "acierto", "aciertos")}`}
         </p>
       </FadeIn>
     );
@@ -2035,7 +2034,7 @@ function BetResults({
   return (
     <FadeIn delay={2.6} reduce={reduce}>
       <div className="mt-[3vmin] max-w-[52ch] rounded-md bg-surface/80 p-[2vmin] backdrop-blur-[20px]">
-        <p className="text-[clamp(13px,1.2vw,18px)] font-extrabold tracking-[0.06em] text-primary uppercase">
+        <p className="text-[clamp(13px,1.2vw,18px)] font-bold text-primary">
           {right.length === 0
             ? `Nadie lo vio venir (${plural(bets.total, "apuesta", "apuestas")})`
             : `Acertaron ${right.length} de ${bets.total}`}
@@ -2228,37 +2227,26 @@ function ResultsSlide({
 
 /** Diapositiva de texto: una pausa, un brindis, un aviso. */
 function TextSlide({ slide, reduce }: { slide: ShowSlide; reduce: boolean }) {
+  const image = Boolean(slide.image);
   return (
     <div className="stage-warm relative h-full overflow-hidden">
+      {image && <StageFigure src={slide.image} name={slide.title} side="right" at={0.1} />}
       <Embers count={20} reduce={reduce} />
       <div
-        className={`relative grid h-full items-center gap-[6vmin] overflow-y-auto p-[6vmin] pb-[14vmin] ${
-          slide.image ? "lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]" : ""
+        className={`relative flex h-full flex-col overflow-x-hidden overflow-y-auto p-[6vmin] pb-[14vmin] ${
+          image ? "justify-end lg:justify-center" : "items-center justify-center text-center"
         }`}
       >
-        <div>
-          <h2 className="title-serif text-[clamp(52px,9vw,170px)] leading-[0.98]">
-            <MaskedWords text={slide.title} delay={0.1} reduce={reduce} />
-          </h2>
-          <Sweep delay={0.6} reduce={reduce} />
-          {slide.body && (
-            <FadeIn delay={0.8} reduce={reduce}>
-              <p className="mt-[3vmin] max-w-[40ch] text-[clamp(18px,2vw,32px)] leading-snug whitespace-pre-line text-fg">
-                {slide.body}
-              </p>
-            </FadeIn>
-          )}
-        </div>
-        {slide.image && (
-          <motion.div
-            initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.3, duration: 0.9, ease: EASE_OUT }}
-          >
-            <div className="award-media kenburns mx-auto size-[min(62vh,80vw)] rounded-md shadow-glow lg:size-[min(70vh,38vw)]">
-              <AwardImage src={slide.image} name={slide.title} eager />
-            </div>
-          </motion.div>
+        <h2
+          className={`stage-name title-serif ${image ? "lg:max-w-[54vw]" : "max-w-[88vw]"}`}
+          style={bigText(slide.title, image ? 50 : 84, image ? 9 : 11)}
+        >
+          <LitTitle text={slide.title} at={0.2} reduce={reduce} />
+        </h2>
+        {slide.body && (
+          <FadeIn delay={0.8} reduce={reduce}>
+            <p className="mt-[3vmin] max-w-[40ch] text-[clamp(19px,2.1vw,36px)] leading-snug whitespace-pre-line text-fg">{slide.body}</p>
+          </FadeIn>
         )}
       </div>
     </div>
@@ -2524,6 +2512,7 @@ function PorraSlide({
   const best = entries[0]?.points ?? 0;
   const champions = best > 0 ? entries.filter((e) => e.points === best) : [];
   const top = entries.slice(0, 8);
+  const champion = champions.length ? joinNames(champions.map((c) => c.name)) : "Nadie acertó";
   useCelebration(champions.length > 0, reduce);
 
   return (
@@ -2532,16 +2521,17 @@ function PorraSlide({
       <div className="relative grid h-full items-center gap-[6vmin] overflow-y-auto p-[6vmin] pb-[14vmin] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div>
           <FadeIn reduce={reduce}>
-            <Kicker>La porra · {plural(players, "jugador", "jugadores")}</Kicker>
+            <Kicker>La porra, {plural(players, "jugador", "jugadores")}</Kicker>
           </FadeIn>
-          <h2 className="title-serif mt-[2vmin] text-[clamp(44px,7vw,130px)] leading-[0.98]">
-            <LitTitle text={champions.length > 1 ? "Pitonisos del año" : "Pitoniso del año"} at={0.25} reduce={reduce} />
+          <h2 className="stage-name title-serif mt-[2vmin]" style={bigText(champion, 42, 9)}>
+            <LitTitle text={champion} at={0.25} reduce={reduce} />
           </h2>
-          <Sweep delay={0.6} reduce={reduce} />
-          <FadeIn delay={0.9} reduce={reduce}>
-            <p className="mt-[3vmin] font-serif text-[clamp(40px,6vw,110px)] leading-none text-primary">
-              {champions.length ? joinNames(champions.map((c) => c.name)) : "Nadie acertó"}
-            </p>
+          {champions.length > 0 && (
+            <div className="mt-[3vmin]">
+              <Plate at={1}>{champions.length > 1 ? "Pitonisos del año" : "Pitoniso del año"}</Plate>
+            </div>
+          )}
+          <FadeIn delay={1.4} reduce={reduce}>
             {champions.length > 0 && (
               <p className="mt-3 text-[clamp(16px,1.6vw,26px)] text-fg">
                 {plural(best, "acierto", "aciertos")}

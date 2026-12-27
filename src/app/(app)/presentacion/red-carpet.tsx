@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { prepareAlbumPhoto } from "@/lib/image-client";
 import { shutter } from "@/lib/sound";
 import type { Selfie } from "@/lib/types";
+import { bigText } from "./ceremony";
 import { EASE_OUT, Kicker, MaskedWords, rand } from "./stage";
 
 const SHOW_MS = 5200;
@@ -75,7 +76,7 @@ export function RedCarpet({ selfies, sound, reduce }: { selfies: Selfie[]; sound
             </motion.div>
             <div>
               <Kicker>Llega a la alfombra roja</Kicker>
-              <p className="title-serif mt-[1.5vmin] text-[clamp(56px,9vw,170px)] leading-[0.95] text-fg">
+              <p className="stage-name title-serif mt-[1.5vmin] text-fg" style={bigText(current.name, 44, 10)}>
                 <MaskedWords text={current.name} delay={0.35} reduce={reduce} />
               </p>
             </div>

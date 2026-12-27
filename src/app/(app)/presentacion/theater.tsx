@@ -17,7 +17,8 @@ export function StageCurtain({
   valance = false,
   reduce,
 }: {
-  play: "open" | "close";
+  /** `closed`: quieto y cerrado. */
+  play: "open" | "close" | "closed";
   at?: number;
   /** La bambalina: el festón de tela de arriba. */
   valance?: boolean;

@@ -2699,6 +2699,270 @@ dialog::backdrop {
   }
 }
 
+/* ───── Sala de espera: el patio de butacas ───── */
+.lobby-curtain {
+  position: absolute;
+  inset: 0;
+}
+/* La luz de sala: cálida sobre el nombre, oscura hacia las butacas. */
+.lobby-light {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background:
+    radial-gradient(ellipse 58% 46% at 50% 26%, rgb(255 206 160 / 0.2), transparent 72%),
+    linear-gradient(180deg, rgb(4 9 11 / 0.35), rgb(4 9 11 / 0.55) 45%, rgb(4 9 11 / 0.93) 88%);
+  pointer-events: none;
+}
+.seats {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 3vh;
+}
+.seat-row {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+/* La fila de delante tapa los asientos de la de atrás. */
+.seat-row + .seat-row {
+  margin-top: calc(var(--w) * -0.14);
+}
+.seat {
+  position: relative;
+  width: var(--w);
+  height: calc(var(--w) * 1.24);
+  flex: none;
+  perspective: 700px;
+  font-size: calc(var(--w) * 0.125);
+}
+/* Apagada hasta que llega su dueño: entonces le da el foco. */
+.seat-back,
+.seat-cushion {
+  position: absolute;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-primary) 34%, #1a0d06), color-mix(in srgb, var(--color-primary) 16%, #120904));
+  transition: filter 700ms var(--ease-out);
+  filter: brightness(0.6);
+}
+.seat-back {
+  inset: 0 3% 8%;
+  border-radius: 18% 18% 6% 6% / 15% 15% 5% 5%;
+  box-shadow:
+    inset 0 0 0 0.16em rgb(0 0 0 / 0.28),
+    0 -0.4em 1.4em rgb(0 0 0 / 0.45);
+}
+.seat-cushion {
+  inset: auto 0 0;
+  height: 20%;
+  border-radius: 0.6em 0.6em 0.3em 0.3em;
+  box-shadow: inset 0 0.18em 0 rgb(255 214 170 / 0.22);
+}
+.seat[data-here] .seat-back,
+.seat[data-here] .seat-cushion {
+  filter: brightness(1.75);
+}
+.seat-card {
+  position: absolute;
+  inset: 7% 12% 18%;
+  transform-style: preserve-3d;
+  transition: transform 800ms var(--ease-in-out);
+}
+.seat[data-here] .seat-card {
+  transform: rotateY(180deg);
+}
+.seat-side {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 0.3em;
+  background: #a89a7e;
+  color: #241a0c;
+  text-align: center;
+  backface-visibility: hidden;
+}
+.seat-side[data-back] {
+  justify-content: flex-start;
+  background: #fbf4e6;
+  box-shadow: 0 0 1.6em rgb(255 190 130 / 0.45);
+  transform: rotateY(180deg);
+}
+.seat-side img,
+.seat-initials {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+}
+.seat-side img {
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+.seat-initials {
+  display: grid;
+  place-items: center;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-family: var(--font-serif);
+  font-size: 2.9em;
+  line-height: 1;
+}
+.seat-reserved {
+  font-size: 0.72em;
+  margin-bottom: 0.3em;
+}
+.seat-name {
+  display: -webkit-box;
+  max-width: 100%;
+  flex: none;
+  overflow: hidden;
+  padding: 0.28em 0.3em 0.34em;
+  font-weight: 800;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* Sala llena: una ola recorre las butacas. */
+.seats[data-full] .seat {
+  animation: seat-wave 700ms var(--ease-in-out) both;
+}
+.seats[data-full] .seat:nth-child(3n + 2) {
+  animation-delay: 110ms;
+}
+.seats[data-full] .seat:nth-child(3n) {
+  animation-delay: 220ms;
+}
+@keyframes seat-wave {
+  45% {
+    transform: translateY(-9%);
+  }
+}
+/* En el móvil, cuatro por fila y se baja con el dedo. */
+.seats-phone {
+  --w: 22vw !important;
+  flex-flow: row wrap;
+  justify-content: center;
+  gap: 10px 0;
+  margin-top: 0;
+  padding: 28px 4vw 24px;
+}
+.seats-phone .seat-row {
+  display: contents;
+}
+/* El QR, como una entrada con su talón. */
+.lobby-ticket {
+  position: absolute;
+  z-index: 22;
+  top: 16vh;
+  right: 3vw;
+  width: min-content;
+  border-radius: 8px;
+  padding: 1.6vh 1.6vh 1.2vh;
+  background: #fbf4e6;
+  color: #241a0c;
+  rotate: 2deg;
+  box-shadow: 0 20px 50px rgb(0 0 0 / 0.5);
+}
+.lobby-ticket p {
+  margin-top: 1.2vh;
+  border-top: 2px dashed rgb(36 26 12 / 0.4);
+  padding-top: 1vh;
+  font-size: clamp(14px, 1.15vw, 19px);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+}
+/* Los diez últimos segundos, a toda pantalla. */
+.lobby-last {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  place-items: center;
+  background: rgb(4 9 11 / 0.82);
+  color: var(--color-primary);
+  font-family: var(--font-serif);
+  font-size: 62vh;
+  line-height: 1;
+}
+.lobby-last span {
+  animation: last-second 1s var(--ease-out) both;
+}
+@keyframes last-second {
+  from {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+/* Urna de la votación en directo. */
+.ballot {
+  width: min(22vh, 200px);
+  font-size: min(5.4vh, 46px);
+}
+.ballot-air {
+  position: relative;
+  height: min(11vh, 100px);
+  overflow: hidden;
+}
+.ballot-paper {
+  position: absolute;
+  inset: auto 24% 0;
+  height: 78%;
+  border-radius: 3px;
+  background: #fbf4e6;
+  box-shadow: inset 0 0 0 2px rgb(36 26 12 / 0.14);
+}
+.ballot-box {
+  display: flex;
+  height: min(14vh, 130px);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-top: min(1.2vh, 10px) solid #6b4313;
+  border-radius: 4px 4px 8px 8px;
+  background: linear-gradient(100deg, #b67a33, #f3cf8c 28%, #d69c50 52%, #f7dca6 74%, #a96b28);
+  color: #3d230b;
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.5);
+}
+
+/* Cada predicción de la cápsula, en su carta doblada. */
+.capsule-letter {
+  width: min(62vw, 120vh);
+  padding: 6vmin 7vmin 4.5vmin;
+  border-radius: 4px;
+  background: linear-gradient(180deg, transparent 49.8%, rgb(122 74 18 / 0.2) 50%, transparent 53%), #f3e2c0;
+  color: #2b1a08;
+  text-align: left;
+  box-shadow: 0 40px 100px rgb(0 0 0 / 0.55);
+}
+@media (max-width: 1023px) {
+  .capsule-letter {
+    width: 86vw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seat-card,
+  .seat-back,
+  .seat-cushion {
+    transition: none;
+  }
+  .seats[data-full] .seat,
+  .lobby-last span {
+    animation: none;
+  }
+}
+
 /* ───── Cartas coleccionables ───── */
 .card-canvas {
   display: block;
