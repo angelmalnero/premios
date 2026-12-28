@@ -31,7 +31,7 @@ import {
   VOICE_STYLES,
   type VoiceSound,
 } from "@/lib/characters";
-import { isSpanish, useVoices } from "@/lib/speech";
+import { isSpanish, retroVoice, useVoices } from "@/lib/speech";
 import { ImageInput } from "../categorias/image-input";
 import { Pieces } from "./pieces";
 import { Range } from "./range";
@@ -417,7 +417,7 @@ function Editor({
           {!cloned && (<>
           <p className="label mt-3">Manera de hablar</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {VOICE_STYLES.map(({ name, pitch, rate }) => {
+            {VOICE_STYLES.map(({ name, pitch, rate, retro }) => {
               const on = voice.pitch === pitch && voice.rate === rate;
               return (
                 <button
@@ -426,8 +426,9 @@ function Editor({
                   aria-pressed={on}
                   className={`btn btn-sm ${on ? "btn-primary" : "btn-outline"}`}
                   onClick={() => {
-                    setVoice({ pitch, rate });
-                    speaker.say("test", phrase, { ...voice, pitch, rate });
+                    const patch = retro ? { pitch, rate, name: retroVoice(voices), sound: "words" as const } : { pitch, rate };
+                    setVoice(patch);
+                    speaker.say("test", phrase, { ...voice, ...patch });
                   }}
                 >
                   {name}

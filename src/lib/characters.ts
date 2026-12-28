@@ -307,7 +307,9 @@ export const MAX_CLONES = 10;
 export const CLONE_SPEED = [0.7, 1.2] as const;
 
 /** Maneras de hablar listas para usar, sobre cualquier voz. */
-export const VOICE_STYLES: { name: string; pitch: number; rate: number }[] = [
+export const VOICE_STYLES: { name: string; pitch: number; rate: number; retro?: boolean }[] = [
+  // Además del tono, elige la voz más parecida que haya en el dispositivo.
+  { name: "Tipo Loquendo", pitch: 0.9, rate: 0.95, retro: true },
   { name: "Natural", pitch: 1, rate: 1 },
   { name: "Locutor", pitch: 0.7, rate: 0.95 },
   { name: "Diva", pitch: 1.4, rate: 0.9 },

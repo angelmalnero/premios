@@ -16,6 +16,19 @@ function synth() {
 
 export const isSpanish = (v: SpeechSynthesisVoice) => /^es\b/i.test(v.lang.replace("_", "-"));
 
+/** De más a menos parecida a Loquendo. Las «Natural» de Edge no valen: suenan a persona. */
+const RETRO = [/loquendo/i, /\bjorge\b/i, /\bjuan\b/i, /\bdiego\b/i, /\bcarlos\b/i, /\bpablo\b/i];
+
+/** Nombre de la voz del dispositivo que más recuerda a Loquendo, o "" si no hay ninguna. */
+export function retroVoice(list: SpeechSynthesisVoice[]) {
+  const plain = list.filter((v) => isSpanish(v) && !/natural|neural/i.test(v.name));
+  for (const wanted of RETRO) {
+    const found = plain.find((v) => wanted.test(v.name));
+    if (found) return found.name;
+  }
+  return plain[0]?.name ?? "";
+}
+
 /** Voces del dispositivo: las de España primero, luego las demás en español y al final las de otros idiomas. */
 function readVoices() {
   const rank = (v: SpeechSynthesisVoice) => (/^es[-_]es/i.test(v.lang) ? 0 : isSpanish(v) ? 1 : 2);
