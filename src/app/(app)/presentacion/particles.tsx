@@ -80,7 +80,7 @@ function spriteOf(color: string) {
   return c;
 }
 
-type Ambient = { sparks: number; dust: number; gold: number; beams: boolean };
+type Ambient = { sparks: number; dust: number; gold: number; goldAt: number; beams: boolean };
 
 class Field {
   private list: Particle[] = [];
@@ -89,6 +89,7 @@ class Field {
   private frame = 0;
   private last = 0;
   private rain = 0;
+  private clock = 0;
   private readonly phone = window.matchMedia("(max-width: 767px)").matches;
   private readonly max = this.phone ? 60 : 150;
   private readonly share = this.phone ? 0.4 : 1;
@@ -267,7 +268,8 @@ class Field {
       return p.y < this.h + 40;
     });
     if (sparks < Math.floor(this.ambient.sparks * this.share) && this.list.length < this.max) this.list.push(this.spark());
-    this.rain += (this.ambient.gold * this.share * dt) / 5;
+    this.clock += dt;
+    if (this.clock >= this.ambient.goldAt) this.rain += (this.ambient.gold * this.share * dt) / 5;
     while (this.rain >= 1) {
       this.rain -= 1;
       if (this.list.length < this.max) this.list.push(this.flake());
@@ -336,6 +338,7 @@ export function Particles({
   sparks = 0,
   dust = 0,
   gold = 0,
+  goldAt = 0,
   beams = false,
   reduce,
   className = "",
@@ -345,6 +348,8 @@ export function Particles({
   dust?: number;
   /** Confeti dorado que cae sin parar. */
   gold?: number;
+  /** Segundo en que empieza a caer. */
+  goldAt?: number;
   /** El polvo se ilumina dentro de los haces de los focos. */
   beams?: boolean;
   reduce: boolean;
@@ -354,13 +359,13 @@ export function Particles({
   const field = useRef<Field | null>(null);
   useEffect(() => {
     if (reduce || !canvas.current) return;
-    const made = new Field(canvas.current, { sparks, dust, gold, beams });
+    const made = new Field(canvas.current, { sparks, dust, gold, goldAt, beams });
     field.current = made;
     return () => {
       made.destroy();
       field.current = null;
     };
-  }, [sparks, dust, gold, beams, reduce]);
+  }, [sparks, dust, gold, goldAt, beams, reduce]);
   useImperativeHandle(ref, () => ({ burst: (b) => field.current?.burst(b), rocket: (r) => field.current?.rocket(r) }), []);
   if (reduce) return null;
   return <canvas ref={canvas} aria-hidden className={`pointer-events-none absolute inset-0 h-full w-full ${className}`} />;

@@ -218,6 +218,56 @@ export function crack(level: number) {
   src.start(t + 0.3, 0, 0.95);
 }
 
+/** Un golpe seco y grave, de algo pesado que cae. `power` de 0 a 1. */
+export function impact(power = 0.7) {
+  const ac = audio();
+  if (!ac) return;
+  const t = ac.currentTime + 0.01;
+  const out = output(ac);
+  const thump = ac.createOscillator();
+  thump.type = "sine";
+  thump.frequency.setValueAtTime(150, t);
+  thump.frequency.exponentialRampToValueAtTime(34, t + 0.3);
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.35 + power * 0.5, t);
+  env.gain.exponentialRampToValueAtTime(0.001, t + 0.3 + power * 0.25);
+  thump.connect(env).connect(out);
+  thump.start(t);
+  thump.stop(t + 0.6);
+  const src = ac.createBufferSource();
+  src.buffer = noiseBuffer(ac);
+  const low = ac.createBiquadFilter();
+  low.type = "lowpass";
+  low.frequency.setValueAtTime(3200, t);
+  low.frequency.exponentialRampToValueAtTime(180, t + 0.3);
+  const air = ac.createGain();
+  air.gain.setValueAtTime(0.15 + power * 0.3, t);
+  air.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+  src.connect(low).connect(air).connect(out);
+  src.start(t, Math.random() * 0.5, 0.4);
+}
+
+/** Un tajo: aire cortado, muy corto. */
+export function slash() {
+  const ac = audio();
+  if (!ac) return;
+  const t = ac.currentTime + 0.01;
+  const src = ac.createBufferSource();
+  src.buffer = noiseBuffer(ac);
+  const band = ac.createBiquadFilter();
+  band.type = "bandpass";
+  band.Q.value = 1.6;
+  band.frequency.setValueAtTime(1400, t);
+  band.frequency.exponentialRampToValueAtTime(7200, t + 0.12);
+  band.frequency.exponentialRampToValueAtTime(2200, t + 0.26);
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.exponentialRampToValueAtTime(0.55, t + 0.08);
+  env.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+  src.connect(band).connect(env).connect(output(ac));
+  src.start(t, Math.random() * 0.5, 0.3);
+}
+
 /** El telón que corre: aire que sube y se va. */
 export function whoosh() {
   const ac = audio();

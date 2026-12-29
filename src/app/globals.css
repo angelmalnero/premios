@@ -2217,6 +2217,79 @@ dialog::backdrop {
   object-fit: cover;
   object-position: 50% 28%;
 }
+/* Las dos mitades que deja la espada. */
+.fighter-half {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 34%, 0 66%);
+}
+.fighter-half[data-half="bottom"] {
+  clip-path: polygon(0 65.9%, 100% 33.9%, 100% 100%, 0 100%);
+}
+.fighter-slash {
+  position: absolute;
+  top: 50%;
+  left: -10%;
+  width: 120%;
+  height: 1.4vmin;
+  margin-top: -0.7vmin;
+  background: linear-gradient(90deg, transparent, #fff 12% 88%, transparent);
+  clip-path: polygon(0 50%, 70% 0, 100% 50%, 70% 100%);
+  box-shadow: 0 0 3vmin #fff;
+  pointer-events: none;
+  opacity: 0;
+  animation: fighter-slash 0.5s var(--ease-out);
+}
+/* El mismo ángulo que el corte: un 32 % del alto a lo ancho de la pantalla. */
+@keyframes fighter-slash {
+  from { opacity: 1; transform: rotate(calc(atan2(-32vh, 100vw))) scaleX(0); }
+  40% { opacity: 1; transform: rotate(calc(atan2(-32vh, 100vw))) scaleX(1); }
+  to { opacity: 0; transform: rotate(calc(atan2(-32vh, 100vw))) scale(1, 0.1); }
+}
+.fighter-bolt {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.2vmin;
+  stroke-linejoin: bevel;
+  opacity: 0;
+  animation: fighter-bolt 0.55s 0.04s linear;
+}
+.fighter-bolt path {
+  vector-effect: non-scaling-stroke;
+}
+.fighter-bolt path + path {
+  stroke-width: 0.6vmin;
+}
+@keyframes fighter-bolt {
+  0%, 22%, 44% { opacity: 1; }
+  14%, 34%, 100% { opacity: 0; }
+}
+/* La viñeta llega en tinta y con trama de puntos, y coge color. */
+.fighter-tone {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, #000 32%, transparent 36%) 0 0 / 1.3vmin 1.3vmin, #f4efe4;
+  mix-blend-mode: hard-light;
+  opacity: 0;
+  animation: fighter-tone 0.95s linear;
+}
+@keyframes fighter-tone {
+  0%, 45% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+.fighter-drift {
+  animation: fighter-drift 4s linear both;
+}
+@keyframes fighter-drift {
+  from { transform: translateX(var(--drift)); }
+  to { transform: translateX(calc(var(--drift) * -0.4)); }
+}
 .fighter-text {
   position: absolute;
   inset: 58% 6vw 10vh;
@@ -2370,6 +2443,31 @@ dialog::backdrop {
   }
 }
 
+/* La grieta de la portada: se abre desde el centro al golpear el título. */
+.credits-crack {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-linejoin: bevel;
+  pointer-events: none;
+}
+.credits-crack path {
+  stroke-dasharray: 1;
+  animation: credits-crack 0.24s var(--at) var(--ease-out) backwards;
+}
+@keyframes credits-crack {
+  from { stroke-dashoffset: 1; }
+}
+/* Franja de luz por la que pasan los nombres que suben. */
+.credits-band {
+  position: absolute;
+  inset: 34% 0;
+  background: radial-gradient(ellipse 42% 50% at 50% 50%, rgb(255 200 120 / 0.2), transparent);
+  pointer-events: none;
+}
+
 /* Créditos: el escenario, los rótulos que se funden y el muro del «Gracias». */
 .credits-stage {
   background: radial-gradient(ellipse at 50% 110%, #2a1406, #05080a 60%);
@@ -2396,12 +2494,16 @@ dialog::backdrop {
   height: 100%;
   min-height: 0;
   object-fit: cover;
-  animation: credits-light 700ms var(--ease-out) backwards;
+  animation: credits-fly 850ms var(--ease-out) backwards;
 }
-@keyframes credits-light {
+/* Cada foto llega volando de fuera y encaja en su hueco. */
+@keyframes credits-fly {
   from {
     opacity: 0;
-    transform: scale(1.1);
+    transform: translate(var(--fx), var(--fy)) rotate(var(--fr)) scale(1.9);
+  }
+  35% {
+    opacity: 1;
   }
 }
 @media (min-width: 768px) {
@@ -2428,6 +2530,8 @@ dialog::backdrop {
   .epic-title[data-shine] .epic-glow,
   .anime-tremor,
   .fighter-push-in,
+  .fighter-drift,
+  .credits-crack path,
   .credits-wall img {
     animation: none;
   }

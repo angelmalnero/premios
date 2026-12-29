@@ -1328,7 +1328,7 @@ function SlideView({
       return <PorraSlide entries={data.porra} players={data.porraPlayers} reduce={reduce} />;
     case "credits":
       return (
-        <CreditsSlide data={data} reduce={reduce} demo={demo} labels={labels} ranking={ranking} quizBoard={quizBoard} />
+        <CreditsSlide data={data} reduce={reduce} demo={demo} sound={sound && mode !== "follow"} labels={labels} ranking={ranking} quizBoard={quizBoard} />
       );
     case "outro":
       return <OutroSlide data={data} sound={sound} reduce={reduce} />;

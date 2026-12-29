@@ -4,15 +4,16 @@
 // con su presentación a pantalla completa, los rótulos que suben, el
 // «Gracias» sobre las fotos del año y, si la hay, la escena post-créditos.
 import { animate, motion, useMotionValue } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { BrandMark } from "@/components/brand-mark";
+import { applause, crack, impact, whoosh } from "@/lib/sound";
 import type { CreditStats, ShowData } from "@/lib/types";
 import { AnimeBanner, Aura, ImpactFlash, Shockwave, SpeedLines } from "./anime-fx";
-import { bigText } from "./ceremony";
+import { bigText, useCue } from "./ceremony";
 import { type Block, creditBlocks, type CreditRanking, DEMO_STATS, type QuizBoard, toBlock } from "./credit-blocks";
 import { EPIC_WIDE, EpicTitle, SLAM } from "./epic-title";
-import { FighterCard } from "./fighter";
-import { Particles } from "./particles";
+import { ENTRANCES, FighterCard } from "./fighter";
+import { Particles, type ParticlesHandle, shake } from "./particles";
 import { EASE_OUT, rand } from "./stage";
 
 let creditsRequest: Promise<CreditStats | null> | null = null;
@@ -69,12 +70,15 @@ export function CreditsSlide({
   data,
   reduce,
   demo,
+  sound,
   labels,
   ranking,
   quizBoard,
 }: {
   data: ShowData;
   reduce: boolean;
+  /** Suenan los golpes en esta pantalla. */
+  sound: boolean;
   demo: boolean;
   labels: Map<string, string>;
   ranking: CreditRanking;
@@ -154,16 +158,7 @@ export function CreditsSlide({
     <div className="credits-stage relative h-full overflow-hidden">
       <div key={at} className="absolute inset-0">
         {scene.kind === "opening" && (
-          <div className="absolute inset-0 grid place-items-center p-[6vmin] text-center">
-            <SpeedLines strong />
-            <Aura tone="gold" />
-            <Particles sparks={40} dust={20} reduce={false} />
-            <Shockwave delay={0.12} />
-            <ImpactFlash />
-            <div className="anime-shake relative">
-              <Opening name={data.eventName} reduce={false} />
-            </div>
-          </div>
+          <OpeningCrash name={data.eventName} sound={sound} />
         )}
         {scene.kind === "winner" && (
           <FighterCard
@@ -171,6 +166,8 @@ export function CreditsSlide({
             image={scene.row.image}
             banner={scene.row.title}
             side={scene.n % 2 ? "right" : "left"}
+            entrance={ENTRANCES[scene.n % ENTRANCES.length]}
+            sound={sound}
             reduce={false}
           >
             {scene.row.quote && (
@@ -178,7 +175,7 @@ export function CreditsSlide({
                 className="fighter-quote"
                 initial={{ opacity: 0, y: 24 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.55, duration: 0.45, ease: EASE_OUT }}
+                transition={{ delay: 0.75, duration: 0.45, ease: EASE_OUT }}
               >
                 «{scene.row.quote}»
               </motion.p>
@@ -188,7 +185,7 @@ export function CreditsSlide({
         {scene.kind === "roll" && (
           <Roll blocks={scene.blocks} photos={data.photos} onDone={() => setIndex(at + 1)} />
         )}
-        {scene.kind === "thanks" && <Thanks data={data} more={!isLast} />}
+        {scene.kind === "thanks" && <Thanks data={data} more={!isLast} sound={sound} />}
         {scene.kind === "after" && (
           // Negro un momento: parecía que se había acabado.
           <motion.div
@@ -212,20 +209,91 @@ export function CreditsSlide({
   );
 }
 
+/** Segundo en que el título se estrella contra la pantalla. */
+const CRASH = 0.36;
+
+/** Rayas de la grieta: salen del centro, quebradas, y algunas se ramifican. */
+const CRACKS = Array.from({ length: 13 }, (_, i) => {
+  const angle = ((i + rand(i, 51) * 0.7) / 13) * Math.PI * 2;
+  const reach = 260 + rand(i, 52) * 330;
+  const points = Array.from({ length: 6 }, (_, k) => {
+    const r = (k / 5) * reach;
+    const off = k === 0 ? 0 : (rand(i * 7 + k, 53) - 0.5) * 62;
+    return [500 + Math.cos(angle) * r - Math.sin(angle) * off, 300 + (Math.sin(angle) * r + Math.cos(angle) * off) * 0.72];
+  });
+  const line = (list: number[][]) => `M${list.map(([x, y]) => `${x.toFixed(0)} ${y.toFixed(0)}`).join("L")}`;
+  const [bx, by] = points[3];
+  const lean = angle + (rand(i, 54) > 0.5 ? 0.7 : -0.7);
+  const branch = [points[3], [bx + Math.cos(lean) * 60, by + Math.sin(lean) * 46], [bx + Math.cos(lean + 0.3) * 120, by + Math.sin(lean + 0.3) * 80]];
+  return { main: line(points), branch: line(branch), width: 5 + rand(i, 55) * 6 };
+});
+
+/** Portada: el título se estrella, la pantalla se agrieta y saltan trozos. */
+function OpeningCrash({ name, sound }: { name: string; sound: boolean }) {
+  const particles = useRef<ParticlesHandle>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const latest = useRef(sound);
+  useEffect(() => {
+    latest.current = sound;
+  });
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      shake(stage.current, 2.4);
+      particles.current?.burst({ kind: "shard", x: 0.5, y: 0.52, count: 54, width: 0.5, power: 0.95 });
+      particles.current?.burst({ kind: "dust", x: 0.5, y: 0.6, count: 22, width: 0.6, power: 0.8 });
+      if (!latest.current) return;
+      impact(1);
+      crack(4);
+    }, CRASH * 1000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <div ref={stage} className="absolute inset-0 grid place-items-center p-[6vmin] text-center">
+      <Aura tone="gold" />
+      <svg aria-hidden className="credits-crack" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" style={{ "--at": `${CRASH}s` } as React.CSSProperties}>
+        {(["#080402", "#ffcf7a"] as const).map((stroke, k) => (
+          // La luz se cuela por un borde de cada grieta.
+          <g key={stroke} stroke={stroke} transform={k ? "translate(1.6 2.2)" : undefined} opacity={k ? 0.85 : 1}>
+            {CRACKS.map((c, i) => (
+              <Fragment key={i}>
+                <path d={c.main} pathLength={1} strokeWidth={k ? 1.6 : c.width} />
+                <path d={c.branch} pathLength={1} strokeWidth={k ? 1.1 : c.width * 0.5} style={{ animationDelay: `${CRASH + 0.14}s` }} />
+              </Fragment>
+            ))}
+          </g>
+        ))}
+      </svg>
+      <SpeedLines strong delay={CRASH} />
+      <Shockwave delay={CRASH} />
+      <ImpactFlash delay={CRASH} />
+      <div className="relative">
+        <Opening name={name} reduce={false} />
+      </div>
+      <Particles ref={particles} sparks={40} reduce={false} />
+    </div>
+  );
+}
+
 function Opening({ name, reduce }: { name: string; reduce: boolean }) {
   return (
     <>
       <span className="inline-block">
         <BrandMark size={72} tone="primary" />
       </span>
-      <h2 className={`fighter-name mt-[2vmin] ${reduce ? "" : "anime-slam"}`} style={bigText(name, 84, 13, EPIC_WIDE)}>
-        <EpicTitle text={name} />
-      </h2>
+      <motion.h2
+        className="fighter-name mt-[2vmin]"
+        style={bigText(name, 84, 13, EPIC_WIDE)}
+        initial={reduce ? false : { opacity: 0, scale: 3.2 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ delay: 0.1, duration: 0.34, ease: SLAM }}
+      >
+        <EpicTitle text={name} shineAt={reduce ? undefined : 1.2} />
+      </motion.h2>
       <motion.p
         className="mt-[4vmin] text-[clamp(16px,2vw,34px)]"
         initial={reduce ? false : { opacity: 0, x: "-40vw" }}
         animate={{ opacity: 1, x: 0 }}
-        transition={{ delay: 0.7, duration: 0.4, ease: EASE_OUT }}
+        transition={{ delay: 0.95, duration: 0.4, ease: EASE_OUT }}
       >
         <AnimeBanner tone="blue">Fin de la saga</AnimeBanner>
       </motion.p>
@@ -248,7 +316,25 @@ function Roll({ blocks, photos, onDone }: { blocks: Block[]; photos: string[]; o
     if (!view || !roll) return;
     // Una pantalla cada 7 segundos, de abajo del todo a fuera por arriba.
     y.set(view * 0.92);
+    // Cada nombre se enciende al pasar por el centro: se mide una vez y luego
+    // solo cambian la opacidad y la escala de los que se ven.
+    const base = rollRef.current?.getBoundingClientRect().top ?? 0;
+    const names = [...(rollRef.current?.querySelectorAll<HTMLElement>("[data-lit]") ?? [])].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { el, at: r.top - base + r.height / 2, light: -1 };
+    });
+    const light = (top: number) => {
+      for (const n of names) {
+        const away = Math.abs(top + n.at - view / 2) / view;
+        const next = Math.round(Math.max(0, 1 - away / 0.24) * 40) / 40;
+        if (next === n.light) continue;
+        n.light = next;
+        n.el.style.opacity = String(0.42 + next * 0.58);
+        n.el.style.transform = `scale(${(1 + next * 0.07).toFixed(3)})`;
+      }
+    };
     const run = animate(y, -roll, {
+      onUpdate: light,
       duration: ((view * 0.92 + roll) / view) * 7,
       ease: "linear",
       onComplete: () => done.current(),
@@ -269,6 +355,7 @@ function Roll({ blocks, photos, onDone }: { blocks: Block[]; photos: string[]; o
           <PhotoColumn photos={right.length ? right : left} side="right" />
         </>
       )}
+      <div aria-hidden className="credits-band" />
       <div ref={viewRef} className="credits-fade absolute inset-0 overflow-hidden">
         <motion.div ref={rollRef} style={{ y }} className="mx-auto max-w-[min(70ch,88vw)] px-4 text-center lg:max-w-[min(70ch,56vw)]">
           {blocks.map((b, i) => (
@@ -280,8 +367,27 @@ function Roll({ blocks, photos, onDone }: { blocks: Block[]; photos: string[]; o
   );
 }
 
-/** El «Gracias», sobre un muro con las fotos del año que se van encendiendo. */
-function Thanks({ data, more }: { data: ShowData; more: boolean }) {
+/** Segundo en que entra el «Gracias», con el muro ya montado. */
+const THANKS = 1.9;
+
+/** El «Gracias»: las fotos del año vuelan hasta formar un muro y cae confeti dorado. */
+function Thanks({ data, more, sound }: { data: ShowData; more: boolean; sound: boolean }) {
+  const particles = useRef<ParticlesHandle>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      particles.current?.burst({ kind: "gold", x: 0.5, y: 0.5, count: 70, width: 0.5, power: 1 });
+    }, (THANKS + 0.2) * 1000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  useCue(whoosh, 0.1, sound);
+  useCue(
+    () => {
+      impact(1);
+      applause(5, 0.7);
+    },
+    THANKS + 0.18,
+    sound,
+  );
   const photos = data.photos.slice(0, 28);
   return (
     <div className="absolute inset-0 overflow-hidden">
@@ -295,15 +401,22 @@ function Thanks({ data, more }: { data: ShowData; more: boolean }) {
               alt=""
               draggable={false}
               decoding="async"
-              style={{ animationDelay: `${(0.2 + rand(i, 31) * 1.8).toFixed(2)}s` }}
+              style={
+                {
+                  animationDelay: `${(0.05 + rand(i, 31) * 0.95).toFixed(2)}s`,
+                  "--fx": `${(Math.cos(rand(i, 32) * 6.28) * 90).toFixed(0)}vw`,
+                  "--fy": `${(Math.sin(rand(i, 32) * 6.28) * 90).toFixed(0)}vh`,
+                  "--fr": `${((rand(i, 33) - 0.5) * 220).toFixed(0)}deg`,
+                } as React.CSSProperties
+              }
             />
           ))}
         </div>
       )}
       <div aria-hidden className="credits-wall-shade absolute inset-0" />
       <Aura tone="gold" />
-      <Particles sparks={40} gold={36} reduce={false} />
-      <Shockwave delay={0.9} />
+      <Shockwave delay={THANKS + 0.18} />
+      <SpeedLines delay={THANKS + 0.18} />
       <div className="absolute inset-0 grid place-items-center p-[6vmin] text-center">
         <div>
           <motion.p
@@ -311,28 +424,29 @@ function Thanks({ data, more }: { data: ShowData; more: boolean }) {
             style={bigText(data.credits.thanks, 84, 15, EPIC_WIDE)}
             initial={{ opacity: 0, scale: 2.4 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.75, duration: 0.38, ease: SLAM }}
+            transition={{ delay: THANKS, duration: 0.38, ease: SLAM }}
           >
-            <EpicTitle text={data.credits.thanks} />
+            <EpicTitle text={data.credits.thanks} shineAt={THANKS + 0.8} />
           </motion.p>
           {data.credits.thanksSub && (
             <motion.p
               className="mt-[2.5vmin] text-[clamp(20px,2.4vw,42px)] font-bold text-fg"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              transition={{ delay: 1.5, duration: 0.6 }}
+              transition={{ delay: THANKS + 0.7, duration: 0.6 }}
             >
               {data.credits.thanksSub}
             </motion.p>
           )}
         </div>
       </div>
+      <Particles ref={particles} sparks={30} gold={70} goldAt={THANKS} reduce={false} />
       {!more && (
         <motion.p
           className="absolute right-[6vmin] bottom-[13vmin] text-[clamp(16px,2vw,34px)]"
           initial={{ opacity: 0, x: "30vw" }}
           animate={{ opacity: 1, x: 0 }}
-          transition={{ delay: 3, duration: 0.5, ease: EASE_OUT }}
+          transition={{ delay: THANKS + 2, duration: 0.5, ease: EASE_OUT }}
         >
           <AnimeBanner tone="blue">Continuará…</AnimeBanner>
         </motion.p>
@@ -373,7 +487,7 @@ function BlockView({ block: b, n }: { block: Block; n: number }) {
           className={`mt-[3vmin] gap-x-[5vmin] font-serif text-[clamp(26px,3.2vw,58px)] leading-tight text-fg ${b.wide ? "columns-2" : ""}`}
         >
           {b.lines.map((line, i) => (
-            <li key={i} className="break-inside-avoid py-[0.6vmin]">
+            <li key={i} data-lit="" className="break-inside-avoid py-[0.6vmin]">
               {line}
             </li>
           ))}
@@ -432,7 +546,7 @@ function CustomBlock({ block }: { block: Block }) {
     return (
       <div className="mt-[2vmin] space-y-[2vmin]">
         {block.lines.map((line, i) => (
-          <p key={i} className="title-serif text-[clamp(32px,4.4vw,80px)] leading-[1.05] text-fg">
+          <p key={i} data-lit="" className="title-serif text-[clamp(32px,4.4vw,80px)] leading-[1.05] text-fg">
             {line}
           </p>
         ))}
@@ -448,8 +562,8 @@ function CustomBlock({ block }: { block: Block }) {
         const name = isPair(line) ? line.slice(at + 1).trim() : line;
         return (
           <div key={i} className="contents">
-            <dt className="text-right text-[0.7em] font-bold text-fg-mute uppercase">{job}</dt>
-            <dd className="text-left font-serif text-fg">{name}</dd>
+            <dt data-lit="" className="origin-right text-right text-[0.7em] font-bold text-fg-mute uppercase">{job}</dt>
+            <dd data-lit="" className="origin-left text-left font-serif text-fg">{name}</dd>
           </div>
         );
       })}
