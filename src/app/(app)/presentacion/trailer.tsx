@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { type Beat, detectBeat } from "@/lib/beat";
 import { galaCategories } from "@/lib/gala";
 import { loadSong, songPosition } from "@/lib/music";
@@ -9,6 +9,7 @@ import type { ShowData, ShowSlide } from "@/lib/types";
 import { AwardImage } from "@/components/award-image";
 import { AnimeBanner, Aura, ImpactFlash, PowerLevel, Shockwave, SpeedLines } from "./anime-fx";
 import { bigText } from "./ceremony";
+import { EPIC_WIDE, EpicTitle } from "./epic-title";
 import { FighterCard, SLAM } from "./fighter";
 import { EASE_OUT, Embers, rand } from "./stage";
 
@@ -371,8 +372,8 @@ export function TrailerSlide({
             {!reduce && <Shockwave delay={0.15} />}
             {!reduce && <ImpactFlash />}
             <div className="relative">
-              <h2 className={`fighter-name anime-title ${reduce ? "" : "anime-slam"}`} style={bigText(data.eventName, 84, 15)}>
-                {data.eventName}
+              <h2 className={`fighter-name ${reduce ? "" : "anime-slam"}`} style={bigText(data.eventName, 84, 15, EPIC_WIDE)}>
+                <EpicTitle text={data.eventName} />
               </h2>
               <motion.p
                 className="mt-[3vmin] text-[clamp(16px,1.8vw,30px)]"
@@ -398,18 +399,21 @@ function SlamWords({ text, seconds, reduce }: { text: string; seconds: number; r
   const words = text.split(/\s+/);
   const gap = Math.min(0.32, (seconds * 0.5) / words.length);
   return (
-    <p className="fighter-name anime-title max-w-[16ch]" style={bigText(text, 84, 11)} aria-label={text}>
+    <p className="fighter-name max-w-[16ch] font-extrabold" style={bigText(text, 84, 11, EPIC_WIDE)}>
+      <span className="sr-only">{text}</span>
       {words.map((w, i) => (
+        <Fragment key={i}>
+        {i > 0 && " "}
         <motion.span
-          key={i}
           aria-hidden
-          className="mx-[0.12em] inline-block"
+          className="inline-block"
           initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 2.6 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: reduce ? 0.3 : 0.24, delay: reduce ? 0 : i * gap, ease: SLAM }}
         >
-          {w}
+          <EpicTitle text={w} />
         </motion.span>
+        </Fragment>
       ))}
     </p>
   );
@@ -441,8 +445,8 @@ function Versus({ title, faces, gold, reduce }: { title: string; faces: Face[]; 
         animate={{ opacity: 1, scale: 1, rotate: -3 }}
         transition={{ duration: 0.3, delay: reduce ? 0 : 0.2, ease: SLAM }}
       >
-        <p className={`fighter-name anime-title ${gold ? "" : "anime-title-blue"}`} style={bigText(title, 80, 8)}>
-          {title}
+        <p className="fighter-name" style={bigText(title, 80, 8, EPIC_WIDE)}>
+          <EpicTitle text={title} tone={gold ? "gold" : "blue"} />
         </p>
       </motion.div>
     </div>

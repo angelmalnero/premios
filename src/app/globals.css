@@ -1851,28 +1851,80 @@ dialog::backdrop {
 
 /* ───── Anime: tráiler y créditos con energía de manga de lucha ───── */
 
-/* Título de anime: letra gruesa, inclinada, relleno dorado y contorno oscuro. */
-.anime-title {
+/* Título de anime (epic-title.tsx): copias apiladas de cada palabra. Las capas
+   comparten el contexto del título, así el contorno de una línea nunca tapa el
+   frente de otra. */
+.epic-title {
+  --outline: #1b0d05;
+  --edge: #fff3c4;
+  --depth: #8a2f0c;
+  --glow: rgb(255 170 60 / 0.5);
+  /* Los tantos por ciento van de lo alto a lo bajo de una mayúscula. */
+  --front: linear-gradient(180deg, #fffbe8 0.6em, #ffd66b 0.82em, #f08a2c 0.92em, #ffcf5a 0.96em, #d1541a 1.18em);
+  position: relative;
+  isolation: isolate;
   display: inline-block;
+  max-width: 100%;
   font-family: var(--font-sans);
   font-weight: 800;
-  font-style: italic;
   text-transform: uppercase;
-  letter-spacing: -0.01em;
-  line-height: 0.92;
-  transform: skewX(-6deg);
-  background-image: linear-gradient(180deg, #fffbe8 0%, #ffd66b 38%, #f2a366 62%, #c9541f 100%);
+  letter-spacing: 0.035em;
+  word-spacing: 0.12em;
+  line-height: 1.1;
+}
+.epic-title[data-tone="blue"] {
+  --outline: #061226;
+  --edge: #effbff;
+  --depth: #123a86;
+  --glow: rgb(108 198 255 / 0.5);
+  --front: linear-gradient(180deg, #ffffff 0.6em, #c9f3ff 0.82em, #3f97ea 0.92em, #9fe0ff 0.96em, #2a6fd6 1.18em);
+}
+.epic-word {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+/* El relleno evita que se recorten tildes y eñes; el margen lo compensa. La
+   inclinación va aquí y no en el título: así cada línea se inclina sobre sí
+   misma y las de abajo no se van hacia la izquierda. */
+.epic-layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  padding: 0.32em 0.12em 0.12em;
+  margin: -0.32em -0.12em -0.12em;
+  transform: skewX(-10deg);
+}
+.epic-glow {
+  z-index: 0;
+  color: transparent;
+  text-shadow: 0 0 0.35em var(--glow), 0 0 0.7em var(--glow);
+}
+.epic-outline {
+  z-index: 1;
+  color: var(--outline);
+  -webkit-text-stroke: 0.17em var(--outline);
+  text-shadow: 0.01em 0.02em 0 var(--outline), 0.02em 0.04em 0 var(--outline), 0.03em 0.06em 0 var(--outline),
+    0.04em 0.08em 0 var(--outline), 0.05em 0.1em 0 var(--outline);
+}
+.epic-edge {
+  z-index: 2;
+  color: var(--edge);
+  -webkit-text-stroke: 0.07em var(--edge);
+}
+.epic-depth {
+  z-index: 3;
+  color: var(--depth);
+  transform: translate(0.012em, 0.03em) skewX(-10deg);
+}
+.epic-front {
+  position: relative;
+  inset: auto;
+  z-index: 4;
+  color: transparent;
+  background-image: var(--front);
   -webkit-background-clip: text;
   background-clip: text;
-  color: transparent;
-  -webkit-text-stroke: 0.045em #1b0d05;
-  paint-order: stroke fill;
-  filter: drop-shadow(0 0.04em 0 #1b0d05) drop-shadow(0 0 0.35em rgb(255 170 60 / 0.55));
-}
-.anime-title-blue {
-  background-image: linear-gradient(180deg, #ffffff 0%, #c9f3ff 40%, #6cc6ff 70%, #2a6fd6 100%);
-  filter: drop-shadow(0 0.04em 0 #061226) drop-shadow(0 0 0.35em rgb(108 198 255 / 0.6));
-  -webkit-text-stroke-color: #061226;
 }
 
 /* Rótulo inclinado de presentación. */
@@ -2037,7 +2089,7 @@ dialog::backdrop {
 }
 @keyframes anime-slam {
   from { opacity: 0; transform: scale(2.4); filter: blur(8px); }
-  to { opacity: 1; transform: scale(1); filter: blur(0); }
+  to { opacity: 1; transform: none; filter: none; }
 }
 
 /* Nivel de poder. */
@@ -2104,24 +2156,6 @@ dialog::backdrop {
   transform: skewX(30deg) rotate(30deg);
 }
 
-/* Marco de energía para las fotos de los ganadores. */
-.anime-frame {
-  position: relative;
-  border-radius: var(--radius-md);
-  padding: 0.6vmin;
-  background: conic-gradient(from var(--anime-angle, 0deg), #ffd66b, #f2a366, #6cc6ff, #ffd66b);
-  box-shadow: 0 0 4vmin rgb(255 200 90 / 0.5);
-  animation: anime-frame 3s linear infinite;
-}
-@property --anime-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-@keyframes anime-frame {
-  to { --anime-angle: 360deg; }
-}
-
 /* Presentación de personaje: foto cortada en diagonal y nombre clavado al otro lado. */
 .fighter {
   position: absolute;
@@ -2183,6 +2217,8 @@ dialog::backdrop {
   gap: 2vmin;
 }
 .fighter-name {
+  word-spacing: 0.12em;
+  line-height: 1.1;
   font-size: clamp(28px, var(--fit-phone), 110px);
   text-wrap: balance;
   overflow-wrap: anywhere;
@@ -2378,7 +2414,6 @@ dialog::backdrop {
   .anime-shock > span,
   .anime-shake,
   .anime-slam,
-  .anime-frame,
   .anime-tremor,
   .fighter-push-in,
   .credits-wall img {

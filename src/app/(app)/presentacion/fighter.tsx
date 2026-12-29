@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { AwardImage } from "@/components/award-image";
 import { AnimeBanner, Aura, ImpactFlash, SpeedLines } from "./anime-fx";
 import { bigText } from "./ceremony";
+import { EPIC_WIDE, EpicTitle } from "./epic-title";
 import { EASE_OUT } from "./stage";
 
 /** Entrada de golpe: se pasa un pelín y se clava. */
@@ -58,11 +59,8 @@ export function FighterCard({
         >
           <AnimeBanner tone={tone}>{banner}</AnimeBanner>
         </motion.p>
-        <p
-          className={`fighter-name anime-title ${tone === "blue" ? "anime-title-blue" : ""} ${reduce ? "" : "anime-slam"}`}
-          style={bigText(name, 40, 10)}
-        >
-          {name}
+        <p className={`fighter-name ${reduce ? "" : "anime-slam"}`} style={bigText(name, 40, 10, EPIC_WIDE)}>
+          <EpicTitle text={name} tone={tone} />
         </p>
         {children}
       </div>

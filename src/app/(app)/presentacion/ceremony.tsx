@@ -28,15 +28,15 @@ export function useCue(play: () => void, at: number, on: boolean) {
 }
 
 /** Letra lo más grande posible sin partir la palabra más larga. */
-export function bigText(text: string, share: number, most: number): Vars {
+export function bigText(text: string, share: number, most: number, wide = 0.7): Vars {
   const longest = Math.max(4, ...text.split(/\s+/).map((w) => [...w].length));
   // Los nombres largos de varias palabras también bajan, para no comerse la pantalla.
   const lines = Math.max(1, [...text].length / 24);
   return {
-    "--fit": `${Math.min(most, share / (longest * 0.7), (most * 1.25) / Math.sqrt(lines)).toFixed(2)}vw`,
+    "--fit": `${Math.min(most, share / (longest * wide), (most * 1.25) / Math.sqrt(lines)).toFixed(2)}vw`,
     // En pantallas anchas y bajas manda el alto.
     "--fit-tall": `${(95 / Math.sqrt(Math.max(1, [...text].length))).toFixed(2)}vh`,
-    "--fit-phone": `${Math.min(15, 84 / (longest * 0.7)).toFixed(2)}vw`,
+    "--fit-phone": `${Math.min(15, 84 / (longest * wide)).toFixed(2)}vw`,
   };
 }
 

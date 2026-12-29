@@ -10,7 +10,8 @@ import type { CreditStats, ShowData } from "@/lib/types";
 import { AnimeBanner, Aura, ImpactFlash, Shockwave, SpeedLines } from "./anime-fx";
 import { bigText } from "./ceremony";
 import { type Block, creditBlocks, type CreditRanking, DEMO_STATS, type QuizBoard, toBlock } from "./credit-blocks";
-import { FighterCard } from "./fighter";
+import { EPIC_WIDE, EpicTitle } from "./epic-title";
+import { FighterCard, SLAM } from "./fighter";
 import { EASE_OUT, Embers, rand } from "./stage";
 
 let creditsRequest: Promise<CreditStats | null> | null = null;
@@ -136,7 +137,9 @@ export function CreditsSlide({
               <BlockView key={i} block={s.block} n={0} />
             ) : s.kind === "thanks" ? (
               <div key={i} className="py-[12vh]">
-                <p className="anime-title text-[clamp(52px,9vw,170px)]">{data.credits.thanks}</p>
+                <p className="text-[clamp(52px,9vw,170px)]">
+                  <EpicTitle text={data.credits.thanks} />
+                </p>
                 <p className="mt-[2vmin] text-[clamp(18px,1.8vw,30px)] text-fg">{data.credits.thanksSub}</p>
               </div>
             ) : null,
@@ -214,8 +217,8 @@ function Opening({ name, reduce }: { name: string; reduce: boolean }) {
       <span className="inline-block">
         <BrandMark size={72} tone="primary" />
       </span>
-      <h2 className={`fighter-name anime-title mx-auto mt-[2vmin] ${reduce ? "" : "anime-slam"}`} style={bigText(name, 84, 13)}>
-        {name}
+      <h2 className={`fighter-name mt-[2vmin] ${reduce ? "" : "anime-slam"}`} style={bigText(name, 84, 13, EPIC_WIDE)}>
+        <EpicTitle text={name} />
       </h2>
       <motion.p
         className="mt-[4vmin] text-[clamp(16px,2vw,34px)]"
@@ -306,13 +309,13 @@ function Thanks({ data, more }: { data: ShowData; more: boolean }) {
       <div className="absolute inset-0 grid place-items-center p-[6vmin] text-center">
         <div>
           <motion.p
-            className="fighter-name anime-title"
-            style={bigText(data.credits.thanks, 84, 15)}
+            className="fighter-name"
+            style={bigText(data.credits.thanks, 84, 15, EPIC_WIDE)}
             initial={{ opacity: 0, scale: 2.4 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.75, duration: 0.38, ease: [0.2, 0, 0, 1.25] }}
+            transition={{ delay: 0.75, duration: 0.38, ease: SLAM }}
           >
-            {data.credits.thanks}
+            <EpicTitle text={data.credits.thanks} />
           </motion.p>
           {data.credits.thanksSub && (
             <motion.p
@@ -349,7 +352,9 @@ function WinnerLine({ row }: { row: WinnerRow }) {
       )}
       <div className="min-w-0">
         <p className="text-[clamp(15px,1.4vw,22px)] font-bold text-[#9fd3dc]">{row.title}</p>
-        <p className="anime-title mt-[1vmin] text-[clamp(32px,4.8vw,80px)]">{row.name}</p>
+        <p className="mt-[1vmin] text-[clamp(32px,4.8vw,80px)]">
+          <EpicTitle text={row.name} />
+        </p>
         {row.quote && <p className="mt-[1vmin] font-serif text-[clamp(17px,1.8vw,28px)] text-fg-mute italic">«{row.quote}»</p>}
       </div>
     </div>
