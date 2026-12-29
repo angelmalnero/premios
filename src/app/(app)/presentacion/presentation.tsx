@@ -36,7 +36,7 @@ import {
 } from "@/lib/gala";
 import { fillLine, hasReveal, mascotOf } from "@/lib/characters";
 import { loadSong, useGalaMusic } from "@/lib/music";
-import { applause, crack, drumroll, heartbeat, setSfxVolume, spotOn, tick, unlockAudio, useSoundSetting, whoosh } from "@/lib/sound";
+import { applause, crack, drumroll, heartbeat, impact, setSfxVolume, spotOn, tick, unlockAudio, useSoundSetting, whoosh } from "@/lib/sound";
 import {
   type GalaBets,
   type GalaPoll,
@@ -71,7 +71,6 @@ import { YearSlide } from "./extra-slides";
 import { EPIC_WIDE, EpicWords } from "./epic-title";
 import { Particles, type ParticlesHandle, shake } from "./particles";
 import {
-  CONFETTI,
   CountUp,
   EASE_OUT,
   Embers,
@@ -79,6 +78,7 @@ import {
   Kicker,
   MaskedWords,
   PhotoWall,
+  rand,
   useCelebration,
   useOrigin,
 } from "./stage";
@@ -2127,6 +2127,7 @@ function WinnerReveal({
       votes={c.hideVotes ? null : { won: winners[0].votes, total: c.totalVotes }}
       quotes={winners.flatMap((w) => w.reasons).slice(0, 2)}
       background={c.background}
+      tier={c.tier}
       sound={sound}
       reduce={reduce}
     >
@@ -2620,6 +2621,25 @@ function callTimes(people: number) {
   return { bow, close: bow + 3 };
 }
 
+const ROCKET_COLORS = [
+  ["#ffd66b", "#fff3c4", "#f2a366"],
+  ["#6cc6ff", "#c9f3ff", "#639da7"],
+  ["#ff9f59", "#ffcf5a"],
+  ["#ff7a6b", "#ffd0b0"],
+  ["#9fe0c8", "#e6fff5"],
+];
+/** Los fuegos del final (segundos desde que empiezan): diez sueltos y una traca de nueve. */
+const FIREWORKS = Array.from({ length: 19 }, (_, i) => {
+  const finale = i >= 10;
+  return {
+    at: finale ? 9.6 + (i - 10) * 0.17 : i * 0.85 + rand(i, 71) * 0.35,
+    x: finale ? 0.1 + ((i - 10) / 8) * 0.8 : 0.12 + rand(i, 72) * 0.76,
+    y: 0.12 + rand(i, 73) * (finale ? 0.22 : 0.36),
+    size: finale ? 0.55 + rand(i, 74) * 0.3 : 0.6 + rand(i, 74) * 0.75,
+    colors: ROCKET_COLORS[Math.floor(rand(i, 75) * ROCKET_COLORS.length)],
+  };
+});
+
 /**
  * El final: los ganadores salen juntos, saludan, el telón se cierra y la
  * despedida se enciende sobre la tela, con fuegos artificiales.
@@ -2631,28 +2651,25 @@ function OutroSlide({ data, sound, reduce }: { data: ShowData; sound: boolean; r
   // El aplauso acompaña el saludo y se apaga cuando el telón ya está cerrado.
   useCue(() => applause(close + 1.5), 0.4, sound && callers.length > 0);
   useCue(whoosh, close, sound && !reduce);
+  const sky = useRef<ParticlesHandle>(null);
+  const loud = useRef(sound);
+  useEffect(() => {
+    loud.current = sound;
+  });
+  // Cohetes de uno en uno, cada uno distinto, y una traca para acabar.
   useEffect(() => {
     if (reduce) return;
-    let shots = 0;
-    let timer = 0;
-    const shoot = () => {
-      shots += 1;
-      confetti({
-        particleCount: 90,
-        spread: 360,
-        startVelocity: 32,
-        ticks: 110,
-        gravity: 0.9,
-        scalar: 0.9,
-        origin: { x: 0.12 + Math.random() * 0.76, y: 0.12 + Math.random() * 0.38 },
-        colors: CONFETTI,
-        zIndex: 45,
-        disableForReducedMotion: true,
-      });
-      if (shots < 9) timer = window.setTimeout(shoot, 900);
-    };
-    timer = window.setTimeout(shoot, (after + 0.6) * 1000);
-    return () => window.clearTimeout(timer);
+    const start = (after + 0.6) * 1000;
+    const timers = FIREWORKS.flatMap((f) => {
+      const at = start + f.at * 1000;
+      return [
+        window.setTimeout(() => sky.current?.rocket({ x: f.x, y: f.y, size: f.size, colors: f.colors }), at),
+        window.setTimeout(() => {
+          if (loud.current) impact(f.size * 0.4);
+        }, at + 850),
+      ];
+    });
+    return () => timers.forEach((t) => window.clearTimeout(t));
   }, [reduce, after]);
 
   const perRow = callers.length > 7 ? Math.ceil(callers.length / 2) : Math.max(3, callers.length);
@@ -2697,6 +2714,7 @@ function OutroSlide({ data, sound, reduce }: { data: ShowData; sound: boolean; r
         animate={{ opacity: 1 }}
         transition={{ delay: after, duration: 0.8, ease: "easeOut" }}
       />
+      <Particles ref={sky} className="z-[21]" reduce={reduce} />
       <div className="absolute inset-0 z-[22] grid place-items-center overflow-y-auto px-[9vw] pt-[15vh] pb-[14vmin] text-center">
         <div className="flex flex-col items-center">
           <h2 className="title-serif max-w-[13ch] text-[clamp(50px,10vw,190px)] leading-[0.96] text-balance">

@@ -7,9 +7,11 @@ import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { AwardImage } from "@/components/award-image";
 import { joinNames } from "@/lib/gala";
-import { applause, fanfare, spotOn, whoosh } from "@/lib/sound";
+import { applause, fanfare, impact, spotOn, whoosh } from "@/lib/sound";
 import type { ShowCategory, ShowNominee } from "@/lib/types";
-import { Backdrop, CountUp, EASE_OUT, Embers, FadeIn, useCelebration } from "./stage";
+import { Shockwave, SpeedLines } from "./anime-fx";
+import { EPIC_WIDE, EpicTitle } from "./epic-title";
+import { Backdrop, CountUp, EASE_OUT, Embers, FadeIn, type Tier, useCelebration } from "./stage";
 import { Beams, LitTitle, StageCurtain } from "./theater";
 
 type Vars = React.CSSProperties & Record<`--${string}`, string | number>;
@@ -252,6 +254,7 @@ export function WinnerScene({
   votes,
   quotes = [],
   background = null,
+  tier = "other",
   sound,
   reduce,
   children,
@@ -263,17 +266,22 @@ export function WinnerScene({
   votes: { won: number; total: number } | null;
   quotes?: string[];
   background?: string | null;
+  /** Cuanto más importante el premio, más grande la fiesta. */
+  tier?: Tier;
   sound: boolean;
   reduce: boolean;
   children?: React.ReactNode;
 }) {
   const tie = people.length > 1;
   const name = joinNames(people.map((p) => p.name));
-  useCelebration(true, reduce);
+  const main = tier === "main";
+  const minor = tier === "minor";
+  useCelebration(true, reduce, tier);
   useCue(
     () => {
       fanfare();
-      applause(7);
+      if (main) impact(1);
+      applause(main ? 12 : minor ? 4.5 : 7, minor ? 0.7 : 1);
     },
     0.05,
     sound,
@@ -281,7 +289,7 @@ export function WinnerScene({
   return (
     <div className="stage-warm absolute inset-0 z-[25] overflow-hidden">
       <Backdrop src={background} reduce={reduce} />
-      {!reduce && (
+      {!reduce && !minor && (
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className={`light-rays top-1/2 ${tie ? "left-1/2" : "left-1/2 lg:left-[26%]"}`} />
         </div>
@@ -295,8 +303,15 @@ export function WinnerScene({
       ) : (
         <StageFigure src={people[0].image} name={people[0].name} side="left" at={0.05} />
       )}
-      <Beams at={0.15} reduce={reduce} />
-      <Embers count={32} reduce={reduce} />
+      {!minor && <Beams at={0.15} reduce={reduce} />}
+      {!minor && <Embers count={32} reduce={reduce} />}
+      {!reduce && main && (
+        <>
+          <SpeedLines strong delay={0.1} />
+          <Shockwave delay={0.12} />
+          <Shockwave delay={0.55} />
+        </>
+      )}
       {!reduce && <div aria-hidden className="winner-flash" />}
       <div className="absolute inset-0 overflow-x-hidden overflow-y-auto">
         <div
@@ -304,9 +319,15 @@ export function WinnerScene({
             tie ? "items-center text-center" : "items-start lg:ml-[46%] lg:justify-center lg:pl-0"
           }`}
         >
-          <h2 className="stage-name title-serif text-fg" style={bigText(name, tie ? 84 : 48, tie ? 8 : 12)}>
-            <LitTitle text={name} at={0.35} reduce={reduce} />
-          </h2>
+          {/* Se clava a la vez que el fogonazo y la fanfarria. */}
+          <div className={reduce ? "" : main ? "winner-quake" : "anime-shake"} style={{ animationDelay: "0.22s" }}>
+            <h2
+              className={`fighter-name ${reduce ? "" : "anime-slam"}`}
+              style={bigText(name, tie ? 84 : 46, tie ? 8 : main ? 12 : 10.5, EPIC_WIDE)}
+            >
+              <EpicTitle text={name} shineAt={reduce ? undefined : 1} />
+            </h2>
+          </div>
           <div className="mt-[3vmin]">
             <Plate at={1.15}>{tie ? `Empate: ${award}` : award}</Plate>
           </div>

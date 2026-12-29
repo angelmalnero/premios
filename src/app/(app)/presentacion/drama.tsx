@@ -2,6 +2,8 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
+import { Shockwave, SpeedLines } from "./anime-fx";
+import { EpicTitle, SLAM } from "./epic-title";
 import { EASE_OUT } from "./stage";
 
 /** Vibra el móvil, si sabe (Android sí; iPhone no). */
@@ -46,8 +48,16 @@ export function DramaLayer({
   black: boolean;
   reduce: boolean;
 }) {
+  // 3 → 1, 2 → 2, 1 → 3: cada golpe, más fuerte.
+  const force = count === null ? 0 : 4 - count;
   return (
     <>
+      {!reduce && count !== null && (
+        <div key={count} aria-hidden className="pointer-events-none absolute inset-0 z-[29]">
+          <SpeedLines strong={force > 1} delay={0.1} />
+          {force === 3 && <Shockwave delay={0.12} />}
+        </div>
+      )}
       <motion.div
         aria-hidden
         className="pointer-events-none absolute inset-0 z-[5] bg-[rgb(4_7_8)]"
@@ -77,13 +87,17 @@ export function DramaLayer({
           {count !== null && (
             <motion.span
               key={count}
-              className="font-serif text-[clamp(90px,16vmin,220px)] leading-none text-primary drop-shadow-[0_0_40px_rgb(242_163_102/0.6)] tabular"
-              initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 1.6 }}
+              // Cada número es mayor y viene de más cerca que el anterior.
+              className="origin-top"
+              style={{ fontSize: `clamp(${84 + force * 14}px, ${17 + force * 3}vmin, 340px)` }}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 1.9 + force * 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.7 }}
-              transition={{ duration: 0.35, ease: EASE_OUT }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.7, transition: { duration: 0.2 } }}
+              transition={{ duration: reduce ? 0.3 : 0.26, ease: SLAM }}
             >
-              {count}
+              <span className={`block ${reduce ? "" : "count-hit"}`} style={{ "--force": force } as React.CSSProperties}>
+                <EpicTitle text={String(count)} />
+              </span>
             </motion.span>
           )}
         </AnimatePresence>

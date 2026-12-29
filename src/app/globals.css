@@ -2093,6 +2093,31 @@ dialog::backdrop {
   75% { transform: translate(-0.3vmin, 0.2vmin); }
 }
 
+/* Cuenta atrás: tiembla al clavarse, más cuanto menos queda. */
+.count-hit {
+  animation: count-hit 0.34s 0.14s linear;
+}
+@keyframes count-hit {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(calc(var(--force) * -0.5vmin), calc(var(--force) * 0.4vmin)); }
+  45% { transform: translate(calc(var(--force) * 0.4vmin), calc(var(--force) * -0.35vmin)); }
+  70% { transform: translate(calc(var(--force) * -0.2vmin), calc(var(--force) * 0.15vmin)); }
+}
+
+/* La del premio principal: más fuerte y más larga. */
+.winner-quake {
+  animation: winner-quake 0.9s linear both;
+}
+@keyframes winner-quake {
+  0%, 100% { transform: translate(0, 0); }
+  10% { transform: translate(-2.2vmin, 1.6vmin); }
+  20% { transform: translate(2vmin, -1.7vmin); }
+  32% { transform: translate(-1.5vmin, -1vmin); }
+  45% { transform: translate(1.1vmin, 1vmin); }
+  60% { transform: translate(-0.7vmin, 0.5vmin); }
+  78% { transform: translate(0.3vmin, -0.3vmin); }
+}
+
 /* Entrada «de golpe» del texto. */
 .anime-slam {
   animation: anime-slam 0.38s cubic-bezier(0.2, 0, 0, 1.25) both;
@@ -2526,6 +2551,8 @@ dialog::backdrop {
   .anime-shock > span,
   .anime-shake,
   .anime-slam,
+  .winner-quake,
+  .count-hit,
   .epic-shine,
   .epic-title[data-shine] .epic-glow,
   .anime-tremor,

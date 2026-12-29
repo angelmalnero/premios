@@ -219,8 +219,11 @@ export function burstFrom(el: HTMLElement | undefined) {
   });
 }
 
-/** Ráfagas de confeti desde abajo y lluvia después. */
-export function useCelebration(active: boolean, reduce: boolean) {
+/** Lo grande que es la fiesta: premio menor, normal o principal. */
+export type Tier = "minor" | "other" | "main";
+
+/** Ráfagas de confeti desde abajo y lluvia después; más cuanto mayor es el premio. */
+export function useCelebration(active: boolean, reduce: boolean, tier: Tier = "other") {
   useEffect(() => {
     if (reduce || !active) return;
     const burst = (x: number, angle: number, count: number) =>
@@ -252,17 +255,35 @@ export function useCelebration(active: boolean, reduce: boolean) {
       });
       frame = requestAnimationFrame(rain);
     };
+    if (tier === "minor") {
+      const timer = window.setTimeout(() => {
+        burst(0.08, 60, 60);
+        burst(0.92, 120, 60);
+      }, 550);
+      return () => window.clearTimeout(timer);
+    }
+    const main = tier === "main";
+    // El premio principal sigue lanzando mientras dura el aplauso.
+    const encores = main
+      ? [2400, 3500, 4700].map((ms, i) =>
+          window.setTimeout(() => {
+            burst(0.08 + i * 0.1, 62 + i * 6, 110);
+            burst(0.92 - i * 0.1, 118 - i * 6, 110);
+          }, ms),
+        )
+      : [];
     const timers = [
+      ...encores,
       window.setTimeout(() => {
-        burst(0.08, 60, 120);
-        burst(0.92, 120, 120);
+        burst(0.08, 60, main ? 170 : 120);
+        burst(0.92, 120, main ? 170 : 120);
       }, 550),
       window.setTimeout(() => {
         burst(0.25, 75, 70);
         burst(0.75, 105, 70);
       }, 1150),
       window.setTimeout(() => {
-        rainUntil = performance.now() + 3200;
+        rainUntil = performance.now() + (main ? 7500 : 3200);
         rain();
       }, 1500),
     ];
@@ -270,5 +291,5 @@ export function useCelebration(active: boolean, reduce: boolean) {
       timers.forEach((t) => window.clearTimeout(t));
       cancelAnimationFrame(frame);
     };
-  }, [active, reduce]);
+  }, [active, reduce, tier]);
 }
