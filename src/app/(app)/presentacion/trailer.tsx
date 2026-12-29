@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type Beat, detectBeat } from "@/lib/beat";
 import { galaCategories } from "@/lib/gala";
 import { loadSong, songPosition } from "@/lib/music";
+import { preloadImages } from "@/lib/preload";
 import type { ShowData, ShowSlide } from "@/lib/types";
 import { AwardImage } from "@/components/award-image";
 import { AnimeBanner, Aura, ImpactFlash, PowerLevel, Shockwave, SpeedLines } from "./anime-fx";
@@ -223,18 +224,7 @@ export function TrailerSlide({
   }, [ready, beat, songId, starts]);
 
   // Los cortes van a golpe de canción: las próximas fotos se piden antes.
-  const fetched = useRef(new Set<string>());
-  useEffect(() => {
-    for (const next of shots.slice(pos + 1, pos + 9)) {
-      for (const src of imagesOf(next)) {
-        if (fetched.current.has(src)) continue;
-        fetched.current.add(src);
-        const img = new Image();
-        img.decoding = "async";
-        img.src = src;
-      }
-    }
-  }, [shots, pos]);
+  useEffect(() => preloadImages(shots.slice(pos + 1, pos + 9).flatMap(imagesOf)), [shots, pos]);
 
   const shot = shots[pos];
   const seconds = ((shot.beats * unit * 60) / bpm).toFixed(2);

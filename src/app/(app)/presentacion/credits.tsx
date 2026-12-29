@@ -6,6 +6,7 @@
 import { animate, motion, useMotionValue } from "motion/react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { BrandMark } from "@/components/brand-mark";
+import { preloadImages } from "@/lib/preload";
 import { applause, crack, impact, whoosh } from "@/lib/sound";
 import type { CreditStats, ShowData } from "@/lib/types";
 import { AnimeBanner, Aura, ImpactFlash, Shockwave, SpeedLines } from "./anime-fx";
@@ -121,9 +122,7 @@ export function CreditsSlide({
   // La foto de quien viene después, descargada antes de su corte.
   const next = scenes[at + 1];
   const nextImage = next?.kind === "winner" ? next.row.image : null;
-  useEffect(() => {
-    if (nextImage) new Image().src = nextImage;
-  }, [nextImage]);
+  useEffect(() => preloadImages([nextImage]), [nextImage]);
 
   // Con movimiento reducido, todo en una página que se baja con el dedo.
   if (reduce) {

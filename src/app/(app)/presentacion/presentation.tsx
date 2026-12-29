@@ -36,6 +36,8 @@ import {
 } from "@/lib/gala";
 import { fillLine, hasReveal, mascotOf } from "@/lib/characters";
 import { loadSong, useGalaMusic } from "@/lib/music";
+import { imagesOfSlide, preloadImages } from "@/lib/preload";
+import { useWakeLock } from "@/lib/wake-lock";
 import { applause, crack, drumroll, heartbeat, impact, setSfxVolume, spotOn, tick, unlockAudio, useSoundSetting, whoosh } from "@/lib/sound";
 import {
   type GalaBets,
@@ -294,6 +296,11 @@ export function Presentation({
     .flatMap((s) => (s.kind === "custom" && s.slide.design ? s.slide.design.els : []))
     .flatMap((el) => (el.t === "video" ? [el.media] : []));
   const clipsKey = upcomingClips.map((m) => m.id).join(",");
+  // Fotos y fondos de las dos siguientes, para que ninguna salga a medias.
+  const nextImages = JSON.stringify(slides.slice(index + 1, index + 3).flatMap((s) => imagesOfSlide(s, show)));
+  useEffect(() => preloadImages(JSON.parse(nextImages) as (string | null)[]), [nextImages]);
+  // La pantalla grande no se apaga en toda la gala.
+  useWakeLock(mode !== "follow");
   // Las cifras de los créditos se piden un poco antes de llegar.
   const creditsSoon = !demo && slides.slice(index, index + 3).some((s) => s.kind === "credits");
   useEffect(() => {

@@ -7,6 +7,7 @@ import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { AwardImage } from "@/components/award-image";
 import { joinNames } from "@/lib/gala";
+import { preloadImages } from "@/lib/preload";
 import { applause, fanfare, impact, spotOn, whoosh } from "@/lib/sound";
 import type { ShowCategory, ShowNominee } from "@/lib/types";
 import { Shockwave, SpeedLines } from "./anime-fx";
@@ -188,8 +189,7 @@ export function NomineeRoll({
   useEffect(() => {
     if (latest.current.sound) spotOn();
     // La foto siguiente, ya descargada cuando le toque.
-    const next = c.nominees[i + 1]?.image;
-    if (next) new Image().src = next;
+    preloadImages([c.nominees[i + 1]?.image]);
     const timer = window.setTimeout(() => (i + 1 < count ? setI(i + 1) : latest.current.onEnd()), rollTime(count));
     return () => window.clearTimeout(timer);
     // Los datos llegan de nuevo cada dos segundos: solo cuenta a quién le toca.
