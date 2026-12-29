@@ -7,9 +7,6 @@ import { bigText } from "./ceremony";
 import { EPIC_WIDE, EpicTitle } from "./epic-title";
 import { EASE_OUT } from "./stage";
 
-/** Entrada de golpe: se pasa un pelín y se clava. */
-export const SLAM: [number, number, number, number] = [0.2, 0, 0, 1.25];
-
 /**
  * Presentación de personaje de un anime de lucha: la foto entra cortada en
  * diagonal por un lado y el nombre se clava por el otro. La usan el tráiler

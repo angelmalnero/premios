@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { type Beat, detectBeat } from "@/lib/beat";
 import { galaCategories } from "@/lib/gala";
 import { loadSong, songPosition } from "@/lib/music";
@@ -9,8 +9,8 @@ import type { ShowData, ShowSlide } from "@/lib/types";
 import { AwardImage } from "@/components/award-image";
 import { AnimeBanner, Aura, ImpactFlash, PowerLevel, Shockwave, SpeedLines } from "./anime-fx";
 import { bigText } from "./ceremony";
-import { EPIC_WIDE, EpicTitle } from "./epic-title";
-import { FighterCard, SLAM } from "./fighter";
+import { EPIC_WIDE, EpicTitle, EpicWords, SLAM } from "./epic-title";
+import { FighterCard } from "./fighter";
 import { EASE_OUT, Embers, rand } from "./stage";
 
 type Face = { name: string; image: string | null };
@@ -396,25 +396,10 @@ export function TrailerSlide({
 
 /** La frase se clava palabra a palabra, repartida en lo que dura el plano. */
 function SlamWords({ text, seconds, reduce }: { text: string; seconds: number; reduce: boolean }) {
-  const words = text.split(/\s+/);
-  const gap = Math.min(0.32, (seconds * 0.5) / words.length);
+  const gap = Math.min(0.32, (seconds * 0.5) / text.split(/\s+/).length);
   return (
     <p className="fighter-name max-w-[16ch] font-extrabold" style={bigText(text, 84, 11, EPIC_WIDE)}>
-      <span className="sr-only">{text}</span>
-      {words.map((w, i) => (
-        <Fragment key={i}>
-        {i > 0 && " "}
-        <motion.span
-          aria-hidden
-          className="inline-block"
-          initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 2.6 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: reduce ? 0.3 : 0.24, delay: reduce ? 0 : i * gap, ease: SLAM }}
-        >
-          <EpicTitle text={w} />
-        </motion.span>
-        </Fragment>
-      ))}
+      <EpicWords text={text} entrance="slam" gap={reduce ? 0 : gap} reduce={reduce} />
     </p>
   );
 }

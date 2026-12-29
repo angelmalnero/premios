@@ -36,7 +36,7 @@ import {
 } from "@/lib/gala";
 import { fillLine, hasReveal, mascotOf } from "@/lib/characters";
 import { loadSong, useGalaMusic } from "@/lib/music";
-import { applause, crack, drumroll, heartbeat, setSfxVolume, tick, unlockAudio, useSoundSetting, whoosh } from "@/lib/sound";
+import { applause, crack, drumroll, heartbeat, setSfxVolume, spotOn, tick, unlockAudio, useSoundSetting, whoosh } from "@/lib/sound";
 import {
   type GalaBets,
   type GalaPoll,
@@ -68,6 +68,8 @@ import { LobbySlide } from "./lobby";
 import { CreditsSlide, prefetchCredits } from "./credits";
 import { Envelope, TO_OPEN } from "./envelope";
 import { YearSlide } from "./extra-slides";
+import { EPIC_WIDE, EpicWords } from "./epic-title";
+import { Particles, type ParticlesHandle, shake } from "./particles";
 import {
   CONFETTI,
   CountUp,
@@ -1347,7 +1349,8 @@ function tally(data: ShowData, withVotes: boolean) {
 
 /**
  * Empieza la gala: sala a oscuras, dos focos buscan por el telón, se juntan,
- * y el telón se abre sobre las fotos del grupo con el título encendiéndose.
+ * y el telón se abre sobre las fotos del grupo. El título cae palabra a
+ * palabra, a golpes, y un destello lo recorre.
  */
 function IntroSlide({
   data,
@@ -1361,24 +1364,48 @@ function IntroSlide({
   reduce: boolean;
 }) {
   const count = data.categories.length;
+  const particles = useRef<ParticlesHandle>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const words = data.eventName.split(/\s+/).filter(Boolean).length;
+  // Con el telón a medio abrir (empieza en 2,1) y, por largo que sea, en menos de 3 s.
+  const first = 2.8;
+  const gap = Math.min(0.34, 1.6 / Math.max(1, words - 1));
+  const landed = first + (words - 1) * gap + 0.3;
   useCue(whoosh, 2, sound && !reduce);
-  useCue(() => applause(5, 0.7), 3.2, sound && !reduce);
+
+  function land(word: HTMLElement, i: number, last: boolean) {
+    const box = stage.current?.getBoundingClientRect();
+    if (!box) return;
+    const r = word.getBoundingClientRect();
+    particles.current?.burst({
+      kind: "dust",
+      x: (r.left + r.width / 2 - box.left) / box.width,
+      y: (r.bottom - box.top) / box.height,
+      count: last ? 26 : 16,
+      width: r.width / box.width,
+      power: last ? 0.8 : 0.55,
+    });
+    shake(stage.current, last ? 1.5 : 0.8);
+    if (!sound) return;
+    spotOn();
+    if (last) applause(5, 0.7);
+  }
   return (
-    <div className="stage-warm relative h-full overflow-hidden">
+    <div ref={stage} className="stage-warm relative h-full overflow-hidden">
       <PhotoWall photos={data.photos} reduce={reduce} />
-      <Beams at={2.9} reduce={reduce} />
-      <Embers count={22} reduce={reduce} />
+      <Beams at={2.5} reduce={reduce} />
+      <Particles ref={particles} sparks={26} dust={60} beams reduce={reduce} />
       <div className="relative grid h-full place-items-center overflow-y-auto px-[9vw] pt-[15vh] pb-[14vmin] text-center">
         <div className="flex flex-col items-center">
-          <h1 className="stage-name title-serif text-fg" style={bigText(data.eventName, 80, 13)}>
-            <LitTitle text={data.eventName} at={3} reduce={reduce} />
+          <h1 className="fighter-name" style={bigText(data.eventName, 80, 13, EPIC_WIDE)}>
+            <EpicWords text={data.eventName} entrance="fall" at={first} gap={gap} shineAt={landed + 0.35} reduce={reduce} onLand={land} />
           </h1>
-          <FadeIn delay={reduce ? 0 : 4.1} reduce={reduce}>
+          <FadeIn delay={reduce ? 0 : landed + 0.5} reduce={reduce}>
             <p className="mt-[4vmin] font-serif text-[clamp(22px,3vw,54px)] leading-tight text-balance text-primary">
               {count > 0 ? `${tally(data, mode !== "follow")}. Solo falta abrir los sobres.` : "Todavía no hay categorías que presentar."}
             </p>
           </FadeIn>
-          <FadeIn delay={reduce ? 0 : 5.2} reduce={reduce}>
+          <FadeIn delay={reduce ? 0 : landed + 1.5} reduce={reduce}>
             <p className="mt-[5vmin] text-[clamp(14px,1.1vw,18px)] text-fg-mute">
               {mode === "follow"
                 ? "Estás siguiendo la gala en directo. Reacciona con los botones de abajo."

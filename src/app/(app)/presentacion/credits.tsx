@@ -10,8 +10,8 @@ import type { CreditStats, ShowData } from "@/lib/types";
 import { AnimeBanner, Aura, ImpactFlash, Shockwave, SpeedLines } from "./anime-fx";
 import { bigText } from "./ceremony";
 import { type Block, creditBlocks, type CreditRanking, DEMO_STATS, type QuizBoard, toBlock } from "./credit-blocks";
-import { EPIC_WIDE, EpicTitle } from "./epic-title";
-import { FighterCard, SLAM } from "./fighter";
+import { EPIC_WIDE, EpicTitle, SLAM } from "./epic-title";
+import { FighterCard } from "./fighter";
 import { EASE_OUT, Embers, rand } from "./stage";
 
 let creditsRequest: Promise<CreditStats | null> | null = null;
