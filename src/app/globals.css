@@ -2170,27 +2170,36 @@ dialog::backdrop {
   transform-origin: 0 50%;
 }
 
-/* Bocadillo de cómic para las frases. */
+/* Bocadillo de cómic para las frases. Todo va en em: el margen siempre es mayor
+   que lo que come la curva de las esquinas, así que el texto no se sale. */
 .anime-bubble {
   position: relative;
-  padding: 3vmin 4vmin;
-  border: 0.6vmin solid #1b0d05;
-  border-radius: 48% 52% 46% 54% / 56% 48% 52% 44%;
+  width: max-content;
+  max-width: min(var(--wide), 86vw);
+  margin: 0 auto 1em;
+  padding: 1em 1.35em;
+  border: 0.09em solid #1b0d05;
+  border-radius: 3.2em 3.8em 3.4em 4em / 3em 3.4em 3.2em 2.8em;
   background: #fffbe8;
   color: #1b0d05;
-  box-shadow: 1.2vmin 1.2vmin 0 #1b0d05;
+  box-shadow: 0.16em 0.16em 0 #1b0d05;
+  font-family: var(--font-sans);
+  font-size: clamp(16px, min(8vw, 9vh, var(--by-word), var(--by-lines)), 96px);
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: center;
+  text-transform: uppercase;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  transform: rotate(-2deg);
 }
-.anime-bubble::after {
-  content: "";
+/* El pico tapa el borde del bocadillo, para que salga de él. */
+.anime-bubble > svg {
   position: absolute;
-  left: 18%;
-  bottom: -5vmin;
-  width: 6vmin;
-  height: 6vmin;
-  background: #fffbe8;
-  border-right: 0.6vmin solid #1b0d05;
-  border-bottom: 0.6vmin solid #1b0d05;
-  transform: skewX(30deg) rotate(30deg);
+  left: 22%;
+  top: calc(100% - 0.02em);
+  width: 1.1em;
+  overflow: visible;
 }
 
 /* Presentación de personaje: foto cortada en diagonal y nombre clavado al otro lado. */

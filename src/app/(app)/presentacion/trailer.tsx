@@ -347,9 +347,7 @@ export function TrailerSlide({
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,#20303a,#04070a_70%)]">
             {!reduce && <SpeedLines />}
             <TrailerText reduce={reduce}>
-              <div className="anime-bubble max-w-[30ch] -rotate-2">
-                <p className="font-sans text-[clamp(28px,4vw,68px)] leading-[1.1] font-extrabold uppercase">{shot.text}</p>
-              </div>
+              <Bubble text={shot.text} />
             </TrailerText>
           </div>
         )}
@@ -392,6 +390,28 @@ function SlamWords({ text, seconds, reduce }: { text: string; seconds: number; r
     <p className="fighter-name max-w-[16ch] font-extrabold" style={bigText(text, 84, 11, EPIC_WIDE)}>
       <EpicWords text={text} entrance="slam" gap={reduce ? 0 : gap} reduce={reduce} />
     </p>
+  );
+}
+
+/**
+ * Bocadillo de cómic. Crece con la frase, y la letra baja lo justo para que
+ * quepan la palabra más larga y todas las líneas.
+ */
+export function Bubble({ text }: { text: string }) {
+  const word = Math.max(4, ...text.split(/\s+/).map((w) => [...w].length));
+  const lines = Math.ceil([...text].length / 13) + 1;
+  return (
+    <div
+      className="anime-bubble"
+      style={{ "--wide": `${Math.max(12.5, word * 0.8 + 3).toFixed(1)}em`, "--by-word": `${(66 / (word * 0.78)).toFixed(2)}vw`, "--by-lines": `${(66 / (lines * 1.1 + 2)).toFixed(2)}vh` } as React.CSSProperties}
+    >
+      <p>{text}</p>
+      <svg aria-hidden viewBox="0 0 60 52">
+        <path d="M14 0 L4 46 L52 0Z" transform="translate(7 5)" fill="#1b0d05" />
+        <path d="M14 -4 L4 46 L52 -4Z" fill="#fffbe8" />
+        <path d="M14 0 L4 46 L52 0" fill="none" stroke="#1b0d05" strokeWidth="5" strokeLinejoin="round" />
+      </svg>
+    </div>
   );
 }
 
