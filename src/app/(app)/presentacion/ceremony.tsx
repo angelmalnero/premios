@@ -315,7 +315,7 @@ export function WinnerScene({
       {!reduce && <div aria-hidden className="winner-flash" />}
       <div className="absolute inset-0 overflow-x-hidden overflow-y-auto">
         <div
-          className={`flex min-h-full flex-col justify-end p-[6vmin] pb-[13vmin] ${
+          className={`flex min-h-full flex-col justify-end p-[6vmin] pb-[max(13vmin,112px)] ${
             tie ? "items-center text-center" : "items-start lg:ml-[46%] lg:justify-center lg:pl-0"
           }`}
         >

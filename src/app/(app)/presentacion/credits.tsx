@@ -128,10 +128,11 @@ export function CreditsSlide({
   if (reduce) {
     return (
       <div className="credits-stage relative h-full overflow-y-auto">
+        {/* A todo lo ancho: su tamaño se mide sobre la pantalla. */}
+        <div className="px-[6vmin] py-[12vh] text-center">
+          <Opening name={data.eventName} reduce />
+        </div>
         <div className="mx-auto max-w-[min(70ch,88vw)] px-4 text-center">
-          <div className="py-[12vh]">
-            <Opening name={data.eventName} reduce />
-          </div>
           {scenes.map((s, i) =>
             s.kind === "roll" ? (
               s.blocks.map((b, k) => <BlockView key={`${i}-${k}`} block={b} n={k} />)
