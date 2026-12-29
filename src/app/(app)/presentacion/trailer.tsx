@@ -11,7 +11,8 @@ import { AnimeBanner, Aura, ImpactFlash, PowerLevel, Shockwave, SpeedLines } fro
 import { bigText } from "./ceremony";
 import { EPIC_WIDE, EpicTitle, EpicWords, SLAM } from "./epic-title";
 import { FighterCard } from "./fighter";
-import { EASE_OUT, Embers, rand } from "./stage";
+import { Particles } from "./particles";
+import { EASE_OUT, rand } from "./stage";
 
 type Face = { name: string; image: string | null };
 
@@ -368,7 +369,7 @@ export function TrailerSlide({
           <div className={`absolute inset-0 grid place-items-center bg-[radial-gradient(circle_at_50%_60%,#3a1a06,#000_72%)] p-[6vmin] text-center ${reduce ? "" : "anime-shake"}`}>
             {!reduce && <SpeedLines strong />}
             <Aura tone="gold" still={reduce} />
-            <Embers count={50} reduce={reduce} />
+            <Particles sparks={60} dust={30} gold={24} reduce={reduce} />
             {!reduce && <Shockwave delay={0.15} />}
             {!reduce && <ImpactFlash />}
             <div className="relative">
@@ -442,7 +443,7 @@ function Versus({ title, faces, gold, reduce }: { title: string; faces: Face[]; 
 function Charge({ faces, seconds, reduce }: { faces: Face[]; seconds: number; reduce: boolean }) {
   return (
     <div className={`charge ${reduce ? "" : "anime-tremor"}`}>
-      {!reduce && <SpeedLines strong />}
+      {!reduce && <SpeedLines strong delay={seconds * 0.8} />}
       <Aura tone="blue" still={reduce} />
       <motion.div
         aria-hidden

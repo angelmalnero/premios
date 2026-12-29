@@ -12,7 +12,8 @@ import { bigText } from "./ceremony";
 import { type Block, creditBlocks, type CreditRanking, DEMO_STATS, type QuizBoard, toBlock } from "./credit-blocks";
 import { EPIC_WIDE, EpicTitle, SLAM } from "./epic-title";
 import { FighterCard } from "./fighter";
-import { EASE_OUT, Embers, rand } from "./stage";
+import { Particles } from "./particles";
+import { EASE_OUT, rand } from "./stage";
 
 let creditsRequest: Promise<CreditStats | null> | null = null;
 
@@ -156,7 +157,7 @@ export function CreditsSlide({
           <div className="absolute inset-0 grid place-items-center p-[6vmin] text-center">
             <SpeedLines strong />
             <Aura tone="gold" />
-            <Embers count={36} reduce={false} />
+            <Particles sparks={40} dust={20} reduce={false} />
             <Shockwave delay={0.12} />
             <ImpactFlash />
             <div className="anime-shake relative">
@@ -258,13 +259,10 @@ function Roll({ blocks, photos, onDone }: { blocks: Block[]; photos: string[]; o
   const right = photos.filter((_, i) => i % 2 === 1);
   return (
     <div className="absolute inset-0">
-      <div aria-hidden className="pointer-events-none absolute inset-0 opacity-30">
-        <SpeedLines />
-      </div>
       <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[45%] opacity-70">
         <Aura tone="gold" />
       </div>
-      <Embers count={30} reduce={false} />
+      <Particles sparks={36} dust={30} reduce={false} />
       {left.length > 0 && (
         <>
           <PhotoColumn photos={left} side="left" />
@@ -304,7 +302,7 @@ function Thanks({ data, more }: { data: ShowData; more: boolean }) {
       )}
       <div aria-hidden className="credits-wall-shade absolute inset-0" />
       <Aura tone="gold" />
-      <Embers count={40} reduce={false} />
+      <Particles sparks={40} gold={36} reduce={false} />
       <Shockwave delay={0.9} />
       <div className="absolute inset-0 grid place-items-center p-[6vmin] text-center">
         <div>

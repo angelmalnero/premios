@@ -5,10 +5,34 @@
 // poder». Todo es CSS (ver globals.css, «Anime») y se queda quieto con
 // movimiento reducido.
 import { useEffect, useState } from "react";
+import { rand } from "./stage";
 
-/** Líneas de velocidad que salen del centro (o de un lado). */
-export function SpeedLines({ strong = false, still = false }: { strong?: boolean; still?: boolean }) {
-  return <div aria-hidden className={`anime-speed ${strong ? "anime-speed-strong" : ""} ${still ? "anime-still" : ""}`} />;
+/** Trazos de tinta: cada uno con su ángulo, grosor, largo y fuerza. */
+const STROKES = Array.from({ length: 64 }, (_, i) => {
+  const angle = ((i + rand(i, 41) * 0.9) / 64) * Math.PI * 2;
+  const from = 34 + rand(i, 42) ** 2 * 58;
+  const to = Math.min(170, from + 40 + rand(i, 43) * 120);
+  const half = (0.25 + rand(i, 44) ** 3 * 2.4) * (Math.PI / 180);
+  const at = (r: number, a: number) => `${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}`;
+  return { d: `M${at(from, angle)}L${at(to, angle - half)}L${at(to, angle + half)}Z`, opacity: 0.35 + rand(i, 45) * 0.65 };
+});
+
+/** Trazos de velocidad que saltan del centro en un impacto y se desvanecen. */
+export function SpeedLines({ strong = false, delay = 0 }: { strong?: boolean; delay?: number }) {
+  return (
+    <svg
+      aria-hidden
+      className="anime-speed"
+      viewBox="-100 -60 200 120"
+      preserveAspectRatio="xMidYMid slice"
+      style={{ animationDelay: `${delay}s` }}
+    >
+      {STROKES.slice(0, strong ? 64 : 36).map((s, i) => (
+        // Con pocos, salteados, para que sigan rodeando la escena.
+        <path key={i} d={(strong ? s : STROKES[(i * 23) % 64]).d} opacity={s.opacity * (strong ? 1 : 0.7)} />
+      ))}
+    </svg>
+  );
 }
 
 /** Aura de energía: llamas de luz que suben y laten. */
