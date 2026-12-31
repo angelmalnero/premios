@@ -3,8 +3,8 @@
 
 /** Milímetros. */
 const PAGE = { w: 210, h: 297 };
-/** La medida de las cartas de siempre: entra en un sobre de 65 × 115 mm. */
-const CARD = { w: 63, h: 88 };
+/** La medida de las cartas TOTY: 5,6 × 7,82 cm, con la proporción 63 : 88. */
+const CARD = { w: 56, h: 78.2 };
 const GAP = 3;
 const COLS = 3;
 const ROWS = 3;

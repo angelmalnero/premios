@@ -1,5 +1,5 @@
 // Dibuja una carta en un canvas de 750×1050: el tamaño de una carta de
-// verdad (63 × 88 mm) a 300 puntos por pulgada. Lo que se ve en la
+// verdad (56 × 78,2 mm) a unos 340 puntos por pulgada. Lo que se ve en la
 // página es lo mismo que se descarga.
 import { dice, sceneBack, sceneFront, type ScenePalette, twinkle } from "./card-scenes";
 import { CARD_RARITIES, CARD_STYLES, CARD_TONES, type CardSpec, type CardTone } from "./cards";
