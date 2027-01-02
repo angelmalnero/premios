@@ -29,7 +29,7 @@ async function find(id: string) {
  * las guardadas podrían chafar un ganador.
  */
 export async function POST(request: Request, { params }: Context) {
-  if ((await getCurrentUser())?.role !== "admin") return fail("Solo el admin puede hacer esto.", 403);
+  if (!(await getCurrentUser())?.isAdmin) return fail("Solo el admin puede hacer esto.", 403);
   const body = (await request.json().catch(() => null)) as { text?: unknown; speed?: unknown } | null;
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   const [min, max] = CLONE_SPEED;
@@ -65,7 +65,7 @@ export async function POST(request: Request, { params }: Context) {
 
 /** Borra la voz aquí y en ElevenLabs, con todas sus frases. */
 export async function DELETE(_request: Request, { params }: Context) {
-  if ((await getCurrentUser())?.role !== "admin") return fail("Solo el admin puede hacer esto.", 403);
+  if (!(await getCurrentUser())?.isAdmin) return fail("Solo el admin puede hacer esto.", 403);
   const clone = await find((await params).id);
   if (!clone) return fail("Esa voz ya no existe.", 404);
   try {

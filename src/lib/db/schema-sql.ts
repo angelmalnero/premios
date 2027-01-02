@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- Solo puede existir un admin.
 CREATE UNIQUE INDEX IF NOT EXISTS users_single_admin ON users (role) WHERE role = 'admin';
+-- Participantes con permisos de admin: votan y juegan como todos, y además gestionan.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS can_manage boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS settings (
   id integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),

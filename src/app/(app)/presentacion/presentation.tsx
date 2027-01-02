@@ -5,6 +5,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Gamepad2,
   ListVideo,
   LoaderCircle,
   Maximize,
@@ -29,6 +30,7 @@ import {
   joinNames,
   mergeReveal,
   moveGala,
+  stepsOf,
   type Slide,
   slideLabel,
   songFor,
@@ -209,11 +211,14 @@ export function Presentation({
   exitHref,
   demo = false,
   me = null,
+  drives = false,
 }: {
   data: ShowData;
   mode?: PresentationMode;
   /** Quién mira (para el móvil del ganador). */
   me?: string | null;
+  /** Sigue la gala como participante y además puede pasar las diapositivas. */
+  drives?: boolean;
   /** En directo: dónde va la gala y lo destapado al cargar la página. */
   initialPoll?: GalaPoll | null;
   preview: boolean;
@@ -225,6 +230,7 @@ export function Presentation({
   const live = mode !== "local";
   const [sound, setSound] = useSoundSetting(mode !== "follow");
 
+  const [driving, setDriving] = useState(false);
   const [reveal, setReveal] = useState<GalaReveal>(initialPoll?.reveal ?? {});
   const [porra, setPorra] = useState<PorraEntry[] | null>(initialPoll?.porra ?? null);
   const [awards, setAwards] = useState<GalaPoll["awards"]>(initialPoll?.awards ?? {});
@@ -451,6 +457,29 @@ export function Presentation({
     if (mode === "control") void push(next);
   }
 
+  /**
+   * Pasar diapositivas desde el móvil de quien también participa. No se
+   * adelanta aquí: espera al servidor, que es quien trae lo destapado.
+   */
+  async function drive(delta: 1 | -1) {
+    if (driving) return;
+    setDriving(true);
+    try {
+      const response = await fetch("/api/gala", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(moveGala(slides, atRef.current, delta)),
+      });
+      if (!response.ok) throw new Error();
+      const fresh = await fetch(`/api/gala?since=${lastReaction.current}&m=${lastMessage.current}`, { cache: "no-store" });
+      if (fresh.ok) applyPoll((await fresh.json()) as GalaPoll);
+    } catch {
+      toast.error("No se pudo mover la gala. Revisa la conexión.");
+    } finally {
+      setDriving(false);
+    }
+  }
+
   /** Salta a una diapositiva del índice. */
   function jump(i: number) {
     const target = slides[i];
@@ -501,7 +530,7 @@ export function Presentation({
     window.setTimeout(() => setFloating((list) => list.filter((f) => f.id !== id)), 3400);
   }
 
-  const onPoll = useEffectEvent((poll: GalaPoll) => {
+  function applyPoll(poll: GalaPoll) {
     if (mode === "follow" && !poll.live) {
       // Se acabó el directo: la página decide qué enseñar ahora.
       if (!leaving.current) {
@@ -561,7 +590,8 @@ export function Presentation({
       versionRef.current = poll.version;
       applyPosition({ key: poll.key, step: poll.step });
     }
-  });
+  }
+  const onPoll = useEffectEvent(applyPoll);
 
   // En directo: preguntar cada dos segundos dónde va la gala.
   useEffect(() => {
@@ -570,7 +600,7 @@ export function Presentation({
     let timer: number | undefined;
     async function poll() {
       try {
-        const response = await fetch(`/api/gala?since=${lastReaction.current}&m=${lastMessage.current}`, {
+        const response = await fetch(`/api/gala?since=${lastReaction.current}&m=${lastMessage.current}${mode === "control" ? "&mando=1" : ""}`, {
           cache: "no-store",
         });
         if (response.ok) onPoll((await response.json()) as GalaPoll);
@@ -931,6 +961,31 @@ export function Presentation({
           className="flex items-center gap-1.5 rounded-md bg-surface/90 p-1.5 shadow-float backdrop-blur-[30px]"
           onClick={(e) => e.stopPropagation()}
         >
+          {drives && mode === "follow" && (
+            <>
+              <button
+                type="button"
+                className="btn btn-outline btn-icon"
+                onClick={() => drive(-1)}
+                disabled={driving || index === 0}
+                aria-label="Anterior, para todos"
+              >
+                <ChevronLeft size={20} aria-hidden />
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-icon"
+                onClick={() => drive(1)}
+                disabled={driving || (index === slides.length - 1 && at.step >= stepsOf(slide) - 1)}
+                aria-label="Siguiente, para todos"
+              >
+                <ChevronRight size={20} aria-hidden />
+              </button>
+              <Link href="/presentacion/mando" className="btn btn-outline btn-icon" aria-label="Abrir el mando" title="Mando">
+                <Gamepad2 size={18} aria-hidden />
+              </Link>
+            </>
+          )}
           {mode !== "follow" && (
             <>
               <button

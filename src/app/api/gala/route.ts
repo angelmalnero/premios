@@ -16,14 +16,14 @@ export async function GET(request: Request) {
     const n = raw === null ? null : Number(raw);
     return n !== null && Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : null;
   };
-  const poll = await getGalaPoll(user, read("since"), read("m"));
+  const poll = await getGalaPoll(user, read("since"), read("m"), params.get("mando") === "1");
   return Response.json(poll, { headers: NO_STORE });
 }
 
 /** El admin mueve la gala: diapositiva (key) y paso dentro de ella. */
 export async function POST(request: Request) {
   const user = await getCurrentUser();
-  if (user?.role !== "admin") {
+  if (!user?.isAdmin) {
     return Response.json({ error: "Solo el admin lleva la gala." }, { status: 403 });
   }
 

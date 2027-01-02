@@ -14,7 +14,7 @@ const fail = (error: string, status: number) => Response.json({ error }, { statu
 
 /** Crea la voz de una persona a partir de sus audios (ya unidos en un WAV). */
 export async function POST(request: Request) {
-  if ((await getCurrentUser())?.role !== "admin") return fail("Solo el admin puede crear voces.", 403);
+  if (!(await getCurrentUser())?.isAdmin) return fail("Solo el admin puede crear voces.", 403);
   const form = await request.formData().catch(() => null);
   const name = String(form?.get("name") ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
   const sample = form?.get("sample");

@@ -8,10 +8,13 @@ import { WaitForGala } from "./wait-for-gala";
 
 export const metadata: Metadata = { title: "Presentación · Premios" };
 
-export default async function PresentationPage() {
+export default async function PresentationPage({ searchParams }: { searchParams: Promise<{ pantalla?: string }> }) {
   const user = await requireUser();
   const settings = await getSettings();
-  const isAdmin = user.role === "admin";
+  // Con permisos pero participante: por defecto la sigue como los demás (vota y
+  // no ve nada antes de tiempo) y con ?pantalla=1 abre la pantalla grande.
+  const isAdmin = user.role === "admin" || (user.isAdmin && (await searchParams).pantalla === "1");
+  const drives = user.isAdmin && !isAdmin;
   const mode = galaMode(settings);
 
   if (mode === "closed" && !isAdmin) {
@@ -32,6 +35,11 @@ export default async function PresentationPage() {
           <Link href="/votar" className="btn btn-primary btn-lg mt-10">
             Volver a votar
           </Link>
+          {drives && (
+            <Link href="/presentacion/mando" className="btn btn-outline btn-lg mt-3">
+              Abrir el mando
+            </Link>
+          )}
         </div>
       </div>
     );
@@ -43,13 +51,14 @@ export default async function PresentationPage() {
     // En directo, los votantes no reciben ningún resultado hasta que se destapa.
     const [data, poll] = await Promise.all([
       getPresentationData({ withResults: isAdmin, lite: !isAdmin }),
-      getGalaPoll(user, null),
+      getGalaPoll(user, null, null, isAdmin),
     ]);
     return (
       <Presentation
         key="live"
         data={data}
         mode={isAdmin ? "control" : "follow"}
+        drives={drives}
         me={user.id}
         initialPoll={poll}
         preview={false}

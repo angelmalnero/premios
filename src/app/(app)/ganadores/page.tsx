@@ -82,7 +82,7 @@ export default async function WinnersPage() {
               Ver el recuerdo de la noche
             </Link>
           )}
-          {isAdmin && (
+          {user.isAdmin && (
             <Link href="/cartas" className="btn btn-outline">
               Cartas coleccionables
             </Link>

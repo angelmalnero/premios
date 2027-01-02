@@ -19,7 +19,7 @@ const NOT_ADMIN = { ok: false as const, error: "Solo el admin puede hacer esto."
 const NO_SLIDE = { ok: false as const, error: "Esa diapositiva ya no existe." };
 
 async function isAdmin() {
-  return (await getCurrentUser())?.role === "admin";
+  return (await getCurrentUser())?.isAdmin ?? false;
 }
 
 const titleSchema = z

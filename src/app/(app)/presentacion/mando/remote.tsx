@@ -7,6 +7,7 @@ import {
   EyeOff,
   Radio,
   RotateCcw,
+  Vote,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -50,10 +51,13 @@ export function Remote({
   data,
   initialPoll,
   mode,
+  votes,
 }: {
   data: ShowData;
   initialPoll: GalaPoll;
   mode: Mode;
+  /** También participa: puede volver a la gala para votar. */
+  votes: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -88,7 +92,7 @@ export function Remote({
     let timer: number | undefined;
     async function check() {
       try {
-        const response = await fetch("/api/gala", { cache: "no-store" });
+        const response = await fetch("/api/gala?mando=1", { cache: "no-store" });
         if (response.ok) onPoll((await response.json()) as GalaPoll);
       } catch {
         // Sin conexión un momento: se vuelve a intentar.
@@ -327,7 +331,13 @@ export function Remote({
       </details>
 
       <div className="flex flex-wrap gap-2">
-        <Link href="/presentacion" target="_blank" className="btn btn-outline">
+        {votes && live && (
+          <Link href="/presentacion" className="btn btn-primary">
+            <Vote size={18} aria-hidden />
+            Votar y jugar
+          </Link>
+        )}
+        <Link href="/presentacion?pantalla=1" target="_blank" className="btn btn-outline">
           <ExternalLink size={18} aria-hidden />
           Abrir la pantalla grande
         </Link>

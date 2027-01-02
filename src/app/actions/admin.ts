@@ -49,7 +49,7 @@ class UserError extends Error {}
 
 async function isAdmin() {
   const user = await getCurrentUser();
-  return user?.role === "admin";
+  return user?.isAdmin ?? false;
 }
 
 function refreshAll() {
@@ -711,14 +711,39 @@ export async function regenerateInviteCode(): Promise<
   return { ok: true, code };
 }
 
+/** Da o quita permisos de admin a un participante. Solo la cuenta de admin. */
+export async function setUserAdmin(userId: string, canManage: boolean): Promise<ActionResult> {
+  const me = await getCurrentUser();
+  if (me?.role !== "admin") return { ok: false, error: "Solo la cuenta de admin puede dar permisos." };
+  if (!isUuid(userId) || typeof canManage !== "boolean") return { ok: false, error: "Esa persona no existe." };
+
+  const db = await getDb();
+  const updated = await db
+    .update(users)
+    .set({ canManage })
+    .where(and(eq(users.id, userId), eq(users.role, "user")))
+    .returning({ id: users.id });
+  if (!updated.length) return { ok: false, error: "Esa persona no existe." };
+
+  refreshAll();
+  return { ok: true };
+}
+
+/** A quién puede tocar: la cuenta de admin, a todos; los demás, no a otros con permisos. */
+function editableUser(userId: string, role: "admin" | "user") {
+  return and(eq(users.id, userId), eq(users.role, "user"), role === "admin" ? undefined : eq(users.canManage, false));
+}
+
+const PROTECTED = "No se pudo: esa persona no existe o tiene permisos de admin.";
+
 export async function deleteUser(userId: string): Promise<ActionResult> {
-  if (!(await isAdmin())) return NOT_ADMIN;
+  const me = await getCurrentUser();
+  if (!me?.isAdmin) return NOT_ADMIN;
   if (!isUuid(userId)) return { ok: false, error: "Esa persona no existe." };
 
   const db = await getDb();
-  await db
-    .delete(users)
-    .where(and(eq(users.id, userId), eq(users.role, "user")));
+  const deleted = await db.delete(users).where(editableUser(userId, me.role)).returning({ id: users.id });
+  if (!deleted.length) return { ok: false, error: PROTECTED };
 
   refreshAll();
   return { ok: true };
@@ -727,7 +752,8 @@ export async function deleteUser(userId: string): Promise<ActionResult> {
 export async function resetUserPassword(
   userId: string,
 ): Promise<ActionResult<{ password: string }>> {
-  if (!(await isAdmin())) return NOT_ADMIN;
+  const me = await getCurrentUser();
+  if (!me?.isAdmin) return NOT_ADMIN;
   if (!isUuid(userId)) return { ok: false, error: "Esa persona no existe." };
 
   const password = randomCode(8).toLowerCase();
@@ -735,9 +761,9 @@ export async function resetUserPassword(
   const updated = await db
     .update(users)
     .set({ passwordHash: await hashPassword(password) })
-    .where(and(eq(users.id, userId), eq(users.role, "user")))
+    .where(editableUser(userId, me.role))
     .returning({ id: users.id });
 
-  if (!updated.length) return { ok: false, error: "Esa persona no existe." };
+  if (!updated.length) return { ok: false, error: PROTECTED };
   return { ok: true, password };
 }

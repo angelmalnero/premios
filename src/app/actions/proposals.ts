@@ -105,7 +105,7 @@ export async function deleteMyProposal(id: string): Promise<ActionResult> {
 
 async function requireAdminUser() {
   const user = await getCurrentUser();
-  return user?.role === "admin";
+  return user?.isAdmin ?? false;
 }
 
 export async function setProposalsOpen(open: boolean): Promise<ActionResult> {

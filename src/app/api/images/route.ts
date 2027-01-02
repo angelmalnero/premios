@@ -12,7 +12,7 @@ const MAX_BYTES = 3 * 1024 * 1024;
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
-  if (user?.role !== "admin") {
+  if (!user?.isAdmin) {
     return Response.json(
       { error: "Solo el admin puede subir fotos." },
       { status: 403 },

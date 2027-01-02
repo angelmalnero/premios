@@ -349,7 +349,7 @@ export async function getAdminOverview() {
           id: users.id,
           username: users.username,
           displayName: users.displayName,
-          role: users.role,
+          canManage: users.canManage,
         })
         .from(users)
         .where(eq(users.role, "user"))
@@ -382,6 +382,7 @@ export async function getAdminOverview() {
       id: p.id,
       username: p.username,
       displayName: p.displayName,
+      canManage: p.canManage,
       votesCast: userVotes.get(p.id) ?? 0,
       guesses: userGuesses.get(p.id) ?? 0,
     })),
@@ -866,16 +867,19 @@ async function galaSkeleton(): Promise<{ slides: Slide[]; categoryIds: string[] 
 /**
  * Lo que pregunta cada móvil durante la gala en directo, cada dos segundos.
  * `since`: última reacción ya vista; null al cargar la página (solo se
- * quiere saber por dónde van, no las reacciones antiguas).
+ * quiere saber por dónde van, no las reacciones antiguas). `asHost`: pantalla
+ * grande o mando, con los resultados; un participante con permisos que la
+ * sigue desde su móvil no los recibe antes de tiempo.
  */
 export async function getGalaPoll(
   user: SessionUser,
   since: number | null,
   sinceMessage: number | null = null,
+  asHost = false,
 ): Promise<GalaPoll> {
   const db = await getDb();
   const s = await getSettings();
-  const isAdmin = user.role === "admin";
+  const isAdmin = user.role === "admin" || (asHost && user.isAdmin);
   const at = { key: s.galaKey, step: s.galaStep };
 
   const reactionsQuery =
@@ -919,7 +923,7 @@ export async function getGalaPoll(
   if (s.galaLive && s.galaKey === "lobby") {
     // Sala de espera: cada móvil que sigue la gala cuenta como presente (se
     // apunta como mucho cada 15 segundos para no escribir en cada pregunta).
-    if (!isAdmin) {
+    if (user.role === "user") {
       await db
         .insert(galaPresence)
         .values({ userId: user.id })

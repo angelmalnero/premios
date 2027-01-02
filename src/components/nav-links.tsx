@@ -17,15 +17,17 @@ import { usePathname } from "next/navigation";
 
 type NavProps = {
   isAdmin: boolean;
+  /** Participa: vota y propone. Puede ser también admin. */
+  votes: boolean;
   galaMode: "closed" | "live" | "open";
   proposalsOpen: boolean;
 };
 
-type NavLink = { href: string; label: string; icon: LucideIcon; locked?: boolean; live?: boolean; /** En el móvil no cabe: se entra desde Ganadores. */ wide?: boolean };
+type NavLink = { href: string; label: string; icon: LucideIcon; locked?: boolean; live?: boolean; /** En el móvil no cabe: se entra desde Ganadores o desde el pie. */ wide?: boolean };
 
 const CARDS: NavLink = { href: "/cartas", label: "Cartas", icon: GalleryVerticalEnd, wide: true };
 
-function useLinks({ isAdmin, galaMode, proposalsOpen }: NavProps): NavLink[] {
+function useLinks({ isAdmin, votes, galaMode, proposalsOpen }: NavProps): NavLink[] {
   const gala: NavLink = {
     href: "/presentacion",
     label: galaMode === "live" ? "Gala en directo" : "Gala",
@@ -33,8 +35,8 @@ function useLinks({ isAdmin, galaMode, proposalsOpen }: NavProps): NavLink[] {
     locked: galaMode === "closed" && !isAdmin,
     live: galaMode === "live",
   };
-  // El admin no vota: su sitio es Creación, y la votación la ve como vista previa.
-  if (isAdmin) {
+  // La cuenta de admin no vota: su sitio es Creación, y la votación la ve como vista previa.
+  if (!votes) {
     return [
       { href: "/creacion", label: "Creación", icon: WandSparkles },
       gala,
@@ -46,10 +48,11 @@ function useLinks({ isAdmin, galaMode, proposalsOpen }: NavProps): NavLink[] {
   }
   return [
     { href: "/votar", label: "Votar", icon: Vote },
-    ...(proposalsOpen ? [{ href: "/proponer", label: "Proponer", icon: Lightbulb }] : []),
+    ...(proposalsOpen ? [{ href: "/proponer", label: "Proponer", icon: Lightbulb, wide: isAdmin }] : []),
     gala,
     { href: "/album", label: "Álbum", icon: Images },
     { href: "/ganadores", label: "Ganadores", icon: Trophy },
+    ...(isAdmin ? [{ href: "/creacion", label: "Creación", icon: WandSparkles }, CARDS] : []),
   ];
 }
 

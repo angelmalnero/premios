@@ -8,7 +8,7 @@ import { imageUrl } from "./types";
 
 const { cards, photos, users } = schema;
 
-type Viewer = { id: string; role: string };
+type Viewer = { id: string; isAdmin: boolean };
 
 /** Todas las cartas. Las de ganadores sin destapar, solo para el admin. */
 export async function getCards(viewer: Viewer): Promise<SavedCard[]> {
@@ -16,7 +16,7 @@ export async function getCards(viewer: Viewer): Promise<SavedCard[]> {
   const open = galaMode(await getSettings()) === "open";
   // Con la gala abierta ya no hay secreto: se quedan a la vista para siempre.
   if (open) await db.update(cards).set({ held: false }).where(eq(cards.held, true));
-  const isAdmin = viewer.role === "admin";
+  const { isAdmin } = viewer;
   const rows = await db
     .select({
       id: cards.id,
@@ -51,7 +51,7 @@ export async function getCardWinners(viewer: Viewer): Promise<CardWinner[]> {
   const add = (key: string, name: string, award: string, event: string, image: string | null, current: boolean) => {
     if (name) list.push({ key, name, award, event, src: image && CARD_PHOTO.test(image) ? image : null, current });
   };
-  if (viewer.role === "admin" || galaMode(settings) === "open") {
+  if (viewer.isAdmin || galaMode(settings) === "open") {
     const data = await getPresentationData({ withResults: true });
     for (const c of data.categories) {
       winnersOf(c).forEach((w, i) => add(`now-${c.id}-${i}`, w.name, c.title, settings.eventName, w.image, true));

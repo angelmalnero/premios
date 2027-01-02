@@ -14,7 +14,10 @@ export type SessionUser = {
   id: string;
   username: string;
   displayName: string;
+  /** "user" participa (vota, apuesta, juega); "admin" es la cuenta que solo organiza. */
   role: "admin" | "user";
+  /** Puede gestionar: la cuenta de admin y los participantes a los que se lo ha dado. */
+  isAdmin: boolean;
 };
 
 function secretKey() {
@@ -72,12 +75,15 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
         username: schema.users.username,
         displayName: schema.users.displayName,
         role: schema.users.role,
+        canManage: schema.users.canManage,
       })
       .from(schema.users)
       .where(eq(schema.users.id, payload.sub))
       .limit(1);
 
-    return user ?? null;
+    if (!user) return null;
+    const { canManage, ...rest } = user;
+    return { ...rest, isAdmin: user.role === "admin" || canManage };
   } catch {
     return null;
   }
@@ -91,6 +97,6 @@ export async function requireUser(): Promise<SessionUser> {
 
 export async function requireAdmin(): Promise<SessionUser> {
   const user = await requireUser();
-  if (user.role !== "admin") redirect("/votar");
+  if (!user.isAdmin) redirect("/votar");
   return user;
 }

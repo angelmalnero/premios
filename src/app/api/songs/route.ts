@@ -31,7 +31,7 @@ function fail(error: string, status: number) {
  */
 export async function POST(request: Request) {
   const user = await getCurrentUser();
-  if (user?.role !== "admin") return fail("Solo el admin sube música.", 403);
+  if (!user?.isAdmin) return fail("Solo el admin sube música.", 403);
   if (!hasBlobStore() && process.env.VERCEL) {
     return fail("Falta conectar el almacén de fotos en Vercel.", 503);
   }

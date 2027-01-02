@@ -42,7 +42,7 @@ export async function deletePhoto(photoId: string): Promise<ActionResult> {
     .where(eq(photos.id, photoId))
     .limit(1);
   if (!photo) return NO_PHOTO;
-  if (user.role !== "admin" && photo.userId !== user.id) {
+  if (!user.isAdmin && photo.userId !== user.id) {
     return {
       ok: false,
       error: "Solo quien subió la foto o el admin pueden borrarla.",
@@ -230,7 +230,7 @@ async function canManageFolder(folderId: string): Promise<ActionResult> {
     .where(eq(albumFolders.id, folderId))
     .limit(1);
   if (!folder) return NO_FOLDER;
-  if (user.role !== "admin" && folder.createdBy !== user.id) {
+  if (!user.isAdmin && folder.createdBy !== user.id) {
     return {
       ok: false,
       error: "Solo quien creó la carpeta o el admin pueden cambiarla.",

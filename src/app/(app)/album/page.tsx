@@ -33,7 +33,7 @@ export default async function AlbumPage() {
         folders={folders}
         people={people}
         me={user.id}
-        isAdmin={user.role === "admin"}
+        isAdmin={user.isAdmin}
         quota={quota}
       />
     </>

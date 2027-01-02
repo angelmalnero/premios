@@ -9,6 +9,7 @@ import {
   Pencil,
   Radio,
   RefreshCw,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
@@ -20,6 +21,7 @@ import {
   deleteUser,
   regenerateInviteCode,
   resetUserPassword,
+  setUserAdmin,
   setGalaMode,
   setGalaStart,
   updateSettings,
@@ -180,7 +182,7 @@ export function GalaPanel({
           <Gamepad2 size={16} aria-hidden />
           Mando
         </Link>
-        <Link href="/presentacion" className="btn btn-outline">
+        <Link href="/presentacion?pantalla=1" className="btn btn-outline">
           {mode === "live" ? "Pantalla grande" : "Abrir presentación"}
         </Link>
       </div>
@@ -572,14 +574,18 @@ type Person = {
   displayName: string;
   votesCast: number;
   guesses: number;
+  canManage: boolean;
 };
 
 export function PeoplePanel({
   people,
   categoryCount,
+  owner,
 }: {
   people: Person[];
   categoryCount: number;
+  /** La cuenta de admin: la única que da y quita permisos. */
+  owner: boolean;
 }) {
   const missing = people.filter((p) => p.votesCast < categoryCount);
   const complete = people.length - missing.length;
@@ -623,7 +629,7 @@ export function PeoplePanel({
       ) : (
         <ul className="mt-3 divide-y divide-slate">
           {people.map((p) => (
-            <PersonRow key={p.id} person={p} categoryCount={categoryCount} />
+            <PersonRow key={p.id} person={p} categoryCount={categoryCount} owner={owner} />
           ))}
         </ul>
       )}
@@ -634,9 +640,11 @@ export function PeoplePanel({
 function PersonRow({
   person,
   categoryCount,
+  owner,
 }: {
   person: Person;
   categoryCount: number;
+  owner: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const [tempPassword, setTempPassword] = useState<string | null>(null);
@@ -652,6 +660,22 @@ function PersonRow({
     startTransition(async () => {
       const result = await resetUserPassword(person.id);
       if (result.ok) setTempPassword(result.password);
+      else toast.error(result.error);
+    });
+  }
+
+  function toggleAdmin() {
+    const give = !person.canManage;
+    if (
+      give &&
+      !window.confirm(
+        `¿Dar permisos de admin a ${person.displayName}? Podrá cambiar todo en Creación, ver los resultados y llevar la gala, sin dejar de votar.`,
+      )
+    )
+      return;
+    startTransition(async () => {
+      const result = await setUserAdmin(person.id, give);
+      if (result.ok) toast.success(give ? `${person.displayName} ya es admin` : `${person.displayName} ya no es admin`);
       else toast.error(result.error);
     });
   }
@@ -686,27 +710,44 @@ function PersonRow({
             {person.guesses > 0 && `. Porra: ${person.guesses}`}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-outline btn-icon"
-          onClick={reset}
-          disabled={pending}
-          aria-label={`Nueva contraseña para ${person.displayName}`}
-          title="Nueva contraseña"
-        >
-          <KeyRound size={17} aria-hidden />
-        </button>
-        <button
-          type="button"
-          className="btn btn-outline btn-icon text-error"
-          onClick={remove}
-          disabled={pending}
-          aria-label={`Eliminar a ${person.displayName}`}
-          title="Eliminar cuenta"
-        >
-          <Trash2 size={17} aria-hidden />
-        </button>
+        {(owner || !person.canManage) && (
+          <>
+            <button
+              type="button"
+              className="btn btn-outline btn-icon"
+              onClick={reset}
+              disabled={pending}
+              aria-label={`Nueva contraseña para ${person.displayName}`}
+              title="Nueva contraseña"
+            >
+              <KeyRound size={17} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-icon text-error"
+              onClick={remove}
+              disabled={pending}
+              aria-label={`Eliminar a ${person.displayName}`}
+              title="Eliminar cuenta"
+            >
+              <Trash2 size={17} aria-hidden />
+            </button>
+          </>
+        )}
       </div>
+      {owner ? (
+        <button
+          type="button"
+          className={`btn btn-sm mt-2 ml-12 ${person.canManage ? "btn-primary" : "btn-outline"}`}
+          onClick={toggleAdmin}
+          disabled={pending}
+        >
+          <ShieldCheck size={15} aria-hidden />
+          {person.canManage ? "Quitar admin" : "Hacer admin"}
+        </button>
+      ) : (
+        person.canManage && <p className="mt-1 ml-12 text-[14px] font-bold text-primary">También es admin</p>
+      )}
       {tempPassword && (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-sm bg-bg px-3 py-2">
           <p className="text-[14px] text-fg-mute">

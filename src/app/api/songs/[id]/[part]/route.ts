@@ -62,7 +62,7 @@ export async function GET(request: Request, context: Params) {
 /** Sube un trozo de una canción. Solo el admin, y solo si está a medias. */
 export async function PUT(request: Request, context: Params) {
   const user = await getCurrentUser();
-  if (user?.role !== "admin") {
+  if (!user?.isAdmin) {
     return Response.json({ error: "Solo el admin sube música." }, { status: 403 });
   }
   const where = await target(context);

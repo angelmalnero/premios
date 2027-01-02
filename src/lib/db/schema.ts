@@ -38,6 +38,7 @@ export const users = pgTable("users", {
   displayName: text("display_name").notNull(),
   passwordHash: text("password_hash").notNull(),
   role: text("role", { enum: ["admin", "user"] }).notNull().default("user"),
+  canManage: boolean("can_manage").notNull().default(false),
   createdAt: createdAt(),
 });
 

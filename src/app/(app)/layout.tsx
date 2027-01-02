@@ -13,10 +13,13 @@ export default async function AppLayout({
 }) {
   const user = await requireUser();
   const settings = await getSettings();
-  const isAdmin = user.role === "admin";
+  const { isAdmin } = user;
+  // Un participante con permisos de admin vota y además gestiona.
+  const votes = user.role === "user";
   const mode = galaMode(settings);
   const nav = {
     isAdmin,
+    votes,
     galaMode: mode,
     proposalsOpen: settings.proposalsOpen,
   };
@@ -73,8 +76,8 @@ export default async function AppLayout({
             <Wordmark name={settings.eventName} />
             <nav aria-label="Pie" className="mt-10 flex flex-wrap gap-x-9 gap-y-3 text-[16px] font-bold text-fg uppercase">
               {isAdmin && <Link href="/creacion" className="transition-colors duration-150 hover:text-primary">Creación</Link>}
-              <Link href="/votar" className="transition-colors duration-150 hover:text-primary">{isAdmin ? "Votación" : "Votar"}</Link>
-              {settings.proposalsOpen && !isAdmin && (
+              <Link href="/votar" className="transition-colors duration-150 hover:text-primary">{votes ? "Votar" : "Votación"}</Link>
+              {settings.proposalsOpen && votes && (
                 <Link href="/proponer" className="transition-colors duration-150 hover:text-primary">Proponer</Link>
               )}
               <Link href="/presentacion" className="transition-colors duration-150 hover:text-primary">Gala</Link>

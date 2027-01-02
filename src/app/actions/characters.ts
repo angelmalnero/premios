@@ -34,7 +34,7 @@ const { galaCharacters, galaLines, galaMascots } = schema;
 const NOT_ADMIN = { ok: false as const, error: "Solo el admin puede hacer esto." };
 
 async function isAdmin() {
-  return (await getCurrentUser())?.role === "admin";
+  return (await getCurrentUser())?.isAdmin ?? false;
 }
 
 const options = Object.fromEntries(

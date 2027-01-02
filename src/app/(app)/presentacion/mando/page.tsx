@@ -11,7 +11,7 @@ export default async function RemotePage() {
   const [settings, data, poll] = await Promise.all([
     getSettings(),
     getPresentationData({ withResults: true, withNotes: true }),
-    getGalaPoll(user, null),
+    getGalaPoll(user, null, null, true),
   ]);
-  return <Remote data={data} initialPoll={poll} mode={galaMode(settings)} />;
+  return <Remote data={data} initialPoll={poll} mode={galaMode(settings)} votes={user.role === "user"} />;
 }

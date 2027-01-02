@@ -67,7 +67,7 @@ async function photoOf(src: string | null) {
 export async function createCards(input: unknown): Promise<ActionResult<{ ids: string[] }>> {
   const user = await getCurrentUser();
   if (!user) return EXPIRED;
-  if (user.role !== "admin") return ADMIN_ONLY;
+  if (!user.isAdmin) return ADMIN_ONLY;
   const parsed = z.array(cardSchema).min(1).max(60).safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa la carta." };
 
@@ -101,7 +101,7 @@ export async function createCards(input: unknown): Promise<ActionResult<{ ids: s
 async function canTouch(id: string) {
   const user = await getCurrentUser();
   if (!user) return EXPIRED;
-  if (user.role !== "admin") return ADMIN_ONLY;
+  if (!user.isAdmin) return ADMIN_ONLY;
   if (!isUuid(id)) return GONE;
   const db = await getDb();
   const [card] = await db.select({ id: cards.id }).from(cards).where(eq(cards.id, id)).limit(1);
@@ -133,7 +133,7 @@ export async function updateCard(id: string, input: unknown): Promise<ActionResu
 export async function deleteCards(input: unknown): Promise<ActionResult<{ count: number }>> {
   const user = await getCurrentUser();
   if (!user) return EXPIRED;
-  if (user.role !== "admin") return ADMIN_ONLY;
+  if (!user.isAdmin) return ADMIN_ONLY;
   const ids = z.array(z.string().uuid()).min(1).max(5000).safeParse(input);
   if (!ids.success) return { ok: false, error: "No hay cartas que borrar." };
   const db = await getDb();

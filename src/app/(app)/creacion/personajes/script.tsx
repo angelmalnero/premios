@@ -93,7 +93,7 @@ export function Script({
               {pending ? <LoaderCircle size={18} className="animate-spin" aria-hidden /> : <WandSparkles size={18} aria-hidden />}
               Rellenar con frases de ejemplo
             </button>
-            <Link href="/presentacion" className="btn btn-outline">
+            <Link href="/presentacion?pantalla=1" className="btn btn-outline">
               Verlo en la gala
             </Link>
             {(lines.length > 0 || awards > 0) && (

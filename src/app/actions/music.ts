@@ -16,7 +16,7 @@ const NOT_ADMIN = { ok: false as const, error: "Solo el admin puede hacer esto."
 const NO_SONG = { ok: false as const, error: "Esa canción ya no está." };
 
 async function isAdmin() {
-  return (await getCurrentUser())?.role === "admin";
+  return (await getCurrentUser())?.isAdmin ?? false;
 }
 
 /** Cierra la subida: comprueba que han llegado todos los trozos. */
